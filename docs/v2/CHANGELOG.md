@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Nov 2026 — B96: the probe build again, so the loop's own merge can run; built by a session the loop dispatched
+
+- **What now exists.** `scratch/probe/b96.md`, one 93-byte sentence, and `scratch/probe/b96_check.sh`, which prints PASS only if that file's sha256 is the spec's `be72cf31…6838`. Nothing in Chronos itself changed. Claimed under the loop's lock (`lock/b96`, taken by the tick at 21:08:37 UTC), check committed and seen red first (`No such file or directory`, exit 1), file added and check green, two deliberate breaks of the file both red, report up for a separate review. Pull request [#71](https://github.com/vedantgautam1/chronos/pull/71).
+- **Not yet shown:** the review and the loop's own merge, which is what B96 exists for. Those are later ticks; B05B's report records them.
+- **Locally:** `1 failed, 403 passed`, the one failure `test_postgres_select_1`, as on `v2-build` in the same session: Postgres was started, but the permission system refused switching it to trust auth, and that was not worked around. CI's `tests` job on step 1's commit: `404 passed`. ruff clean; guards 7 ok.
+- **For the gate:** a new trap, `Chronos-Role` must be in the commit message's last paragraph with the other trailers or the `roles` guard reads no role (caught before any push) · a dispatched builder still has no shipped `still_mine`/renew command · #68 left `scratch/probe/b97*` and B97's CHANGELOG section on `v2-build`.
+- **Code 0; check 10 strict / 13 raw; 5 files; 0 libraries; tick 1 of 2.** No deviations. Status `needs_review`.
+
+---
+
 ## 28 Nov 2026 — B97: the probe build, built by a session the loop dispatched
 
 - **What now exists.** `scratch/probe/b97.md`, one 94-byte sentence, and `scratch/probe/b97_check.sh`, which prints PASS only if that file's sha256 is the spec's `c758daee…71fd`. Nothing in Chronos itself changed. The point is the path: claimed under the loop's lock (`lock/b97`, taken by `/chronos-tick` at 00:09:18 UTC), check committed and seen red first (`No such file or directory`, exit 1), file added and check green, report up for a separate review. Pull request [#64](https://github.com/vedantgautam1/chronos/pull/64).
