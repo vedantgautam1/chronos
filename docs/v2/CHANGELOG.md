@@ -4,6 +4,11 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Nov 2026 — B98: the second probe build
+
+- **What now exists.** `scratch/probe/b98.md`, one 90-byte sentence, and `scratch/probe/b98_check.sh`, which prints PASS only if that file's sha256 is the spec's `9e7bcba3…505fb8`. Check committed and seen red first, then the file. Nothing in Chronos itself changed.
+- **Code 0; check 10 strict / 13 raw; 5 files; 0 libraries; tick 1 of 2.** No deviations. Status `needs_review`.
+
 ## 28 Nov 2026 — B97: the probe build, built by a session the loop dispatched
 
 - **What now exists.** `scratch/probe/b97.md`, one 94-byte sentence, and `scratch/probe/b97_check.sh`, which prints PASS only if that file's sha256 is the spec's `c758daee…71fd`. Nothing in Chronos itself changed. The point is the path: claimed under the loop's lock (`lock/b97`, taken by `/chronos-tick` at 00:09:18 UTC), check committed and seen red first (`No such file or directory`, exit 1), file added and check green, report up for a separate review. Pull request [#64](https://github.com/vedantgautam1/chronos/pull/64).
