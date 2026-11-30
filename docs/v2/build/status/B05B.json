@@ -1,7 +1,7 @@
 {
   "build": "B05B",
-  "state": "changes_requested",
-  "ticks": 1,
+  "state": "needs_review",
+  "ticks": 2,
   "head": null,
   "halt_reason": null,
   "halt_options": [
