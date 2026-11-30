@@ -256,12 +256,18 @@ Claude → Settings → Usage: **set a monthly limit on usage credits** (suggest
 
 Set on 23 Nov: **a $20 monthly cap on usage credits.** That is the ceiling on what anything unattended can cost you in real money, separate from the Pro allowance, which is time-based and resets on its own. If a scheduled run ever misbehaves, this is the number that bounds the damage.
 
-### What a tick costs — **not measured, and the reason matters**
-B05 was meant to produce this: a measured cost for a build tick, a review tick and an idle tick, read from Settings → Usage before and after the three probe builds.
+### What a tick costs — **an idle tick measured; a build and a review still not**
+B05B ran the probes B05 could not (`reports/B05B.md`). What it measured, read by you from Settings → Usage:
 
-**There is no figure, because the probes never ran.** A cloud scheduled session cannot take the lock, so B97, B98 and B99 could not be attempted at all. This is not a number that was skipped or estimated — the thing it would have measured did not happen.
+| Tick | Share of the five-hour allowance | How sure |
+|---|---|---|
+| **Idle** (the loop wakes, finds nothing to do, stops) | **about 3%** (0% → 3%, 27 Nov) | One reading; the screen rounds to whole percent, so 2.5–3.5% [Likely] |
+| **Build** | **not measured** | B97's build ran overnight with no readings |
+| **Review** | **not measured** | B97's and B98's reviews were not read |
 
-Nothing downstream should quote a per-tick cost until it is measured for real. In particular, §6's rule for revisiting Max — *"B05 measures what a build and a review cost. The G1 report states how many builds a week that allows on Pro"* — has no input yet. It moves to whichever build first runs the loop unattended.
+So **nobody can yet say how many builds fit in a five-hour window**, and nothing downstream should quote one. What the idle figure does say: a task left on with nothing to do spends about 3% an hour, about 15% of each five-hour window. **Switch the task off whenever the loop is waiting on you.** To test a single run, fire it by hand with the task off rather than waiting for the hourly slot.
+
+§6's rule for revisiting Max still has no input. It moves to **the first real builds after G1**: read Settings → Usage just before and just after each tick, and say "not measured" for any you miss.
 
 ### Where more money helps (you said the $100 cap is soft)
 The full table with the weak point of each is in BLUEPRINT 2.9. In order:
@@ -278,7 +284,7 @@ The full table with the weak point of each is in BLUEPRINT 2.9. In order:
 
 **Not worth money** [Likely]: hardware for local AI models · a new Mac · pay-per-use credits as the loop's main fuel · the top Claude plan before the middle one has been measured.
 
-**While you are on Pro:** build and review on Opus (Fable costs extra on Pro once the launch offer ends [Likely]); remember the allowance is shared with your ordinary chats; and expect sessions to be cut off by the limit now and then. That is harmless: every build saves its work step by step and the next session picks up where it stopped. **The rule for revisiting, written now:** a build and a review get measured for what they cost, and the G1 report states how many builds a week that allows on Pro and how long 54 builds would take. That number decides whether Max is worth it, not a feeling. **B05 was to have taken that measurement and did not** — its probes never ran, for the lock reason above — so the measurement moves to whichever build first runs the loop unattended. The rule stands; its input is still missing.
+**While you are on Pro:** build and review on Opus (Fable costs extra on Pro once the launch offer ends [Likely]); remember the allowance is shared with your ordinary chats; and expect sessions to be cut off by the limit now and then. That is harmless: every build saves its work step by step and the next session picks up where it stopped. **The rule for revisiting, written now:** a build and a review get measured for what they cost, and the G1 report states how many builds a week that allows on Pro and how long 54 builds would take. That number decides whether Max is worth it, not a feeling. **B05B took part of that measurement** (an idle tick, about 3%) but not a build or a review, so the measurement moves to the first real builds after G1. The rule stands; its main input is still missing.
 
 ---
 

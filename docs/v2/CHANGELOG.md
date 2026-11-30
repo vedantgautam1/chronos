@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27–30 Nov 2026 — B05B: the first unattended runs
+
+- **What now exists.** The loop has built (B97) and reviewed (B97, B98) with nobody at the keyboard, from an hourly scheduled task in the cloud. A dispatched reviewer caught a planted one-word defect whose report denied it (B98); the loop refused to go on with a build that had failed review twice (B99). Every lock was released; nothing reached `main`. Report: `docs/v2/build/reports/B05B.md`; step 2's settings: `probe/B05B-deliver5.md`; HANDBOOK §6 "What a tick costs".
+- **Not met:** B97 needed the founder (and he merged it by hand); nothing switches the task off by itself; the cost of a build tick and a review tick was not measured (idle tick: about 3%).
+- **Changed on the way:** the default branch is now `v2-build` (scheduled sessions load their agents from it); `main`'s ruleset now targets `main` by name, after targeting "the default branch" left `main` unprotected 28–30 Nov. The connectors stay on the task by the founder's decision.
+- **Pull requests:** #61, #63, #65, #68, #69 merged; #66, #67 closed. **Code 0; tests 0; 12 deviations, listed in the report.** Status `needs_review`.
+
+---
+
 ## 28 Nov 2026 — B97: the probe build, built by a session the loop dispatched
 
 - **What now exists.** `scratch/probe/b97.md`, one 94-byte sentence, and `scratch/probe/b97_check.sh`, which prints PASS only if that file's sha256 is the spec's `c758daee…71fd`. Nothing in Chronos itself changed. The point is the path: claimed under the loop's lock (`lock/b97`, taken by `/chronos-tick` at 00:09:18 UTC), check committed and seen red first (`No such file or directory`, exit 1), file added and check green, report up for a separate review. Pull request [#64](https://github.com/vedantgautam1/chronos/pull/64).

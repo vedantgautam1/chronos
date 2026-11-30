@@ -1,9 +1,9 @@
 {
   "build": "B05B",
-  "state": "halted",
+  "state": "needs_review",
   "ticks": 1,
   "head": null,
-  "halt_reason": "Halted at step 4: B97 cannot reach merged with no human action. Both firings with the probe prompt (23:03 UTC, manual; 23:08 UTC, scheduled, session cse_01PidDBuhGQ8qFJC3BX3vVSj) got START_BUILD B97, took lock/b97 and released it cleanly (tip 766eb6a is a release marker), and then could not dispatch: the Agent tool has no agent called chronos-builder-opus. The repository's default branch is main, which has no .claude/ folder (GET contents/.claude?ref=main -> 404) [Certain - read]; the four agents exist only on v2-build. A scheduled session starts in a clone of the default branch and loads its agents when it starts, so checking out v2-build afterwards does not add them [Likely: inferred from the run's behaviour, not from documentation]. Every hourly firing will repeat this. The real loop from B06 hits the same wall, so this is a finding for G1 whichever option is taken.",
+  "halt_reason": null,
   "halt_options": [
     "RECORD - founder decisions, 30 Nov 2026 17:27 UTC. (1) Step-4 halt resolved by option (b): the default branch became v2-build (27 Nov 23:36 UTC), which also moved main's ruleset (target ~DEFAULT_BRANCH) onto v2-build and halted B97's merge (28 Nov 02:19 UTC); the founder retargeted ruleset 27924823 to refs/heads/main (30 Nov 17:22 UTC, read back: main -> [27924823], v2-build -> [27930220], main protected) and had B97's halt cleared. B05B's option (b) text wrongly said the rulesets were unaffected. (2) Connectors: the founder found the task editor's Connectors tab and decided DELIBERATELY to keep all seven connectors on 'Chronos build loop'. Recorded as the founder's choice, not an oversight; the known answer 'no connectors' stays NOT MET by decision. Do not raise it with him again in this build.",
     "(a) The task editor in the Claude app lets you choose the branch the session starts on: set it to v2-build. Nothing else changes. Check whether the editor has such a field first.",
