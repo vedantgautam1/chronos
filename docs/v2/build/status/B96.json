@@ -1,8 +1,11 @@
 {
   "build": "B96",
-  "state": "building",
+  "state": "needs_review",
   "ticks": 1,
   "head": null,
   "halt_reason": null,
-  "halt_options": []
+  "halt_options": [
+    "head is null: the status file is in the same commit as the code (builder rule 7), so it cannot name the commit containing it. That commit, the one that adds scratch/probe/b96.md, is the last builder commit and the last commit that changed anything in touches.",
+    "Locally the suite is 1 failed, 403 passed, the one failure tests/test_environment.py::test_postgres_select_1, as on v2-build in the same session: the permission system refused switching this machine's Postgres to trust auth, and it was not worked around. CI's tests job on step 1's commit 00f6a10 gave 404 passed."
+  ]
 }
