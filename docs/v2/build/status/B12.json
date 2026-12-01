@@ -1,8 +1,8 @@
 {
   "build": "B12",
-  "state": "needs_review",
+  "state": "passed",
   "ticks": 1,
-  "head": null,
+  "head": "b918e54d0d4391a3ac97e5fa920cabe9f2798bc4",
   "halt_reason": null,
   "halt_options": []
 }
