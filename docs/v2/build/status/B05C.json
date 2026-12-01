@@ -1,8 +1,8 @@
 {
   "build": "B05C",
-  "state": "needs_review",
+  "state": "passed",
   "ticks": 2,
-  "head": "91d04f6be8f5f7c0020a78c978612e5c715fca3a",
+  "head": "ddb6f0d0dcd8f487c97e41c86d8754ac71fc4d9f",
   "halt_reason": null,
   "halt_options": []
 }
