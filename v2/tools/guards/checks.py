@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from gitrepo import Context, Finding, GuardError, Note, matches
+from gitrepo import Context, Finding, GuardError, Note, matches, parse_spec_header
 
 # The five v2 documents a gate write-up may update.
 V2_DOCS = (
@@ -772,18 +772,29 @@ def _pyproject_rules(ctx: Context) -> list[Finding]:
             )
         )
 
-    allowed = {_normalise(d) for d in (ctx.base_spec.adds_dependencies if ctx.base_spec else ())}
+    if _is_gate_move(ctx):
+        allowed = _phase_named_libraries(ctx)
+    else:
+        allowed = {
+            _normalise(d)
+            for d in (ctx.base_spec.adds_dependencies if ctx.base_spec else ())
+        }
     added = _dependency_names(head) - _dependency_names(base)
     removed = _dependency_names(base) - _dependency_names(head)
     for name in sorted(added - allowed):
-        found.append(
-            Finding(
-                "plumbing",
+        if _is_gate_move(ctx):
+            message = (
+                f"{path}: the dependency {name!r} is added, and no spec of a build whose "
+                "status on v2-build reads merged names it in adds_dependencies. Adding a "
+                "library needs the founder's review."
+            )
+        else:
+            message = (
                 f"{path}: the dependency {name!r} is added, and the spec at the base commit "
                 f"names {sorted(allowed) or 'no new library'} in adds_dependencies. Adding a "
-                "library needs the founder's review.",
+                "library needs the founder's review."
             )
-        )
+        found.append(Finding("plumbing", message))
     for name in sorted(removed):
         found.append(
             Finding(
@@ -801,6 +812,8 @@ def _lock_rules(ctx: Context) -> list[Finding]:
     path = "v2/uv.lock"
     if path not in ctx.changed_paths:
         return []
+    if _is_gate_move(ctx):
+        return _gate_move_lock_rules(ctx, path)
     allowed = ctx.base_spec.adds_dependencies if ctx.base_spec else ()
     if allowed:
         return []
@@ -879,3 +892,123 @@ def _lock_and_ruff_diff(ctx: Context) -> list[Note]:
                 )
             )
     return out
+
+
+# --------------------------------------------------------------------------
+# B05C: the gate move (v2-build into main) and the libraries the phase added
+# --------------------------------------------------------------------------
+
+STATUS_DIR = "docs/v2/build/status"
+SPEC_DIR = "docs/v2/build/specs"
+
+
+def _is_gate_move(ctx: Context) -> bool:
+    """The move of ``main`` at a gate, as ``branch_kind`` recognises it."""
+    return ctx.head_ref == "v2-build" and ctx.base_ref == "main"
+
+
+def _phase_named_libraries(ctx: Context) -> set[str]:
+    """Every library named in ``adds_dependencies`` by the spec of a build whose
+    status file on the head reads ``merged``.
+
+    A gate move has no spec of its own, so without this every library the phase
+    added reads as unnamed (G1 audit, finding 1). Reading the head is safe here
+    for two reasons: each of these specs reached ``v2-build`` through a
+    founder-approved ``spec/`` pull request (specs are founder-owned), and each
+    library already passed this check against its own build's base spec. Only
+    ``merged`` counts: a build still in review has not finished its review.
+    A merged build with no single spec on the head names nothing, which makes
+    the check stricter, never looser.
+    """
+    if "phase_named_libraries" in ctx._cache:
+        return ctx._cache["phase_named_libraries"]
+    specs = list(ctx.tree_at(ctx.head_sha, SPEC_DIR))
+    names: set[str] = set()
+    for path in sorted(ctx.tree_at(ctx.head_sha, STATUS_DIR)):
+        if not path.endswith(".json"):
+            continue
+        body = ctx.file_at(ctx.head_sha, path) or ""
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise GuardError(
+                f"{path} at {ctx.head_sha[:8]} is not valid JSON: {exc}"
+            ) from exc
+        if not isinstance(payload, dict) or payload.get("state") != "merged":
+            continue
+        build_id = path.rsplit("/", 1)[-1].removesuffix(".json").upper()
+        prefix = f"{SPEC_DIR}/{build_id}-"
+        matches = [p for p in specs if p.startswith(prefix) and p.endswith(".md")]
+        if len(matches) != 1:
+            continue
+        header = parse_spec_header(
+            ctx.file_at(ctx.head_sha, matches[0]) or "", matches[0]
+        )
+        names |= {_normalise(d) for d in header.adds_dependencies}
+    names.discard("")
+    ctx._cache["phase_named_libraries"] = names
+    return names
+
+
+def _lock_graph(parsed: dict) -> dict[str, set[str]]:
+    """Each locked package's name, and the names it depends on (every group)."""
+    graph: dict[str, set[str]] = {}
+    for pkg in parsed.get("package", []):
+        name = _normalise(str(pkg.get("name", "")))
+        if not name:
+            continue
+        deps: set[str] = set()
+        groups = [pkg.get("dependencies", [])]
+        for table in ("optional-dependencies", "dev-dependencies"):
+            groups += list((pkg.get(table) or {}).values())
+        for group in groups:
+            for dep in group or []:
+                if isinstance(dep, dict) and dep.get("name"):
+                    deps.add(_normalise(str(dep["name"])))
+        graph[name] = deps
+    return graph
+
+
+def _gate_move_lock_rules(ctx: Context, path: str) -> list[Finding]:
+    """On the gate move, a package that is new in the lock, or at a new version,
+    must come in with a library the phase named: reachable in the lock's own
+    dependency graph from a library ``_phase_named_libraries`` returns. The
+    project's own package is not a library and is always allowed."""
+    head = _toml(ctx.file_at(ctx.head_sha, path), path, ctx.head_sha)
+    base = _toml(ctx.file_at(ctx.base_sha, path), path, ctx.base_sha)
+    head_packages = _lock_packages(head)
+    base_packages = _lock_packages(base)
+    graph = _lock_graph(head)
+
+    reachable: set[str] = set()
+    todo = [n for n in _phase_named_libraries(ctx) if n in graph]
+    while todo:
+        name = todo.pop()
+        if name in reachable:
+            continue
+        reachable.add(name)
+        todo.extend(graph.get(name, set()) - reachable)
+    project = _toml(
+        ctx.file_at(ctx.head_sha, "v2/pyproject.toml"),
+        "v2/pyproject.toml",
+        ctx.head_sha,
+    )
+    reachable.add(_normalise(str(project.get("project", {}).get("name", ""))))
+
+    moved = [
+        name
+        for name, version in head_packages.items()
+        if (name not in base_packages or base_packages[name] != version)
+        and name not in reachable
+    ]
+    if not moved:
+        return []
+    detail = "; ".join(f"{n} {head_packages[n]}" for n in sorted(moved))
+    return [
+        Finding(
+            "plumbing",
+            f"{path}: on the gate move, these packages are new or changed and no library "
+            "named by a merged build's spec brings them in (in the lock's own dependency "
+            f"graph): {detail}. Adding a library needs the founder's review.",
+        )
+    ]

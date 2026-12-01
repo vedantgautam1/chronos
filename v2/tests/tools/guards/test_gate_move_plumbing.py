@@ -59,7 +59,9 @@ def status(repo, build_id: str, state: str) -> None:
 def add_libraries(repo, *names: str) -> None:
     pyproject = (repo.path / "v2" / "pyproject.toml").read_text()
     extra = "".join(f'\n    "{name}",' for name in names)
-    repo.write("v2/pyproject.toml", pyproject.replace('    "numpy",', '    "numpy",' + extra))
+    repo.write(
+        "v2/pyproject.toml", pyproject.replace('    "numpy",', '    "numpy",' + extra)
+    )
 
 
 def phase(repo_factory, *, state: str, named: list[str], added: list[str]):
@@ -84,7 +86,9 @@ def test_1_a_library_named_by_a_merged_builds_spec_passes_the_gate_move(repo_fac
 
 
 def test_2_a_library_no_merged_spec_names_fails_the_gate_move_by_name(repo_factory):
-    repo = phase(repo_factory, state="merged", named=["arch"], added=["arch", "statsmodels"])
+    repo = phase(
+        repo_factory, state="merged", named=["arch"], added=["arch", "statsmodels"]
+    )
     found = checks.plumbing(move_context(repo))
     assert len(found) == 1, text(found)
     assert "statsmodels" in found[0].message
@@ -149,7 +153,10 @@ def test_5_a_build_branch_is_judged_exactly_as_before(repo_factory):
         )
     )
     assert len(found) == 1, text(found)
-    assert "the dependency 'arch' is added, and the spec at the base commit" in found[0].message
+    assert (
+        "the dependency 'arch' is added, and the spec at the base commit"
+        in found[0].message
+    )
 
 
 def test_5_a_doc_branch_lock_change_is_judged_exactly_as_before(repo_factory):

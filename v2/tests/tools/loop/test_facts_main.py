@@ -57,7 +57,11 @@ def git(cwd: Path, *args: str) -> str:
         GIT_COMMITTER_EMAIL="test@example.invalid",
     )
     done = subprocess.run(
-        ("git", "-C", str(cwd)) + args, capture_output=True, text=True, check=True, env=env
+        ("git", "-C", str(cwd)) + args,
+        capture_output=True,
+        text=True,
+        check=True,
+        env=env,
     )
     return done.stdout.strip()
 
@@ -94,7 +98,9 @@ def remote(tmp_path: Path, *, report_on_main: bool, with_main: bool = True) -> P
     git(work, "commit", "-q", "-m", "B05 merged; G1 write-up")
     bare = tmp_path / "remote.git"
     subprocess.run(
-        ("git", "clone", "-q", "--bare", str(work), str(bare)), check=True, capture_output=True
+        ("git", "clone", "-q", "--bare", str(work), str(bare)),
+        check=True,
+        capture_output=True,
     )
     return bare
 
@@ -154,7 +160,9 @@ def test_7_a_report_not_yet_on_main_still_asks_for_the_move(tmp_path, ladder, si
 # ----------------------------------------------------------------------- 8
 
 
-def test_8_a_remote_with_no_main_stops_the_loop_with_a_reason_naming_main(tmp_path, ladder):
+def test_8_a_remote_with_no_main_stops_the_loop_with_a_reason_naming_main(
+    tmp_path, ladder
+):
     """Never an OPEN_GATE_MOVE, and never a gate listed as waiting, because a
     read failed."""
     bare = remote(tmp_path, report_on_main=False, with_main=False)
