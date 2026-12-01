@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 1 Dec 2026 — B09: Trial store I — Postgres harness, migrations, append-only, audit
+
+- **What now exists.** Mnemosyne's first table, the journal, in Postgres: the account code logs in with may only add and read (8 of 8 destructive statements refused with `42501`), the owner is stopped by triggers (`P0001` on update, delete and truncate), and `audit()` finds a row a superuser changed or deleted with the triggers off. A migration runner applies `v2/migrations/` in number order, once each, and refuses if an applied file was edited. The test harness makes a throwaway database per session (and a copy per test), and fails with one line, never skips, when Postgres is not there. Report: `docs/v2/build/reports/B09.md`.
+- **Checked on GitHub only** [run, read through the API]: step 2 red (`No module named 'chronos2.mnemosyne'`), step 4 `440 passed`. This cloud machine's Postgres asks for a password and the permission system refused switching it to trust, so no database test ran here; the cloud-vs-CI halt check is not done (open question in the report).
+- **Library:** `psycopg[binary]` 3.3.9 (LGPL-3.0-only), named in the spec; `v2/pyproject.toml` and `v2/uv.lock` are founder-owned, so the pull request needs the founder's review. `COMPONENTS.md` PostgreSQL row updated.
+- **Code 220 / tests 363 lines (strict; raw 330 / 536); 13 files; 24 test cases; tick 1 of 3.** Status `needs_review`.
+
+---
+
 ## 1 Dec 2026 — G1: `main` brought into `v2-build`; the move of `main` opened
 
 - **#79** merged `main` into `v2-build` once, by a real merge commit (`dec3009`), bringing #16 (specs B43–B50 and their lines in the ladder, blueprint, cards, handbook, ledger and specs/README); the two conflicts kept `v2-build`'s text. "Allow merge commits" was ticked on `v2-build`'s ruleset for that merge and unticked straight after (read back: squash only).
