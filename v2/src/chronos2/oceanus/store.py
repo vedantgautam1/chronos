@@ -26,6 +26,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -34,6 +35,7 @@ from chronos2.core.canonical import canonical_json
 from chronos2.core.timeutil import HalfOpen
 from chronos2.oceanus.schema import (
     BAR_COLUMNS,
+    FLOAT_COLUMNS,
     SeriesKey,
     is_utc_dtype,
     validate_frame_shape,
@@ -44,6 +46,12 @@ KEY_METADATA = b"chronos2.series_key"
 INSTRUMENT_COLUMNS = ("instrument_id", "symbol", "ticker", "tic")
 _VERSION = re.compile(r"v(\d+)\.parquet")
 _HEADER = "|".join(BAR_COLUMNS).encode()
+_ROWS_PER_CHUNK = 1 << 16  # bounds memory; SHA-256 of the pieces = SHA-256 of the whole
+_TRUE_FALSE = np.array(["False", "True"], dtype=object)
+# Whole-second times inside this window are formatted in bulk; any other time
+# (a fraction of a second, NaT, or outside it) goes through pandas'
+# Timestamp.isoformat one by one, exactly as v1 formatted it.
+_BULK_TIMES = (np.datetime64("1970-01-01T00:00:00", "s"), np.datetime64("2200-01-01T00:00:00", "s"))
 
 
 def store_dir(root: Path, key: SeriesKey) -> Path:
@@ -122,8 +130,35 @@ def snapshot_hash(frame: pd.DataFrame) -> str:
     Built from a canonical text form of the data itself, not from Parquet
     bytes, so the same bars give the same hash on any machine. Rows are
     sorted by ``open_time`` first, so their order does not matter.
+
+    The text is v1's, byte for byte: one line per bar,
+    ``<open_time.isoformat()>|<repr(open)>|...|<repr(volume)>|<is_final>``,
+    after the header line of column names. It is built a column at a time
+    instead of a row at a time. Each number still goes through Python's own
+    ``float.__repr__`` -- the formatter that *defines* v1's hash -- because a
+    faster formatter is not the same function: Arrow's, measured during B12,
+    writes ``1.0`` as ``1`` and ``1e-05`` as ``0.00001``. ``open_time``
+    needs one bulk format for whole seconds and falls back, time by time, to
+    ``Timestamp.isoformat`` for anything else. A stable sort replaces v1's
+    default one; the two order rows alike whenever times are unique, as
+    ``validate_frame_shape`` requires of every stored frame.
     """
-    return snapshot_hash_rowwise(frame)
+    _check_hashable(frame)
+    hasher = hashlib.sha256(_HEADER)
+    if not len(frame):
+        return hasher.hexdigest()
+    ordered = frame.sort_values("open_time", kind="stable")
+    times = ordered["open_time"]
+    wall = times.dt.tz_localize(None).to_numpy()  # UTC clock time, no zone
+    numbers = [ordered[name].to_numpy(dtype=np.float64) for name in FLOAT_COLUMNS]
+    finals = ordered["is_final"].to_numpy().astype(bool)
+    for start in range(0, len(ordered), _ROWS_PER_CHUNK):
+        stop = start + _ROWS_PER_CHUNK
+        columns = [_isoformat_utc(times, wall, start, stop)]
+        columns += [list(map(float.__repr__, values[start:stop].tolist())) for values in numbers]
+        columns.append(_TRUE_FALSE[finals[start:stop].astype(np.intp)].tolist())
+        hasher.update(("\n".join(map("|".join, zip(*columns, strict=True))) + "\n").encode())
+    return hasher.hexdigest()
 
 
 def snapshot_hash_rowwise(frame: pd.DataFrame) -> str:
@@ -146,6 +181,17 @@ def snapshot_hash_rowwise(frame: pd.DataFrame) -> str:
 
 
 # ------------------------------------------------------------------ helpers
+
+
+def _isoformat_utc(times: pd.Series, wall: np.ndarray, start: int, stop: int) -> list[str]:
+    """``Timestamp.isoformat()`` of ``times[start:stop]``, as v1 wrote it."""
+    chunk = wall[start:stop]
+    seconds = chunk.astype("datetime64[s]")
+    text = np.char.add(np.datetime_as_string(seconds, unit="s"), "+00:00").tolist()
+    one_by_one = (chunk != seconds) | (chunk < _BULK_TIMES[0]) | (chunk >= _BULK_TIMES[1])
+    for k in np.flatnonzero(one_by_one):
+        text[k] = times.iloc[start + k].isoformat()
+    return text
 
 
 def _check_hashable(frame: pd.DataFrame) -> None:

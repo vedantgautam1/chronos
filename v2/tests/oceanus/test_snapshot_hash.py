@@ -216,12 +216,12 @@ def test_hash_refuses_open_time_that_is_not_tz_aware_utc():
 # ------------------------------------------------------------------- the speed
 
 
-def test_hashing_a_million_bars_takes_under_five_seconds(record_property):
+def test_hashing_a_million_bars_takes_under_five_seconds(record_testsuite_property):
     frame = FRAMES.timing_frame(1_000_000)
     start = time.perf_counter()
     digest = snapshot_hash(frame)
     seconds = time.perf_counter() - start
-    record_property("snapshot_hash_1m_bars_seconds", round(seconds, 3))
+    record_testsuite_property("snapshot_hash_1m_bars_seconds", round(seconds, 3))
     assert len(digest) == 64
     assert seconds < 5.0, f"hashing 1,000,000 bars took {seconds:.2f} s"
 
