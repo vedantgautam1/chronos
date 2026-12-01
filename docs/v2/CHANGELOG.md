@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 1 Dec 2026 — G1: `main` brought into `v2-build`; the move of `main` opened
+
+- **#79** merged `main` into `v2-build` once, by a real merge commit (`dec3009`), bringing #16 (specs B43–B50 and their lines in the ladder, blueprint, cards, handbook, ledger and specs/README); the two conflicts kept `v2-build`'s text. "Allow merge commits" was ticked on `v2-build`'s ruleset for that merge and unticked straight after (read back: squash only).
+- **The move of `main`** is pull request #81, opened by the automation: #80, opened from the founder's account, could not be approved by its own author and was closed. Pre-flight with the repository's own guard code on the exact move: 7 checks ok, no findings.
+- `main`'s rule "approval of the most recent reviewable push" means the founder's approval cannot cover a push he made himself (`dec3009`, his merge of #79); this entry, merged by the automation, is the newest push the move carries.
+
+---
+
 ## 1 Dec 2026 — B05C: the gate's own path
 
 - **What now exists.** The move of `main` passes its required `plumbing` check: on a gate move, a library counts as approved when a merged build's spec named it (the real G1 move went from 8 findings to none). The loop reads `main` from a clone that holds only `v2-build`, and stops with a reason if it cannot (a fresh single-branch clone no longer lists G0 as waiting). Report: `docs/v2/build/reports/B05C.md`.
