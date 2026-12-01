@@ -1,6 +1,6 @@
 {
   "build": "B05B",
-  "state": "passed",
+  "state": "merged",
   "ticks": 2,
   "head": null,
   "halt_reason": null,
