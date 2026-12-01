@@ -172,6 +172,20 @@ def test_half_open_range_returns_exactly_one_day_of_hourly_bars(tmp_path):
     assert day["open_time"].iloc[-1] == datetime(2026, 3, 31, 23, 0, tzinfo=UTC)
 
 
+def test_a_bar_opening_exactly_at_end_is_left_out(tmp_path):
+    """Added after a deliberate break (``<`` made ``<=``) left every other
+    test green: with only 30 and 31 March stored, no bar opens at the end of
+    the spec's range, so a closed range looks the same as a half-open one.
+    Here 1 April's bars are stored too, and the one at 00:00 must stay out."""
+    store_bars(tmp_path, KRAKEN_BTC_H1, hourly_bars(MARCH_30, 72))  # 30, 31 March, 1 April
+    end = datetime(2026, 4, 1, 0, 0, tzinfo=UTC)
+    day = get_range(tmp_path, KRAKEN_BTC_H1, datetime(2026, 3, 31, tzinfo=UTC), end)
+    assert len(day) == 24
+    assert day["open_time"].iloc[0] == datetime(2026, 3, 31, 0, 0, tzinfo=UTC)
+    assert day["open_time"].iloc[-1] == datetime(2026, 3, 31, 23, 0, tzinfo=UTC)
+    assert (load_stored(tmp_path, KRAKEN_BTC_H1)["open_time"] == end).sum() == 1
+
+
 def test_get_range_raises_on_a_bare_date(tmp_path):
     store_bars(tmp_path, KRAKEN_BTC_H1, hourly_bars(MARCH_30, 48))
     end = datetime(2026, 4, 1, tzinfo=UTC)
