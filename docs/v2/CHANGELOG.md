@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 1 Dec 2026 — the founder's G1 answers recorded
+
+- **Locked:** V2-D52 (builder and reviewer on one GitHub account, separate sessions; was O-17), V2-D53 (the Mac's Claude Code logs in as the automation before B26; was O-18), V2-D54 (a line-cap overrun inside the tick budget is a recorded deviation, not a halt; was O-21).
+- **Chosen, not locked:** O-19 option (a), kept narrow: one small fix build before `main` moves; O-20 not in it (the founder stays the off switch); P-20 not now, revisit at G2; P-24 kept open; Claude Pro kept, Pro or Max after B06–B08.
+- Given by the founder in chat on 1 Dec (UTC), recorded in `CHRONOS_V2.md` §10 and §12 by the B05B builder session.
+
+---
+
 ## 1 Dec 2026 — Gate G1 audit: phase 0 checked from clean; the write-up is ready, the move of `main` is blocked
 
 - **Who:** the G1 auditor, an Opus session dispatched by `/chronos-tick` under `lock/g1`, which built and reviewed none of phase 0. Branch `gate/g1`, no role trailer (gate branches carry none). Report: `docs/v2/build/gates/G1-report.md`; every rule file that changed in the phase, with its diff: `docs/v2/build/gates/G1-rule-changes.md`.
