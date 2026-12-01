@@ -48,7 +48,8 @@ ladder:
   - {id: B05, title: "The automation's own GitHub identity, GitHub rules, attack tests, first unattended run", phase: 0, size: M, model: opus, who: founder, ticks: 3, needs: [B04], spec: specs/B05-first-unattended-run.md}
   - {id: B05A, title: "The lock, made to work from the cloud: taken and released by git push, every refusal reported", phase: 0, size: M, model: opus, who: founder, ticks: 3, needs: [B05], spec: specs/B05A-lock-from-cloud.md}
   - {id: B05B, title: "The first unattended runs: B05's probes and the measured cost of a tick", phase: 0, size: M, model: opus, who: founder, ticks: 3, needs: [B05A], spec: specs/B05B-unattended-probes.md}
-  - {id: G1,  gate: true, title: "The loop is proven", phase: 0, needs: [B05, B05A, B05B]}
+  - {id: B05C, title: "The gate's own path: the move of main passes its checks, and the cloud loop reads main", phase: 0, size: S, model: opus, who: founder, ticks: 2, needs: [B05B], spec: specs/B05C-gate-path.md}
+  - {id: G1,  gate: true, title: "The loop is proven", phase: 0, needs: [B05, B05A, B05B, B05C]}
 
   # ---------- Phase 1 · foundations (master doc §9 step 2) ----------
   - {id: B06, title: "Statistics I: the ported core, its known-answer tests, the v1 oracle", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [G1], spec: specs/B06-stats-core.md}
