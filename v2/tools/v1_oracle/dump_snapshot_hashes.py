@@ -12,22 +12,17 @@ rest goes through Parquet). Plus v1's hash of the empty frame its store returns
 when nothing is stored. The output carries nothing that depends on the machine
 or the library versions, so the CI ``v1-oracle`` job can re-run this and
 require an unchanged file.
-
-``--time`` instead times v1's ``snapshot_hash`` on ``timing_frame()`` (one
-million bars) and prints the seconds and the hash; it writes nothing.
 """
 
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
-import time
 from pathlib import Path
 
 from chronos.oceanus.model import Timeframe
 from chronos.oceanus.store import load_stored, snapshot_hash, store_bars
-from oracle_bar_frames import ORACLE_SEEDS, frame_features, oracle_frame, timing_frame
+from oracle_bar_frames import ORACLE_SEEDS, frame_features, oracle_frame
 
 OUT = (
     Path(__file__).resolve().parents[2]
@@ -67,18 +62,7 @@ def oracle() -> dict:
     }
 
 
-def time_v1() -> None:
-    frame = timing_frame()
-    start = time.perf_counter()
-    digest = snapshot_hash(frame)
-    seconds = time.perf_counter() - start
-    print(f"v1 snapshot_hash, {len(frame):,} bars: {seconds:.3f} s, {digest}")
-
-
-def main(argv: list[str]) -> int:
-    if "--time" in argv:
-        time_v1()
-        return 0
+def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(oracle(), indent=1, sort_keys=True) + "\n")
     print(f"wrote {OUT}")
@@ -86,4 +70,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main())

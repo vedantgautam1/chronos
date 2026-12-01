@@ -1,6 +1,6 @@
 {
   "build": "B12",
-  "state": "building",
+  "state": "needs_review",
   "ticks": 1,
   "head": null,
   "halt_reason": null,

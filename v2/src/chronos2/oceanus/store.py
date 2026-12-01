@@ -137,9 +137,9 @@ def snapshot_hash(frame: pd.DataFrame) -> str:
     instead of a row at a time. Each number still goes through Python's own
     ``float.__repr__`` -- the formatter that *defines* v1's hash -- because a
     faster formatter is not the same function: Arrow's, measured during B12,
-    writes ``1.0`` as ``1`` and ``1e-05`` as ``0.00001``. ``open_time``
-    needs one bulk format for whole seconds and falls back, time by time, to
-    ``Timestamp.isoformat`` for anything else. A stable sort replaces v1's
+    writes ``1.0`` as ``1`` and ``1e-05`` as ``0.00001``. ``open_time`` is
+    formatted in bulk for whole seconds from 1970 to 2200 and, time by time,
+    by ``Timestamp.isoformat`` for anything else. A stable sort replaces v1's
     default one; the two order rows alike whenever times are unique, as
     ``validate_frame_shape`` requires of every stored frame.
     """
@@ -158,25 +158,6 @@ def snapshot_hash(frame: pd.DataFrame) -> str:
         columns += [list(map(float.__repr__, values[start:stop].tolist())) for values in numbers]
         columns.append(_TRUE_FALSE[finals[start:stop].astype(np.intp)].tolist())
         hasher.update(("\n".join(map("|".join, zip(*columns, strict=True))) + "\n").encode())
-    return hasher.hexdigest()
-
-
-def snapshot_hash_rowwise(frame: pd.DataFrame) -> str:
-    """v1's ``snapshot_hash``, row by row: the definition, kept as the
-    reference the fast version is tested against. Slow on large frames."""
-    _check_hashable(frame)
-    hasher = hashlib.sha256()
-    hasher.update(_HEADER)
-    ordered = frame.sort_values("open_time") if len(frame) else frame
-    for row in ordered.itertuples(index=False):
-        # repr() of a Python float is exact (shortest round-trip form),
-        # so no precision is lost and no platform formatting sneaks in.
-        line = (
-            f"{row.open_time.isoformat()}|{float(row.open)!r}|{float(row.high)!r}"
-            f"|{float(row.low)!r}|{float(row.close)!r}|{float(row.volume)!r}"
-            f"|{bool(row.is_final)}\n"
-        )
-        hasher.update(line.encode())
     return hasher.hexdigest()
 
 

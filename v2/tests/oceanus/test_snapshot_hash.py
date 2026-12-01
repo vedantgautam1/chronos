@@ -10,6 +10,7 @@ character.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import subprocess
@@ -23,13 +24,7 @@ import pandas as pd
 import pytest
 
 from chronos2.oceanus.schema import BAR_COLUMNS, SeriesKey, Timeframe
-from chronos2.oceanus.store import (
-    get_range,
-    load_stored,
-    snapshot_hash,
-    snapshot_hash_rowwise,
-    store_bars,
-)
+from chronos2.oceanus.store import get_range, load_stored, snapshot_hash, store_bars
 
 V2 = Path(__file__).resolve().parents[2]
 ORACLE_DIR = V2 / "tools" / "v1_oracle"
@@ -57,6 +52,25 @@ def _load_frames_module():
 
 
 FRAMES = _load_frames_module()
+
+
+def v1_snapshot_hash(frame: pd.DataFrame) -> str:
+    """v1's ``snapshot_hash`` (``src/chronos/oceanus/store.py``), copied line
+    for line: the row-by-row definition the fast version is compared with on
+    values the oracle frames do not contain. Slow; for small frames only."""
+    hasher = hashlib.sha256()
+    hasher.update("|".join(BAR_COLUMNS).encode())
+    ordered = frame.sort_values("open_time") if len(frame) else frame
+    for row in ordered.itertuples(index=False):
+        # repr() of a Python float is exact (shortest round-trip form),
+        # so no precision is lost and no platform formatting sneaks in.
+        line = (
+            f"{row.open_time.isoformat()}|{float(row.open)!r}|{float(row.high)!r}"
+            f"|{float(row.low)!r}|{float(row.close)!r}|{float(row.volume)!r}"
+            f"|{bool(row.is_final)}\n"
+        )
+        hasher.update(line.encode())
+    return hasher.hexdigest()
 
 
 # ------------------------------------------------------------------ the oracle
@@ -200,7 +214,7 @@ def _edge_frame(unit: str) -> pd.DataFrame:
 @pytest.mark.parametrize("unit", ["s", "ms", "us", "ns"])
 def test_fast_hash_equals_v1s_row_by_row_definition_at_the_edges(unit):
     frame = _edge_frame(unit)
-    assert snapshot_hash(frame) == snapshot_hash_rowwise(frame)
+    assert snapshot_hash(frame) == v1_snapshot_hash(frame)
 
 
 def test_hash_refuses_open_time_that_is_not_tz_aware_utc():

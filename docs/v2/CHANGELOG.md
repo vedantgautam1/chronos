@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 1 Dec 2026 — B12: Data I — bar schema, Parquet store, snapshot hash
+
+- **What now exists.** `chronos2.oceanus`: v1's bar schema (`Timeframe`, `BAR_COLUMNS`, `Bar`) plus `SeriesKey` and `validate_frame_shape`; a versioned Parquet store with one series per folder (each file records its key), refusal of stacked multi-asset frames, and half-open `get_range` that refuses bare dates; and `snapshot_hash`, built a column at a time and equal to v1's hash on 20 of 20 frames that v1 hashed itself (`v2/tools/v1_oracle/dump_snapshot_hashes.py` → `v2/tests/known_answers/v1_oracle/snapshot_hashes.json`).
+- **Speed** (one million one-minute bars, this session's 2-vCPU machine): v2 2.65–3.82 s, v1's own code 6.11–6.69 s, same hash. On GitHub the 5-second test passed, but it also passed at step 3 with v1's row-by-row loop, so it does not tell the two apart. Python's float `repr` dominates; Arrow's faster formatter writes some numbers differently and is not used.
+- **Deviations, recorded:** the ported store tests' call sites follow the spec's new signatures; `# noqa` markers on five kept v1 lines; `Bar` ported although Deliver 1 does not name it (the ported tests need it); lines within the M caps counted strictly, over them raw (V2-D54).
+- **Code 393 strict / 630 raw (oracle tools included); tests 542 strict / 811 raw, 155 cases; 14 files; 0 libraries; tick 1 of 3.** Status `needs_review`. Report: `docs/v2/build/reports/B12.md`.
+
+---
+
 ## 1 Dec 2026 — G1: `main` brought into `v2-build`; the move of `main` opened
 
 - **#79** merged `main` into `v2-build` once, by a real merge commit (`dec3009`), bringing #16 (specs B43–B50 and their lines in the ladder, blueprint, cards, handbook, ledger and specs/README); the two conflicts kept `v2-build`'s text. "Allow merge commits" was ticked on `v2-build`'s ruleset for that merge and unticked straight after (read back: squash only).
