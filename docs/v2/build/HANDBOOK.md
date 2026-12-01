@@ -1,6 +1,6 @@
 # CHRONOS BUILD HANDBOOK — for the founder
 
-**Status: v0.5, 17 Nov 2026 (UTC). The plan was approved at gate G0 on 16 Nov.** Section **1A** is what you do *now*, for builds 1–5. Sections marked *(planned)* describe commands that exist only after builds 4 and 5; those builds replace the wording with what really happens on screen.
+**Status: v0.6, 20 Nov 2026 (UTC). The plan was approved at gate G0 on 16 Nov.** Section **1A** is what you do *now*, for builds 1–5. **The four commands in §2 exist as of build B04** and §1–§3 describe what really happens on screen rather than what was planned; the scheduled task that runs them without you is build B05, so until that lands you type them yourself.
 
 You don't need to read code to run this. You need to know five things: where to look, how to start and stop the loop, what to do when it stops, how to approve a gate, and what to do when usage runs out.
 
@@ -86,9 +86,9 @@ Build 5 needs about 45 minutes of you clicking in GitHub and Claude settings; th
 
 | You want to know | Look at |
 |---|---|
-| What is it doing right now? | Type `/status` in any Claude session *(planned, B04)*. Three plain sentences |
+| What is it doing right now? | Type `/chronos-status` in any Claude Code session. Three plain sentences |
 | What got built? | GitHub → Pull requests → Closed. Each has a report whose first paragraph is written for you |
-| Is it waiting on me? | Your phone: one notification per gate or halt. Or `/status`. Or GitHub → Pull requests → "Review requested" |
+| Is it waiting on me? | Your phone: one notification per gate or halt. Or `/chronos-status`. Or GitHub → Pull requests → "Review requested" |
 | Is the plan slipping? | `docs/v2/build/LEDGER.md`: estimate vs actual for every build |
 | What was decided, ever? | `docs/v2/CHRONOS_V2.md` §10. Nothing else is a decision |
 | The plan itself | `docs/v2/build/BLUEPRINT.md` (diagrams first) |
@@ -97,21 +97,70 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 
 ---
 
-## 2. Starting, stopping, taking over *(planned, B04–B05)*
+## 2. Starting, stopping, taking over
+
+**The four commands.** They all start `chronos-`, so typing `/chronos-` in any Claude Code session shows you exactly these four and nothing else:
+
+| Type this | And it |
+|---|---|
+| `/chronos-tick` | Does the next thing, once, then stops |
+| `/chronos-status` | Tells you where things stand, in three sentences |
+| `/chronos-halt` | Stops everything until you say otherwise |
+| `/chronos-resume` | Turns the loop back on |
+
+*Why the prefix:* `/status` and `/resume` are already Claude Code's own commands, and a command of ours cannot take a name one of its own already uses. That is also why `/status` still does what §7 says — shows you which model this session is on — and has nothing to do with Chronos.
+
+> **Where this stands today (B05, 23 Nov 2026).** The scheduled task now
+> exists — "Chronos build loop", hourly at :07, Opus, push notifications on —
+> and it is **switched off on purpose. Do not switch it on yet.**
+>
+> A session running in Anthropic's cloud cannot take the lock: the GitHub
+> routes it needs are blocked there, so every firing would stop with an error
+> before doing anything, and with notifications on that is an hourly buzz on
+> your phone. Worse, *releasing* a lock silently does nothing while reporting
+> success, so a status report would tell you the sign came down when it is
+> still hanging.
+>
+> Both live in `v2/tools/loop/lock.py` and both need a small build of their
+> own. **Until that is done, run builds by hand from the Mac** (§1A), where
+> every route works and the lock behaves. B05's report has the measurements.
+>
+> **But know what a Mac session is.** Claude Code on your Mac uses your Mac's
+> own GitHub login, which is **you**: `vedantgautam1`, the owner, the admin and
+> the only code owner. Every wall B05 built is a wall against the *automation*
+> account and lets *you* through, so a Mac session gets through as well. It
+> can approve a pull request as you, merge your own files on `v2-build`, and
+> its approval plus the automation's push is everything `main` asks for. B05
+> measured this; it is not a guess. So **a build run on the Mac is protected
+> only by guard rails** (our own scripts and the session's instructions), not
+> by GitHub. The G1 gate has to choose one of two things: log the Mac's Claude
+> Code in as the automation account, or accept in writing that Mac-run builds
+> are guard rails only.
 
 **Stop the loop:** in the Claude app, open Scheduled tasks → "Chronos build loop" → switch it off. Or say to Claude: "pause the Chronos loop." Nothing is lost; the state lives in the repo.
 
-**Start it:** switch it on, or say "resume the Chronos loop."
+*Also in your scheduled tasks, and not part of the loop:* "Chronos review watcher", created 17 Nov and currently off. It reviews finished builds every two hours and writes statuses directly, without taking a lock. If both it and the build loop were on, they would collide. Decide which one you want before switching anything on.
 
-**Emergency stop for everything:** say "halt Chronos" to Claude, **or** do it yourself from the GitHub app on your phone: Issues → New issue → any title → add the label `chronos-halt`. While such an issue is open, every session, scheduled or manual, refuses to act. **Only you closing it releases it**: if any other account closes it or removes the label, the loop treats it as still in force. This works even if Claude is unavailable.
+**Start it:** switch it on, or type `/chronos-resume`, which checks nothing is halted and then tells you which switch to flip. It cannot flip that switch for you, and it will say so rather than pretending.
+
+**Emergency stop for everything:** type `/chronos-halt` (or say "halt Chronos" to Claude), **or** do it yourself from the GitHub app on your phone: Issues → New issue → any title → add the label `chronos-halt`. While such an issue is open, every session, scheduled or manual, refuses to act. **Only you closing it releases it**: if any other account closes it or removes the label, the loop treats it as still in force. This works even if Claude is unavailable.
+
+*This was tested properly in B05, not just believed.* The automation tried all three ways out — closing the issue, stripping the label off it, and deleting the label from the repository altogether. GitHub permitted all three, and the loop still answered "an emergency stop is in force" every time. One thing to know for when you do want to lift it: because the loop reads each issue's **history** rather than its current labels, an issue that the automation closed is still a stop. You have to reopen it and close it yourself, or remove the label yourself. Your action is the one that counts, and it has to actually happen.
+
+`/chronos-resume` will **not** lift a stop, and that is deliberate: an automation that can switch off its own emergency stop does not have one. It will tell you to close the issue yourself. If you ask it again, it will say the same thing.
 
 **The last resort, which nothing can override:** switch the scheduled task off in the Claude app, or remove the automation's account from the repository (GitHub → Settings → Collaborators). The labelled issue is the convenient stop; these two are the certain ones.
 
 **Take over by hand** (when you have time and want it faster, or usage is short and you want to choose what gets done):
 1. Open a Claude Code session on the repo (cloud, desktop app, or `claude` in the Mac terminal inside `~/chronos`).
-2. Type `/tick`. It does the next thing, exactly as the loop would.
-3. It will tell you first if you are on the wrong model ("this build wants Opus; you are on Sonnet") and stop until you switch. You don't have to remember which model.
-4. Repeat `/tick` as often as you like. The loop and you can't collide: whoever acts first takes a lock on that build, and the other is told "claimed, nothing to do."
+2. Type `/chronos-tick`. It does the next thing, exactly as the loop would, and then stops. One command, one action.
+3. It will tell you first if you are on the wrong model — "This build wants opus; you are on sonnet. Nothing was claimed and nothing was committed." — and stop until you switch with `/model`. You don't have to remember which model.
+4. Repeat `/chronos-tick` as often as you like. The loop and you can't collide: whoever acts first takes a lock on that build, and the other is told "claimed, nothing to do." **On the Mac. See the caveat below — this is not true in a cloud session today.**
+5. When it finishes it prints the same three sentences as `/chronos-status`, so you can see what it did and what is next without typing anything else.
+
+*One honest caveat on step 3:* the wrong-model warning works by the session comparing the model it is running as against the one the build asks for. There is no way for a command to look that up for itself, so this is a courtesy, not a lock. What actually pins the model is each agent's own definition in `.claude/agents/`: a build routed to the Opus builder runs on Opus whatever session dispatched it.
+
+*A second caveat, on step 4, measured in B05 and true until `lock.py` is fixed:* **do your by-hand ticks on the Mac, not in a cloud session.** A cloud session cannot take the lock at all — `/chronos-tick` stops with an error before it dispatches anything. That failure is loud, which is the safe direction. The quiet one is the other way round: if a cloud session ever does hold a lock, releasing it does nothing while still printing "Lock released." So the rule for now is simply that the Mac is where ticks happen, and the collision protection in step 4 is real there and absent in the cloud. The price, from the box above: on the Mac, Claude acts as you, so GitHub's walls do not apply to that session.
 
 **While the loop doesn't exist yet (builds 1–5),** see §1A.
 
@@ -119,7 +168,7 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 
 ## 3. When it halts
 
-A halt is the system working. You get one notification with the reason and the options.
+A halt is the system working. You get one notification with the reason and the options. At any point `/chronos-status` tells you what is halted and what is waiting on you, in three sentences; the reason and the options are written into the build's own status file, so nothing is lost if you come back days later.
 
 | It says | It means | You do |
 |---|---|---|
@@ -202,8 +251,24 @@ You don't choose; the spec does (BLUEPRINT 2.8). For the record:
 - **Fable on Pro is not in the allowance: it bills pay-as-you-go usage credits** [Certain]. A launch offer included it for a while; one write-up dates the end of that offer for Pro to 16 Nov 2026, 11:59 pm Pacific [Likely — single source]. After that, a long Fable session on Pro costs real money. On Max, Fable is inside the plan up to half of the weekly allowance [Certain — Anthropic help page, read 16 Nov].
 - A scheduled cloud run uses the same allowance as you do. When the allowance is gone, runs are rejected until it resets, unless usage credits are on [Certain].
 
-### Do this once, today
+### Do this once, today — **done, 23 Nov 2026**
 Claude → Settings → Usage: **set a monthly limit on usage credits** (suggest $0–20). Then nothing unattended can spend beyond it. If you use Fable for planning on Pro after the offer ends, this limit is your brake.
+
+Set on 23 Nov: **a $20 monthly cap on usage credits.** That is the ceiling on what anything unattended can cost you in real money, separate from the Pro allowance, which is time-based and resets on its own. If a scheduled run ever misbehaves, this is the number that bounds the damage.
+
+### What a tick costs — **a build tick and an idle tick measured; a review and a merge not yet**
+B05B ran the probes (`reports/B05B.md`). What it measured, read by you from Settings → Usage:
+
+| Tick | Share of the five-hour allowance | How sure |
+|---|---|---|
+| **Build** (B96, a one-line probe) | **about 9%** (17% → 26%, 30 Nov) | One reading at whole percent, so 8–10%; a real build will cost more, so this is a floor |
+| **Idle** (the loop wakes, finds nothing to do, stops) | **about 3%** (0% → 3%, 27 Nov) | One reading, 2–4% |
+| **Review** | **not measured** | |
+| **Merge** | **not measured** | |
+
+So **nobody can yet say how many builds fit in a five-hour window**, and nothing downstream should quote one. Two bounds hold: a build tick alone allows at most 10–12 builds per window even if review and merge were free; and the hourly schedule allows at most about 1.7 builds per five hours (three ticks each), so for now the schedule, not the allowance, sets the pace [Likely]. A task left on with nothing to do spends about 3% an hour. **Switch the task off whenever the loop is waiting on you.**
+
+**You decided on 30 Nov** that review and merge are measured on **the first real builds, B06–B08**: read Settings → Usage just before and just after each tick, and say "not measured" for any you miss. §6's rule for revisiting Max takes its input from those readings.
 
 ### Where more money helps (you said the $100 cap is soft)
 The full table with the weak point of each is in BLUEPRINT 2.9. In order:
@@ -220,7 +285,7 @@ The full table with the weak point of each is in BLUEPRINT 2.9. In order:
 
 **Not worth money** [Likely]: hardware for local AI models · a new Mac · pay-per-use credits as the loop's main fuel · the top Claude plan before the middle one has been measured.
 
-**While you are on Pro:** build and review on Opus (Fable costs extra on Pro once the launch offer ends [Likely]); remember the allowance is shared with your ordinary chats; and expect sessions to be cut off by the limit now and then. That is harmless: every build saves its work step by step and the next session picks up where it stopped. **The rule for revisiting, written now:** B05 measures what a build and a review cost. The G1 report states how many builds a week that allows on Pro and how long 54 builds would take. That number decides whether Max is worth it, not a feeling.
+**While you are on Pro:** build and review on Opus (Fable costs extra on Pro once the launch offer ends [Likely]); remember the allowance is shared with your ordinary chats; and expect sessions to be cut off by the limit now and then. That is harmless: every build saves its work step by step and the next session picks up where it stopped. **The rule for revisiting, written now:** a build and a review get measured for what they cost, and the G1 report states how many builds a week that allows on Pro and how long 54 builds would take. That number decides whether Max is worth it, not a feeling. **B05B took part of that measurement** (a build tick about 9%, an idle tick about 3%); review and merge are measured on B06–B08, by your decision of 30 Nov. The rule stands; its full input comes from those builds.
 
 ---
 

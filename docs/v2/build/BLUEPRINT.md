@@ -304,7 +304,7 @@ flowchart TD
 | Role | Who | May write | May never do |
 |---|---|---|---|
 | **Builder** | A fresh AI session, model named in the spec | The files its spec lists; its report; its own status (`building`, `needs_review`, `halted`) | Edit v1. Touch earlier tests. Write a review. Set a build to passed or merged. Merge anything |
-| **Reviewer** | A different fresh session that has never seen the builder's reasoning. Always Opus | The review file; the status (`passed`, `changes_requested`, `merged`); the ledger row. Merges a passing build into the build branch | Change code or tests, even one character |
+| **Reviewer** | A different fresh session that has never seen the builder's reasoning. Always Opus | The review file; the status (`passed`, `changes_requested`, `merged`); the ledger row; and, for non-blocking findings only, corrections to the build's report and CHANGELOG section, marked in place and disclosed in the review (V2-D51). Merges a passing build into the build branch | Change code or tests, even one character |
 | **Checks (CI)** | GitHub, automatic, on every pull request | Decide pass or fail with no opinion involved | — |
 | **Founder** | You | Approve gates. Decide forks and protected changes. Approve any change to the rules themselves. Clear halts. Take over any build by hand | — (you can do anything; the system never *requires* more than this) |
 | **Auditor** (gates only) | A session that saw neither the building nor the reviewing | The gate report and the master-doc updates, in a pull request you approve | Change code |
@@ -546,13 +546,17 @@ Nothing third-party enters the code base until the build named here, and never w
 |---|---|---|---|---|---|
 | **G0** | **This blueprint approved** | — | — | gate | — |
 | B01 | v2 project scaffold, core helpers, automatic tests | M | Opus | you+ (by hand: no loop yet) | G0 |
-| B02 | The guards: tripwire checks on every pull request, protected values, code owners | M | Opus | you+ (by hand) | B01 |
+| B01A | canonical.py: dict keys validated like values; the fingerprint made deterministic | S | Opus | you+ (by hand) | B01 |
+| B02 | The guards: tripwire checks on every pull request, protected values, code owners | M | Opus | you+ (by hand) | B01A |
 | B03 | The loop's decision core: ladder reader, next action, locks | M | Opus | you+ (by hand) | B02 |
 | B04 | The loop's hands: agent definitions, commands, templates | M | Opus | you+ (by hand) | B03 |
 | B05 | The automation's own GitHub identity, GitHub rules, attack tests, first unattended run | M | Opus | you+ (about 45 minutes of you) | B04 |
-| **G1** | **The loop is proven.** GitHub refuses what it should. Estimates re-sized from B01–B05. Plan and second-reviewer choice reviewed | — | Opus | gate | B05 |
+| B05A | The lock, made to work from the cloud: taken and released by git push, every refusal reported | M | Opus | you+ (by hand, in a cloud session) | B05 |
+| B05B | The first unattended runs: B05's probes and the measured cost of a tick | M | Opus | you+ (about 35 minutes of you) | B05A |
+| B05C | The gate's own path: the move of main passes its checks, and the cloud loop reads main | S | Opus | you+ (by hand; added 1 Dec after the G1 audit) | B05B |
+| **G1** | **The loop is proven.** GitHub refuses what it should. Estimates re-sized from B01–B05B. Plan and second-reviewer choice reviewed | — | Opus | gate | B05C |
 
-B01–B05 are run by hand, with you present, because the loop and its walls don't exist until B05 has proved them.
+B01–B05B are run by hand, with you present, because the loop and its walls don't exist until B05 has proved them. B05A and B05B were added on 27 Nov: B05 proved the walls, but a cloud session could not take the lock, so the unattended run moved to B05B behind the lock fix in B05A. B05C was added on 1 Dec: the G1 audit found the gate's own path broken (master doc O-19), and the founder chose one narrow fix build before `main` moves.
 
 ### Phase 1 — Foundations (master doc §9 step 2)
 
