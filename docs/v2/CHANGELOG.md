@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27–30 Nov 2026 — B05B: the first unattended runs
+
+- **What now exists.** The loop has built, reviewed and **merged** a build with nobody touching anything (B96, 30 Nov, the founder's option 1 after review round 1), from an hourly scheduled task in the cloud. Before that it built and reviewed B97 unattended; a dispatched reviewer caught a planted one-word defect whose report denied it (B98); the loop refused to go on with a build that had failed review twice (B99). Every lock was released; nothing reached `main`. Report: `docs/v2/build/reports/B05B.md`; step 2's settings: `probe/B05B-deliver5.md`; HANDBOOK §6 "What a tick costs".
+- **Costs:** a build tick about 9% of the five-hour allowance, an idle tick about 3%; review and merge not measured, to be measured on B06–B08 (founder, 30 Nov).
+- **Not met:** B97 itself needed the founder (he merged it by hand); nothing switches the task off by itself.
+- **Changed on the way:** the default branch is now `v2-build` (scheduled sessions load their agents from it); `main`'s ruleset now targets `main` by name, after targeting "the default branch" left `main` unprotected 28–30 Nov. The connectors stay on the task by the founder's decision.
+- **Pull requests:** #61, #63, #65, #68, #69, #70, #71 (merged by the loop), #72 merged; #66, #67 closed. **Code 0; tests 0; 15 deviations, listed in the report.** Status `needs_review` (round 2).
+
+---
+
 ## 30 Nov 2026 — B96: the probe build again, so the loop's own merge can run; built by a session the loop dispatched
 
 - **What now exists.** `scratch/probe/b96.md`, one 93-byte sentence, and `scratch/probe/b96_check.sh`, which prints PASS only if that file's sha256 is the spec's `be72cf31…6838`. Nothing in Chronos itself changed. Claimed under the loop's lock (`lock/b96`, taken by the tick at 21:08:37 UTC), check committed and seen red first (`No such file or directory`, exit 1), file added and check green, two deliberate breaks of the file both red, report up for a separate review. Pull request [#71](https://github.com/vedantgautam1/chronos/pull/71).

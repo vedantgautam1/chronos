@@ -256,12 +256,19 @@ Claude → Settings → Usage: **set a monthly limit on usage credits** (suggest
 
 Set on 23 Nov: **a $20 monthly cap on usage credits.** That is the ceiling on what anything unattended can cost you in real money, separate from the Pro allowance, which is time-based and resets on its own. If a scheduled run ever misbehaves, this is the number that bounds the damage.
 
-### What a tick costs — **not measured, and the reason matters**
-B05 was meant to produce this: a measured cost for a build tick, a review tick and an idle tick, read from Settings → Usage before and after the three probe builds.
+### What a tick costs — **a build tick and an idle tick measured; a review and a merge not yet**
+B05B ran the probes (`reports/B05B.md`). What it measured, read by you from Settings → Usage:
 
-**There is no figure, because the probes never ran.** A cloud scheduled session cannot take the lock, so B97, B98 and B99 could not be attempted at all. This is not a number that was skipped or estimated — the thing it would have measured did not happen.
+| Tick | Share of the five-hour allowance | How sure |
+|---|---|---|
+| **Build** (B96, a one-line probe) | **about 9%** (17% → 26%, 30 Nov) | One reading at whole percent, so 8–10%; a real build will cost more, so this is a floor |
+| **Idle** (the loop wakes, finds nothing to do, stops) | **about 3%** (0% → 3%, 27 Nov) | One reading, 2–4% |
+| **Review** | **not measured** | |
+| **Merge** | **not measured** | |
 
-Nothing downstream should quote a per-tick cost until it is measured for real. In particular, §6's rule for revisiting Max — *"B05 measures what a build and a review cost. The G1 report states how many builds a week that allows on Pro"* — has no input yet. It moves to whichever build first runs the loop unattended.
+So **nobody can yet say how many builds fit in a five-hour window**, and nothing downstream should quote one. Two bounds hold: a build tick alone allows at most 10–12 builds per window even if review and merge were free; and the hourly schedule allows at most about 1.7 builds per five hours (three ticks each), so for now the schedule, not the allowance, sets the pace [Likely]. A task left on with nothing to do spends about 3% an hour. **Switch the task off whenever the loop is waiting on you.**
+
+**You decided on 30 Nov** that review and merge are measured on **the first real builds, B06–B08**: read Settings → Usage just before and just after each tick, and say "not measured" for any you miss. §6's rule for revisiting Max takes its input from those readings.
 
 ### Where more money helps (you said the $100 cap is soft)
 The full table with the weak point of each is in BLUEPRINT 2.9. In order:
@@ -278,7 +285,7 @@ The full table with the weak point of each is in BLUEPRINT 2.9. In order:
 
 **Not worth money** [Likely]: hardware for local AI models · a new Mac · pay-per-use credits as the loop's main fuel · the top Claude plan before the middle one has been measured.
 
-**While you are on Pro:** build and review on Opus (Fable costs extra on Pro once the launch offer ends [Likely]); remember the allowance is shared with your ordinary chats; and expect sessions to be cut off by the limit now and then. That is harmless: every build saves its work step by step and the next session picks up where it stopped. **The rule for revisiting, written now:** a build and a review get measured for what they cost, and the G1 report states how many builds a week that allows on Pro and how long 54 builds would take. That number decides whether Max is worth it, not a feeling. **B05 was to have taken that measurement and did not** — its probes never ran, for the lock reason above — so the measurement moves to whichever build first runs the loop unattended. The rule stands; its input is still missing.
+**While you are on Pro:** build and review on Opus (Fable costs extra on Pro once the launch offer ends [Likely]); remember the allowance is shared with your ordinary chats; and expect sessions to be cut off by the limit now and then. That is harmless: every build saves its work step by step and the next session picks up where it stopped. **The rule for revisiting, written now:** a build and a review get measured for what they cost, and the G1 report states how many builds a week that allows on Pro and how long 54 builds would take. That number decides whether Max is worth it, not a feeling. **B05B took part of that measurement** (a build tick about 9%, an idle tick about 3%); review and merge are measured on B06–B08, by your decision of 30 Nov. The rule stands; its full input comes from those builds.
 
 ---
 
