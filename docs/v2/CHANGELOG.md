@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 1 Dec 2026 — Gate G1 audit: phase 0 checked from clean; the write-up is ready, the move of `main` is blocked
+
+- **Who:** the G1 auditor, an Opus session dispatched by `/chronos-tick` under `lock/g1`, which built and reviewed none of phase 0. Branch `gate/g1`, no role trailer (gate branches carry none). Report: `docs/v2/build/gates/G1-report.md`; every rule file that changed in the phase, with its diff: `docs/v2/build/gates/G1-rule-changes.md`.
+- **Re-run from clean** [run]: `main`'s v1 tests (315) against `v2-build`'s v1 code, 315 passed, matching `main`'s own collection; `main` holds no v2 tests. v2 suite 403 passed here plus the Postgres test, which needs a password in this workspace and is green on GitHub. The guards re-run on four merged pull requests: all green. Every merge time, line count and review round in `LEDGER.md` reproduced from git and GitHub, except B03's halt, which the ledger had missed (corrected in place).
+- **Separation checked against the commits' session links:** no build was reviewed by the session that built it; B01 and B01A's DeepSeek builder left no session link. Three role crossings, all already disclosed by the builds, listed in the report.
+- **Hand-made sabotage run** (B22 does not exist yet): 40 single changes, 30 caught, 10 survived — 4 harmless, 6 real test gaps (the gate branch's limits, the loop's read of `main`, two datetime rules in the fingerprint, the empty time range, one lock safety rule).
+- **What broke** [run, with the repository's own scripts]: the move of `main` fails its required `guards` check (`plumbing`: every library B01 added reads as unnamed, 8 findings); the write-up cannot merge `main` as the B03 spec says (`branch_kind`: 14 findings), and `v2-build` takes squash merges only; `main` and `v2-build` conflict in two files; a cloud session's single-branch clone cannot read `origin/main`, so after the move the loop would answer "the move of main is next" for ever instead of starting B06. Master doc O-19; the founder's decision 1 in the report.
+- **Records updated:** master doc header, §1, §2a, §12 (O-16 resolved; P-20, P-23, P-24 carry G1's measurements; P-22 brought over from `main`; new O-19–O-23; the open-question counter corrected to O-24). §10 unchanged: O-17 and O-18 wait for the founder's "lock it". `BUILD_NOTES.md` §1 gains phase 0's traps; `COMPONENTS.md` v2's libraries with versions and licences; `CODEBASE.md` the workshop's files; `LEDGER.md` the first re-sizing row (57 builds, 6 gates). `main`'s 17 Nov changelog entry, which had never reached `v2-build`, is brought over below.
+
+---
+
 ## 27–30 Nov 2026 — B05B: the first unattended runs
 
 - **What now exists.** The loop has built, reviewed and **merged** a build with nobody touching anything (B96, 30 Nov, the founder's option 1 after review round 1), from an hourly scheduled task in the cloud. Before that it built and reviewed B97 unattended; a dispatched reviewer caught a planted one-word defect whose report denied it (B98); the loop refused to go on with a build that had failed review twice (B99). Every lock was released; nothing reached `main`. Report: `docs/v2/build/reports/B05B.md`; step 2's settings: `probe/B05B-deliver5.md`; HANDBOOK §6 "What a tick costs".
@@ -201,6 +212,28 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 - **Local Postgres:** installed `postgresql@16` (Homebrew) and created the `postgres` superuser, per handbook §5, so the `SELECT 1` test passes locally too.
 - **Model:** built on **DeepSeek V4 Pro** (founder's 17 Nov instruction, P-24 first step); review is on Opus. Cost to be logged by the founder for P-24.
 - Full detail in `docs/v2/build/reports/B01.md`. Master-doc, `CODEBASE.md` and `COMPONENTS.md` updates are deferred to the gate, from the report's "For the gate" section.
+
+---
+
+## 17 Nov 2026 — gate G0 approved; full specs for the validation machine (B43–B50)
+
+*Brought over from `main` by the G1 write-up (1 Dec 2026): this entry landed on `main` with pull request #16 on 20 Nov and had never reached `v2-build`. Text unchanged below this note. The eight specs it describes are on `main` only until the sync the G1 report describes (§12 O-19).*
+
+- **Gate G0 approved** by the founder on 16 Nov ("go. merge."): pull request #15 merged into `main`; the build blueprint v0.4 is adopted.
+- **Eight full build specs** replace the cards for the engine-independent part of phase 4 (V2-D50), in `docs/v2/build/specs/`: B43 screening wrapper (VectorBT with five fixes; every variant a counted trial), B44 look-ahead kit (slice, warm-up, nudge), B45 null benchmark (V2-D21 with its four locked tests), B46 sealed-look ledger (one look per lineage, refused by a database exclusion constraint), B47 edge check I (frozen config, the decision table for all six criteria, data sufficiency, DSR at honest N, cost runs), B48 edge check II (null, neighbourhood with a pluggable rule, sealed-look confirm, warnings, break-even cost multiple; neighbour runs raise N before the DSR is read), B49 change check (V2-D32), B50 sizing v0 (fixed ruin formula, block-bootstrap check, ¼ Kelly cap).
+- **Known answers computed before any code** [run 16–17 Nov]: on v1's own functions (DSR, years to significance, Šidák bars, Newey–West), in closed form (ruin, Kelly, Carver's vol targeting, the 24-ordering drawdown fixture), and with prototypes written for the specs: the null benchmark's uniformity, power and trend tests; the three look-ahead tests on five fixtures; the change check's simulated worlds; the bootstrap's clustering check. The prototypes were scratch code and are not in the repo; each spec states its bands and seeds.
+- **Found while writing:** the nudge probe must perturb the bar after a sampled entry (a random bar caught a one-bar peek 16 times in 30; the bar after an entry, 30 in 30). Migration numbers are now fixed per build (`0004`–`0008`), so two builds can't claim the same one.
+- **Proposal P-22** (master doc §12): the choices these specs make that are the founder's to accept: pass marks carried from v1 into a protected file; data sufficiency on a target Sharpe stated in advance; the strict reading of V2-D32; the lone-spike threshold; unset risk limits.
+- **Red team** (a separate agent, read-only): **adopt with fixes**: 1 blocker, 17 major, 8 minor; almost every number re-ran correctly. Report kept at `docs/v2/build/reviews/specs-B43-B50-redteam-1.md`. All findings fixed in the specs the same day. The main ones:
+  - *Blocker:* any code holding a look id could read the sealed block any number of times, and a look could be taken outside the edge check. Now a look must name a frozen config with a pending verdict (database trigger), exactly one VERIFICATION trial is bound to it as reader, and the door checks the binding.
+  - New tries could be filed as VERIFICATION and never count; now a database trigger requires every VERIFICATION trial to re-run an existing SEARCH point.
+  - With N = 1 the DSR is NaN under the spec's own rule; now N = 1 uses PSR. The trial variance can't be trusted from a few trials; now 90% of trials must have returns (protected).
+  - One frozen config per candidate, its seed derived and its window fixed (no shopping); one final verdict per config.
+  - The look-ahead kit missed an exit that reads tomorrow; now every signal column is checked; the EMA warm-up answer is exactly 1,070 bars; a report counts only on the candidate's own bars.
+  - The null benchmark prices the candidate and the draws with the same pricer; eligible bars defined.
+  - The planted-edge world is pinned in advance (hourly, seed 48001, 214 sealed trades).
+  - Gross VectorBT statistics never leave the screening wrapper.
+- **Not done:** the fixes have not been attacked again. Ladder and ledger point at the new specs; the count stays 54 builds, 6 gates.
 
 ---
 

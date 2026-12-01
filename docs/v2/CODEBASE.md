@@ -1,6 +1,6 @@
 # CODEBASE — what every part of this repo is
 
-Companion to `docs/v2/CHRONOS_V2.md`. One line per file or folder: what it is, whether it is v1 (frozen) or v2, and what happens to it in v2. **As of 5 Nov 2026 no v2 code exists:** every `.py` file in the repo is either v1 or a research check script. Update this file when v2 code lands (CHRONOS_V2 §14).
+Companion to `docs/v2/CHRONOS_V2.md`. One line per file or folder: what it is, whether it is v1 (frozen) or v2, and what happens to it in v2. **As of gate G1 (1 Dec 2026) v2 holds the build workshop only** — its project folder, two core helpers, the guards, the loop and its commands (builds B01–B05B, section "v2: the build workshop" below); no trading, statistics or data code yet. Every other `.py` file is v1 or a research check script. Update this file when v2 code lands (CHRONOS_V2 §14).
 
 **v2 fate, in one word:**
 - **Port** — copy the logic into the new v2 package, with its known-answer tests (see `COMPONENTS.md` §2).
@@ -20,6 +20,11 @@ v1 is frozen on branch `v1-final` (commit `6b2b628`). Never edit v1 code (V2-D29
 | `README.md` | Front page; points to the master doc | v2 | Keep |
 | `pyproject.toml`, `uv.lock` | Python environment (managed with `uv`) | v1 | Keep untouched; v2 is a separate `uv` project with its own `pyproject.toml` and `uv.lock` in its own folder (V2-D45) |
 | `.github/workflows/tests.yml` | CI: runs the v1 test suite on every push | v1 | Keep; add the v2 suite when it exists; retire the v1 job only with the founder's OK |
+| `.github/workflows/v2.yml` | CI for v2: `tests` (with a Postgres service), `lint`, `v1-oracle` (B01) | v2 | Keep. Founder-owned |
+| `.github/workflows/v2-guards.yml` | The guards on every pull request: `guards` and `earlier-tests`, both run from the base commit's copy of the guard code (B02) | v2 | Keep. Founder-owned |
+| `.github/CODEOWNERS` | Every file is the founder's except the folders builds work in (B02); binding on `v2-build` through GitHub's rules (B05) | v2 | Keep. Founder-owned |
+| `.claude/` | The loop's four commands (`skills/chronos-{tick,status,halt,resume}/`, sharing `skills/chronos-tick/loop_cli.py`) and four agent definitions (`agents/`: two builders, reviewer, auditor) (B04, B05A) | v2 | Keep. Founder-owned; never create one below the root |
+| `scratch/`, `docs/drafts/` | Scratch space for `lane/…` branches (B01); `scratch/probe/` keeps the B96/B97 probe files as the record of the first unattended runs (B05B) | v2 | Keep |
 | `.gitignore` | Ignores `data/`, caches, `.venv/`, `*.png` | v1 | Keep |
 | `chronos_math_probe.py` | 28 known-answer checks for the statistics (DSR, Lo, Newey–West…) | v1 | **Port** into the v2 test suite |
 | `measure_slippage.py` | Measured Binance market-buy slippage (R6) | v1 | Reference (method only; Binance numbers don't apply) |
@@ -110,7 +115,23 @@ v1 is frozen on branch `v1-final` (commit `6b2b628`). Never edit v1 code (V2-D29
 | `restatement_probe.py` | Checks whether Binance revised old candles | Retire (idea worth repeating for Kraken data) |
 | `see_data.py`, `selftest.py`, `check_setup.py` | Data and environment checks | Retire |
 
-## What v2 will add (not created yet)
+## v2: the build workshop (phase 0, builds B01–B05B; audited at gate G1)
 
-- Folder `v2/` holding its own `uv` project (V2-D45: own `pyproject.toml` + `uv.lock`, Python 3.14), package **`chronos2`** (founder, 16 Nov), with its own tests and guards added to CI. Layout: `docs/v2/build/BLUEPRINT.md` Part 1F. Built by builds B01–B22.
+| Path | What it is | Build |
+|---|---|---|
+| `v2/pyproject.toml`, `v2/uv.lock` | v2's own `uv` project: package `chronos2`, Python 3.14; numpy, scipy, pandas, pyarrow; dev: pytest, ruff, pyyaml (`COMPONENTS.md` §1). Founder-owned | B01 |
+| `v2/src/chronos2/core/timeutil.py` | `require_utc`, `assert_process_utc`, `HalfOpen` — the UTC and half-open-range rules as code | B01 |
+| `v2/src/chronos2/core/canonical.py` | `canonical_json`, `content_hash` — the fingerprint; dict keys must be text | B01, B01A |
+| `v2/tests/` | 404 tests: core helpers, environment, workflow file, guards, loop | B01–B05A |
+| `v2/tools/guards/` | The seven tripwire checks and the earlier-tests job (`run_all.py`, `checks.py`, `earlier_tests.py`, `gitrepo.py`, `codeowners.py`, `protected_values.py`, `run_guards.sh`). Founder-owned | B02 |
+| `v2/config/protected/validation.yaml` | Protected values already locked in the master doc (seal dates, 2× stress, funding percentile, fragmentation window, 200 sealed trades). Founder-owned | B02 |
+| `v2/tools/loop/` | The loop's decision core: `ladder.py`, `facts.py`, `next_action.py`, `status_report.py`, `lock.py` (git-push lock with release markers), and the two lock proof harnesses. Founder-owned | B03, B05A |
+| `v2/tools/v1_oracle/` | Placeholder for the scripts that regenerate v1's numbers in CI (first used in B06) | B01 |
+| `docs/v2/build/templates/` | Shapes for the build report, the review and the gate report | B04 |
+| `docs/v2/build/probe/` | B05's and B05B's evidence: attack results, ruleset read-backs, environment measurements, and the two measurement scripts | B05, B05B |
+| `docs/v2/build/reports/`, `reviews/`, `status/`, `gates/` | One report, its reviews and a status file per build; one report per gate | every build |
+
+## What v2 will add next
+
+- Inside `v2/` (created in B01; layout `docs/v2/build/BLUEPRINT.md` Part 1F), builds B06–B22 add the step-2 code below.
 - First contents (§9 step 2): ported statistics + known-answer tests, the trial ontology with per-trial return storage (V2-D33), the search-fragmentation screen (V2-D31), cost/slippage measurement, touchstones.
