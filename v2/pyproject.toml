@@ -8,6 +8,7 @@ dependencies = [
     "scipy",
     "pandas",
     "pyarrow",
+    "psycopg[binary]>=3.3.9",
 ]
 
 [dependency-groups]
