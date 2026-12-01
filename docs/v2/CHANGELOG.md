@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 1 Dec 2026 — B05C: the gate's own path
+
+- **What now exists.** The move of `main` passes its required `plumbing` check: on a gate move, a library counts as approved when a merged build's spec named it (the real G1 move went from 8 findings to none). The loop reads `main` from a clone that holds only `v2-build`, and stops with a reason if it cannot (a fresh single-branch clone no longer lists G0 as waiting). Report: `docs/v2/build/reports/B05C.md`.
+- **Correction found while building:** the hourly scheduled runs most likely already see `main`; the stuck-for-ever case applies to hand-made shallow clones. The fix is kept, as approved.
+- **Code +169 / −7 raw; tests 2 new files, 12 cases; 0 libraries; tick 2 of 2 (round 2: test 5 asserts the full text, review r1 finding 1).** Status `needs_review`.
+
+---
+
 ## 1 Dec 2026 — the founder's G1 answers recorded
 
 - **Locked:** V2-D52 (builder and reviewer on one GitHub account, separate sessions; was O-17), V2-D53 (the Mac's Claude Code logs in as the automation before B26; was O-18), V2-D54 (a line-cap overrun inside the tick budget is a recorded deviation, not a halt; was O-21).

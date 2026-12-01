@@ -236,6 +236,7 @@ def gather(
     git = git or _git
     api = api or _api
     base = ladder.build_branch
+    _ensure_main(git, repo_dir)
     branches = {
         line.split("\t")[-1].removeprefix("refs/heads/")
         for line in git(repo_dir, "ls-remote", "--heads", "origin").split("\n")
@@ -264,6 +265,34 @@ def gather(
         base_checks=_checks(api, repo, git(repo_dir, "rev-parse", f"origin/{base}")),
         unknown=tuple(sorted(set(status_on_base) - known)),
     )
+
+
+def _ensure_main(git, repo_dir: Path) -> None:
+    """Make ``origin/main`` readable, or stop (B05C, G1 audit finding 3).
+
+    A gate is done when its report is on ``main``, read as ``origin/main``. A
+    clone made with ``--single-branch --branch v2-build`` has no such ref, and
+    ``_git`` returns "" on failure, so before B05C every gate silently read as
+    not done: after a move the loop would answer ``OPEN_GATE_MOVE`` for ever.
+
+    When the ref is missing, fetch ``main`` alone into it (one commit deep in a
+    shallow clone, so a cloud session never pulls ``main``'s whole history).
+    If it is still missing, raise: a gate must never read as waiting because a
+    read failed. Fails closed, like ``_pages``.
+    """
+    ref = f"refs/remotes/origin/{MAIN_BRANCH}"
+    if git(repo_dir, "rev-parse", "--verify", "--quiet", ref):
+        return
+    fetch = ["fetch", "--no-tags", "origin", f"+refs/heads/{MAIN_BRANCH}:{ref}"]
+    if git(repo_dir, "rev-parse", "--is-shallow-repository") == "true":
+        fetch.insert(1, "--depth=1")
+    git(repo_dir, *fetch)
+    if not git(repo_dir, "rev-parse", "--verify", "--quiet", ref):
+        raise FactsError(
+            f"cannot read {MAIN_BRANCH}: origin/{MAIN_BRANCH} is not in this clone and "
+            f"fetching it failed. A gate is done when its report is on {MAIN_BRANCH}, so "
+            "without it every gate would read as not done; stopping rather than guessing."
+        )
 
 
 def _locks(git, repo_dir: Path, branches: set[str]) -> dict[str, tuple[datetime | None, str]]:
