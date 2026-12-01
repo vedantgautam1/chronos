@@ -8,7 +8,7 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 - **What now exists.** The move of `main` passes its required `plumbing` check: on a gate move, a library counts as approved when a merged build's spec named it (the real G1 move went from 8 findings to none). The loop reads `main` from a clone that holds only `v2-build`, and stops with a reason if it cannot (a fresh single-branch clone no longer lists G0 as waiting). Report: `docs/v2/build/reports/B05C.md`.
 - **Correction found while building:** the hourly scheduled runs most likely already see `main`; the stuck-for-ever case applies to hand-made shallow clones. The fix is kept, as approved.
-- **Code +169 / −7 raw; tests 2 new files, 12 cases; 0 libraries; tick 1 of 2.** Status `needs_review`.
+- **Code +169 / −7 raw; tests 2 new files, 12 cases; 0 libraries; tick 2 of 2 (round 2: test 5 asserts the full text, review r1 finding 1).** Status `needs_review`.
 
 ---
 

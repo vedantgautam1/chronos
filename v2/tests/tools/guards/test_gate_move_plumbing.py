@@ -153,9 +153,10 @@ def test_5_a_build_branch_is_judged_exactly_as_before(repo_factory):
         )
     )
     assert len(found) == 1, text(found)
-    assert (
-        "the dependency 'arch' is added, and the spec at the base commit"
-        in found[0].message
+    assert found[0].message == (
+        "v2/pyproject.toml: the dependency 'arch' is added, and the spec at the "
+        "base commit names no new library in adds_dependencies. Adding a library "
+        "needs the founder's review."
     )
 
 
@@ -177,6 +178,7 @@ def test_5_a_doc_branch_lock_change_is_judged_exactly_as_before(repo_factory):
         )
     )
     assert len(found) == 1, text(found)
-    assert found[0].message.startswith(
-        "v2/uv.lock changed in a build whose spec at the base commit names no new library"
+    assert found[0].message == (
+        "v2/uv.lock changed in a build whose spec at the base commit names no new "
+        "library in adds_dependencies: arch 7.0.0 added; arch-helper 1.0.0 added."
     )
