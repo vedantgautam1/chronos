@@ -1,6 +1,6 @@
 {
   "build": "B09",
-  "state": "passed",
+  "state": "merged",
   "ticks": 1,
   "head": "44c0722c6077dd06dddb412ef787b99558c1e55b",
   "halt_reason": null,
