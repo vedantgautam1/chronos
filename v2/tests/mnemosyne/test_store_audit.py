@@ -4,10 +4,11 @@ the database's own rules (a superuser switching the triggers off)."""
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
 
 import psycopg
+import pytest
 
 from chronos2.core.canonical import content_hash
 from chronos2.mnemosyne.audit import audit
@@ -109,3 +110,23 @@ def test_audit_reports_an_append_only_table_it_cannot_check(superuser):
     findings = audit(superuser)
 
     assert [(f.table, f.problem) for f in findings] == [("mnemosyne.unhashed", "no_row_hash")]
+
+
+@pytest.mark.parametrize(
+    ("kind", "subject", "at", "error", "message"),
+    [
+        (1, "s", None, TypeError, "kind and subject must be str"),
+        ("test", None, None, TypeError, "kind and subject must be str"),
+        ("test", "s", "2026-01-01T00:00:00Z", TypeError, "at a datetime"),
+        ("test", "s", FIXED_AT.replace(tzinfo=None), ValueError, "must be timezone-aware"),
+        ("test", "s", FIXED_AT.astimezone(timezone(timedelta(hours=1))), ValueError, "in UTC"),
+    ],
+)
+def test_insert_journal_refuses_a_line_that_would_not_re_hash(
+    app, kind, subject, at, error, message
+):
+    """A non-text kind or subject, or a time that isn't an aware UTC datetime,
+    would be stored as something that hashes differently: refused, not stored."""
+    with pytest.raises(error, match=message):
+        insert_journal(app, kind, subject, {"a": 1}, at=at)
+    assert app.execute("SELECT count(*) FROM mnemosyne.journal").fetchone() == (0,)
