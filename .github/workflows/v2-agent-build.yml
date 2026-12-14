@@ -45,8 +45,23 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # The builder runs the full v2 suite, and test_postgres_select_1 needs
+    # Postgres. Exactly v2.yml's `tests` service and DSN (review round 1).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       TZ: UTC
+      CHRONOS2_TEST_DSN: postgresql://postgres@localhost:5432/postgres
     steps:
       - name: Check out v2-build
         uses: actions/checkout@v4

@@ -10,7 +10,8 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 - **Identity.** No `github_token`, with `id-token: write`, so it signs in as the Claude GitHub App. In agent mode the action's v1 source points `git` and `gh` at that token, so its pull requests should start `v2-guards`. Read in the source; not yet seen live.
 - **Additions, stated in the report:** `--permission-mode default` (otherwise the tool list is not strict), `--model opus`, setup-uv, `TZ: UTC`, a full-history checkout.
 - **Checks:** 1–6 met (actionlint 1.7.12 clean, after being seen red on a broken copy). The spec's break and a second break both turned check 3 red. **Not yet run on GitHub**: the first real run is after merge.
-- **Code 99 strict / 135 raw (workflow) + 8 handbook lines; tests 0 in the repository (140-line check script in the report); 5 files; 0 libraries; tick 1 of 2.** Status `needs_review`.
+- **Review round 1 (Codex P1):** the job now has `v2.yml`'s Postgres service and `CHRONOS2_TEST_DSN`, because the full suite needs Postgres (`test_postgres_select_1` fails without it). New check 7 pins it to `v2.yml`.
+- **Code 112 strict / 150 raw (workflow) + 8 handbook lines; tests 0 in the repository (153-line check script in the report); 5 files; 0 libraries; tick 2 of 2.** Status `needs_review`.
 
 ---
 
