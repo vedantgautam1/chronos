@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 14 Dec 2026 — B05D: a build started from the Actions tab
+
+- **What now exists.** `.github/workflows/v2-agent-build.yml`. From GitHub's Actions tab, one named build (default B19) runs on GitHub's machines as the Opus builder, under the builder rules. It opens a draft pull request into `v2-build`, marks it ready, and comments `@codex review`. It never merges. An open `chronos-halt` issue, or a halt check that cannot run, stops it before anything happens. A bad build id is refused. One run at a time; 90 minutes each; the daily schedule is present but switched off. Handbook §2 says how to run and stop it. Report: `docs/v2/build/reports/B05D.md`.
+- **Identity.** No `github_token`, with `id-token: write`, so it signs in as the Claude GitHub App. In agent mode the action's v1 source points `git` and `gh` at that token, so its pull requests should start `v2-guards`. Read in the source; not yet seen live.
+- **Additions, stated in the report:** `--permission-mode default` (otherwise the tool list is not strict), `--model opus`, setup-uv, `TZ: UTC`, a full-history checkout.
+- **Checks:** 1–6 met (actionlint 1.7.12 clean, after being seen red on a broken copy). The spec's break and a second break both turned check 3 red. **Not yet run on GitHub**: the first real run is after merge.
+- **Code 99 strict / 135 raw (workflow) + 8 handbook lines; tests 0 in the repository (140-line check script in the report); 5 files; 0 libraries; tick 1 of 2.** Status `needs_review`.
+
+---
+
 ## 1 Dec 2026 — B12: Data I — bar schema, Parquet store, snapshot hash
 
 - **What now exists.** `chronos2.oceanus`: v1's bar schema (`Timeframe`, `BAR_COLUMNS`, `Bar`) plus `SeriesKey` and `validate_frame_shape`; a versioned Parquet store with one series per folder (each file records its key), refusal of stacked multi-asset frames, and half-open `get_range` that refuses bare dates; and `snapshot_hash`, built a column at a time and equal to v1's hash on 20 of 20 frames that v1 hashed itself (`v2/tools/v1_oracle/dump_snapshot_hashes.py` → `v2/tests/known_answers/v1_oracle/snapshot_hashes.json`).
