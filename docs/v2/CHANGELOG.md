@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 14 Dec 2026 — B05E: the agent build workflow, fixed from the B19 trial
+
+- **What now exists.** In `v2-agent-build.yml`, the builder stops after its last push. A last plain shell step, the only one with `CODEX_TRIGGER_TOKEN`, waits for the PR's checks (`gh pr checks --watch --fail-fast`, 20 min). Only if all pass does it run `gh pr ready` and comment `@codex review`; otherwise the PR stays (or becomes) a draft with a comment naming what failed, and the run is red. The builder lost `gh pr ready` and `gh pr comment`, and its report lists its permission denials (`show_full_output` stays false). The Claude step gets 60 minutes. Report: `docs/v2/build/reports/B05E.md`.
+- **`fix-review` mode.** A new `mode` input. It gives the builder the PR's unresolved Codex P0/P1 threads in a file. The builder fixes only those, as a counted review round, and halts if the ticks are used up.
+- **`v1-oracle` by B19's parity rule.** `v2.yml`'s job runs the new `v2/tools/v1_oracle/compare_oracle_outputs.py` instead of `git diff --exit-code`: non-floats exact, floats within 1e-12, Sharpe within 1e-12 absolute. B19's `generator.json` hash is printed, not failed; every other hash stays exact.
+- **Lock tests.** The three lock test files' git helpers allow a bare repository in their own env only (founder-approved edit to frozen tests). Under the action's `safe.bareRepository=explicit`, the 20 failures become 260 passed. The action's protection is kept.
+- **Checks:** 1–8 met; red first (8 of 8); four planted breaks each turned their check red. **Not yet run live:** the workflow runs from `v2-build`, so after merge. `fix-review`'s live proof is the first later PR where Codex raises a P0/P1 (not #88, which Codex never reviewed).
+- **Code 277 strict; tests +66/−3 lines in 3 files; 7 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
 ## 14 Dec 2026 — B05D: a build started from the Actions tab
 
 - **What now exists.** `.github/workflows/v2-agent-build.yml`. From GitHub's Actions tab, one named build (default B19) runs on GitHub's machines as the Opus builder, under the builder rules. It opens a draft pull request into `v2-build`, marks it ready, and comments `@codex review`. It never merges. An open `chronos-halt` issue, or a halt check that cannot run, stops it before anything happens. A bad build id is refused. One run at a time; 90 minutes each; the daily schedule is present but switched off. Handbook §2 says how to run and stop it. Report: `docs/v2/build/reports/B05D.md`.
