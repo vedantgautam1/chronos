@@ -4,18 +4,23 @@ Run in the **v1** environment, from the repository root:
 
     uv run python v2/tools/v1_oracle/dump_generator.py
 
-It writes ``v2/tests/known_answers/v1_oracle/generator.json``. For each case
-in ``oracle_generator_cases.py`` it records the arguments, the number of bars,
-v1's ``snapshot_hash`` of the frame v1's generator makes, and v1's
+It writes ``v2/tests/known_answers/v1_oracle/generator.json`` and, beside it,
+``generator/<case>.parquet``. For each case in ``oracle_generator_cases.py``,
+the JSON records the arguments, the number of bars, v1's ``snapshot_hash`` of
+the frame v1's generator makes (a recorded fingerprint) and v1's
 ``realized_annualized_sharpe`` of it (as ``repr`` of the float, read back
-exactly by JSON). Before writing anything it checks the five touchstone cases
+exactly by JSON); the Parquet file is v1's frame itself, every column,
+zstd-compressed with pyarrow (B19 amendment, 14 Dec). Writing the same frame
+twice gives the same bytes. Before writing anything it checks the five touchstone cases
 against the constants in v1's own ``touchstones.py``, so the cases cannot
 drift from what the touchstones build.
 
-The output carries nothing that depends on the machine, so the CI
-``v1-oracle`` job can re-run this and require an unchanged file -- which is
-also what would show a change in numpy's random streams in the v1
-environment.
+The floats in a frame can differ in the last bit between machines and numpy
+builds (``np.exp``, ``np.log``), and so can the hash and the Sharpe. The v2
+parity tests therefore compare frames within rtol=atol=1e-12, and the CI
+``v1-oracle`` job's comparison is moving to the same rule (B05E). A change
+in numpy's random streams moves values by far more than that, and still
+shows.
 """
 
 from __future__ import annotations
@@ -24,6 +29,8 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 from chronos.moirai.calibration import touchstones as ts
 from chronos.moirai.calibration.generator import (
     generate_frame,
@@ -41,6 +48,7 @@ OUT = (
     / "v1_oracle"
     / "generator.json"
 )
+FRAMES = OUT.parent / "generator"
 GENERATE = {"frame": generate_frame, "regime": generate_regime_frame}
 
 
@@ -90,11 +98,15 @@ def _check_touchstones() -> None:
         raise SystemExit(f"touchstone cases differ from v1's touchstones.py:\n{ours}\n{v1}")
 
 
-def oracle() -> dict:
+def oracle(frames: dict | None = None) -> dict:
+    """The JSON oracle; if ``frames`` is given, v1's frames are put in it by
+    case name."""
     _check_touchstones()
+    frames = {} if frames is None else frames
     cases = []
     for case in CASES:
         frame = GENERATE[case["kind"]](**build_kwargs(case, Timeframe))
+        frames[case["name"]] = frame
         cases.append(
             {
                 "name": case["name"],
@@ -119,9 +131,16 @@ def oracle() -> dict:
 
 
 def main() -> int:
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(oracle(), indent=1) + "\n")
-    print(f"wrote {OUT}")
+    frames: dict = {}
+    data = oracle(frames)
+    FRAMES.mkdir(parents=True, exist_ok=True)
+    for stale in FRAMES.glob("*.parquet"):
+        stale.unlink()
+    for name, frame in frames.items():
+        table = pa.Table.from_pandas(frame, preserve_index=False)
+        pq.write_table(table, FRAMES / f"{name}.parquet", compression="zstd")
+    OUT.write_text(json.dumps(data, indent=1) + "\n")
+    print(f"wrote {OUT} and {len(frames)} frames in {FRAMES}")
     return 0
 
 

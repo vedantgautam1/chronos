@@ -14,7 +14,7 @@
     "start": "2019-12-11T00:00:00+00:00"
    },
    "n_bars": 27312,
-   "hash": "36cb56ea7be35be9afe1b0c85bbf8fb4a63ada157924f8ae9c5b2170fdb08f7f",
+   "hash": "71cfdd0b39c18924f923aae67d4cb631bb46894315b378eeb6e6b4159ef2883d",
    "realized_sharpe": 0.27888781001021484
   },
   {
@@ -30,7 +30,7 @@
     "start": "2019-12-11T00:00:00+00:00"
    },
    "n_bars": 27312,
-   "hash": "8da564767401b13b91e447ea4661e07f14c99300e44cf0ab8732662edd88254c",
+   "hash": "2f1bd91b1d9362387a3710d5da7d5fe6c15d5fd6e9e3ebe893cb3c89f117bd98",
    "realized_sharpe": 0.14899650503204326
   },
   {
@@ -44,8 +44,8 @@
     "start": "2019-12-11T00:00:00+00:00"
    },
    "n_bars": 18552,
-   "hash": "52a14f49df4696d4be8bfe1269d6e888b8096d8b8ee2ad13559d315fde254136",
-   "realized_sharpe": -0.6421919278082646
+   "hash": "6804350452cc85e3d1d10b97255d8276cbe788acf66ec8d12510d2c4700fd1c3",
+   "realized_sharpe": -0.6421919278082647
   },
   {
    "name": "T-c",
@@ -58,7 +58,7 @@
     "start": "2020-01-01T00:00:00+00:00"
    },
    "n_bars": 744,
-   "hash": "78a78cf66aba3bd33b1745c694a774ce12e6273df5bb726ad13e3b461f8c1156",
+   "hash": "a1baf0c649113d5414a1e6fbf1f8279556f2a49bf5cb6326b2f072518ef34e33",
    "realized_sharpe": 0.1641282597582565
   },
   {
@@ -72,8 +72,8 @@
     "start": "2019-12-11T00:00:00+00:00"
    },
    "n_bars": 18552,
-   "hash": "b14fa7e2a89b68cb68f98a5168318f9ee73657151ff2d27dc21d61dc013e64e2",
-   "realized_sharpe": -0.2986932674977993
+   "hash": "a3b01d83f69b7bbfd8a500076e8802606deb1a9af48fd5391915c64882a4abda",
+   "realized_sharpe": -0.2986932674977994
   },
   {
    "name": "x1-v1-test-frame",
@@ -85,8 +85,8 @@
     "seed": 7
    },
    "n_bars": 2000,
-   "hash": "5542b4b726e6fa745bfe283792a3f215e4303a567d6591fa434e6e7160744724",
-   "realized_sharpe": -2.7827327088998626
+   "hash": "762355b30be6215c4456418e2857cd25188ad57d46db7641f34d573735fe6121",
+   "realized_sharpe": -2.7827327088998657
   },
   {
    "name": "x2-v1-test-determinism",
@@ -98,8 +98,8 @@
     "seed": 42
    },
    "n_bars": 500,
-   "hash": "c424857e493f65f9ec60f7ccf23d8d1998683a761cf7705adb4c4e10c314c2ab",
-   "realized_sharpe": 0.2204883926189008
+   "hash": "808e14513586dd48e4bc6600bdf8b49a746c48e1b12e26eaf3ac9de9a1dfce17",
+   "realized_sharpe": 0.22048839261890124
   },
   {
    "name": "x3-m15-low-vol-negative",
@@ -114,7 +114,7 @@
     "timeframe": "15m"
    },
    "n_bars": 100,
-   "hash": "81da16d9790bd57c447110f46c12318bcf723e8e03d0b5fe560f2ceabef4a6cc",
+   "hash": "a24ed2d7084efb4cd2cf5da06cbfa6b58432f446121e4399ab46ad8e3a4c9a3c",
    "realized_sharpe": -9.06248920504049
   },
   {
@@ -130,8 +130,8 @@
     "timeframe": "4h"
    },
    "n_bars": 300,
-   "hash": "ad8de91268139db7d75e497b3b546b492c56d5ad56766425a73b19930c7e9d3b",
-   "realized_sharpe": -2.7638631192136467
+   "hash": "930e3f1380fa88295d27c24cb738034a94f141caf1f247c0d057a4200c777569",
+   "realized_sharpe": -2.763863119213644
   },
   {
    "name": "x5-d1-regime-two-bars",
@@ -146,7 +146,7 @@
     "timeframe": "1d"
    },
    "n_bars": 2,
-   "hash": "44f3cc5d3dce1df7b9dad1c98ab1d2b24c20808c3126ec41607f0c8ab5268af7",
+   "hash": "77e606958d5a0e60fcd0b12a3b2eae504160ac752a70179a1e278d5a2061377e",
    "realized_sharpe": NaN
   }
  ]
