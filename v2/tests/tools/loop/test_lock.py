@@ -39,6 +39,27 @@ NOW = datetime(2026, 11, 19, 12, 0, 0, tzinfo=UTC)
 PAIRS = 20
 
 
+def _git_env(base: dict[str, str]) -> dict[str, str]:
+    """``base`` plus one exception for these tests' own git subprocesses.
+
+    claude-code-action sets ``safe.bareRepository=explicit`` in the runner's
+    global git config for its session, and these tests run ``git -C <bare
+    repository>``, which that setting refuses. The exception
+    (``safe.bareRepository=all``, git's default) goes through
+    ``GIT_CONFIG_COUNT``/``KEY``/``VALUE``, after any entries already there, and
+    reaches only the subprocesses this file starts (B05E; the founder approved
+    this edit to a frozen test file on 14 Dec: it changes how the tests call
+    git, not what they check).
+    """
+    count = int(base.get("GIT_CONFIG_COUNT") or 0)
+    return {
+        **base,
+        "GIT_CONFIG_COUNT": str(count + 1),
+        f"GIT_CONFIG_KEY_{count}": "safe.bareRepository",
+        f"GIT_CONFIG_VALUE_{count}": "all",
+    }
+
+
 class BareRepoRefs:
     """A reference backend over a local bare repository.
 
@@ -72,7 +93,7 @@ class BareRepoRefs:
         self._git("config", "user.email", self.IDENTITY["GIT_AUTHOR_EMAIL"])
 
     def _env(self) -> dict[str, str]:
-        return {**os.environ, **self.IDENTITY}
+        return _git_env({**os.environ, **self.IDENTITY})
 
     def _git(self, *args: str, cwd: Path | None = ...) -> subprocess.CompletedProcess:
         where = self.path if cwd is ... else cwd

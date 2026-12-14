@@ -42,6 +42,27 @@ FIXTURE_IDENTITY = {
 }
 
 
+def _git_env(base: dict[str, str]) -> dict[str, str]:
+    """``base`` plus one exception for these tests' own git subprocesses.
+
+    claude-code-action sets ``safe.bareRepository=explicit`` in the runner's
+    global git config for its session, and these tests run ``git -C <bare
+    repository>``, which that setting refuses. The exception
+    (``safe.bareRepository=all``, git's default) goes through
+    ``GIT_CONFIG_COUNT``/``KEY``/``VALUE``, after any entries already there, and
+    reaches only the subprocesses this file starts (B05E; the founder approved
+    this edit to a frozen test file on 14 Dec: it changes how the tests call
+    git, not what they check).
+    """
+    count = int(base.get("GIT_CONFIG_COUNT") or 0)
+    return {
+        **base,
+        "GIT_CONFIG_COUNT": str(count + 1),
+        f"GIT_CONFIG_KEY_{count}": "safe.bareRepository",
+        f"GIT_CONFIG_VALUE_{count}": "all",
+    }
+
+
 def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
     cmd = ["git"] + (["-C", str(cwd)] if cwd else []) + list(args)
     return subprocess.run(
@@ -49,7 +70,7 @@ def git(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, **FIXTURE_IDENTITY},
+        env=_git_env({**os.environ, **FIXTURE_IDENTITY}),
     )
 
 

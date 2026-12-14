@@ -164,9 +164,20 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 
 **Start one build from the Actions tab (B05D).** This runs a single build on GitHub's machines, with no session open on your Mac.
 1. On GitHub, open the `chronos` repository → **Actions** → **v2-agent-build** (left-hand list) → **Run workflow**.
-2. Leave the branch as `v2-build`. In **build**, type the build's id as on the ladder, such as `B19` (the default), then press the green **Run workflow** button.
-3. The Opus builder works under the same rules as any build. It opens a draft pull request into `v2-build` from `claude/<id>`, works step by step, marks the pull request ready, and comments `@codex review` on it so Codex reviews it. **Nothing merges without you.** The run gives up after 90 minutes, and only one runs at a time; a second one waits.
+2. Leave the branch as `v2-build`. In **build**, type the build's id as on the ladder, such as `B19` (the default), leave **mode** as `build`, then press the green **Run workflow** button.
+3. The Opus builder works under the same rules as any build. It opens a draft pull request into `v2-build` from `claude/<id>`, works step by step, and stops after its last push. **Then the workflow, not the builder, waits for the pull request's checks** (at most 20 minutes):
+   - **All green:** it marks the pull request ready and comments `@codex review` on it, as the owner of the `CODEX_TRIGGER_TOKEN` secret, so Codex reviews it.
+   - **A check fails, or they don't finish in time:** the pull request stays a draft, gets one comment naming what failed with a link to the run, and the run shows red. Codex isn't asked.
+
+   **Nothing merges without you.** The builder gets 60 minutes and the whole run 90; only one runs at a time, and a second one waits.
 4. A run refuses a build id it doesn't recognise (anything other than `B`, digits and an optional capital letter, with a spec file) and does nothing.
+5. **What the builder hit:** the run's log doesn't show the session (the repository is public, so neither are its logs). It does show how many tool calls were refused ("permission_denials_count"). The builder's report lists each one under "Permission denials", so the two should agree.
+
+**Fix a round of Codex findings (B05E).** Run workflow with the build id and **mode** `fix-review`.
+- **What it fixes:** only Codex's open **P0 and P1** findings on that build's pull request (unresolved threads Codex opened). Nothing else, and nothing of lower severity.
+- **It needs:** exactly one open pull request from `claude/<id>`, with the build's status `needs_review` or `changes_requested`. With no open P0/P1 findings, it says so and does nothing.
+- **It costs a tick.** The builder counts it as a review round. If the build's ticks are already used up, it halts for you instead of fixing anything.
+- **Afterwards,** the same check wait as above. In this mode a pull request whose checks fail is turned back into a draft.
 
 **Stop it:** open an issue labelled `chronos-halt`, the same emergency stop as above. While it is open, every run of this workflow ends at its first step and does nothing. Close the issue to allow runs again. A run already working when you open the issue carries on; to stop that one, go to **Actions** → the run → **Cancel workflow run**. The daily schedule is in the file but switched off; switching it on is a change to `.github/`, which needs your review.
 

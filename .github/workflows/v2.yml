@@ -63,11 +63,19 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Install v1 environment
         run: uv sync --frozen
+      # The committed oracle, kept aside before the dumps overwrite it.
+      - name: Keep the committed oracle
+        run: cp -R v2/tests/known_answers/v1_oracle "$RUNNER_TEMP/committed-oracle"
       - name: Run v1 oracle dump scripts
         run: |
           shopt -s nullglob
           for f in v2/tools/v1_oracle/dump_*.py; do
             uv run python "$f"
           done
-      - name: Fail if oracle outputs changed
-        run: git diff --exit-code -- v2/tests/known_answers/v1_oracle/
+      # B19's parity rule, not byte-identical (B05E): floats v1 computes can
+      # differ in the last bit between runners, so non-floats are compared
+      # exactly and floats within 1e-12 (see the script's docstring).
+      - name: Fail if oracle outputs changed beyond B19's parity rule
+        run: >-
+          uv run python v2/tools/v1_oracle/compare_oracle_outputs.py
+          "$RUNNER_TEMP/committed-oracle" v2/tests/known_answers/v1_oracle
