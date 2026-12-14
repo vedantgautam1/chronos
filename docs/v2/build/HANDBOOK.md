@@ -162,6 +162,14 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 
 *A second caveat, on step 4, measured in B05 and true until `lock.py` is fixed:* **do your by-hand ticks on the Mac, not in a cloud session.** A cloud session cannot take the lock at all — `/chronos-tick` stops with an error before it dispatches anything. That failure is loud, which is the safe direction. The quiet one is the other way round: if a cloud session ever does hold a lock, releasing it does nothing while still printing "Lock released." So the rule for now is simply that the Mac is where ticks happen, and the collision protection in step 4 is real there and absent in the cloud. The price, from the box above: on the Mac, Claude acts as you, so GitHub's walls do not apply to that session.
 
+**Start one build from the Actions tab (B05D).** This runs a single build on GitHub's machines, with no session open on your Mac.
+1. On GitHub, open the `chronos` repository → **Actions** → **v2-agent-build** (left-hand list) → **Run workflow**.
+2. Leave the branch as `v2-build`. In **build**, type the build's id as on the ladder, such as `B19` (the default), then press the green **Run workflow** button.
+3. The Opus builder works under the same rules as any build. It opens a draft pull request into `v2-build` from `claude/<id>`, works step by step, marks the pull request ready, and comments `@codex review` on it so Codex reviews it. **Nothing merges without you.** The run gives up after 90 minutes, and only one runs at a time; a second one waits.
+4. A run refuses a build id it doesn't recognise (anything other than `B`, digits and an optional capital letter, with a spec file) and does nothing.
+
+**Stop it:** open an issue labelled `chronos-halt`, the same emergency stop as above. While it is open, every run of this workflow ends at its first step and does nothing. Close the issue to allow runs again. A run already working when you open the issue carries on; to stop that one, go to **Actions** → the run → **Cancel workflow run**. The daily schedule is in the file but switched off; switching it on is a change to `.github/`, which needs your review.
+
 **While the loop doesn't exist yet (builds 1–5),** see §1A.
 
 ---

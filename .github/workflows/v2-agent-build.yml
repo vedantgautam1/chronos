@@ -1,0 +1,150 @@
+name: v2-agent-build
+
+# B05D: start ONE named build from the Actions tab. The Opus builder does it on
+# GitHub's machines under the same rules as any build (CLAUDE.md,
+# docs/v2/build/specs/README.md), opens its pull request into v2-build and asks
+# Codex to review it. Nothing here merges anything.
+#
+# Stop it: open an issue labelled `chronos-halt`. While one is open, every run
+# ends at the first step and does nothing. Close the issue to allow runs again.
+#
+# Identity (the founder's decision, PR #86): no `github_token` is passed to the
+# action, so it signs in as the Claude GitHub App (that needs `id-token: write`).
+# In its agent mode the action points `origin` at its own token and sets
+# GH_TOKEN to it, so the builder's pushes and `gh` calls are the App's, and a
+# pull request it opens starts the required v2-guards check. Pushes made with
+# this workflow's own GITHUB_TOKEN would not start any workflow, which is also
+# why the checkout keeps no credential (`persist-credentials: false`).
+# [Certain - read: claude-code-action v1 src/modes/agent/index.ts,
+#  src/github/operations/git-config.ts, src/entrypoints/run.ts, 14 Dec 2026]
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "Build id, as on the ladder (for example B19)"
+        required: true
+        default: B19
+# A daily run, switched off. To switch it on, remove the "# " from the next two
+# lines. It would then build the default above, B19.
+#  schedule:
+#    - cron: "0 6 * * *"
+
+concurrency:
+  group: v2-agent-build
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+  id-token: write
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # The builder runs the full v2 suite, and test_postgres_select_1 needs
+    # Postgres. Exactly v2.yml's `tests` service and DSN (review round 1).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TZ: UTC
+      CHRONOS2_TEST_DSN: postgresql://postgres@localhost:5432/postgres
+    steps:
+      - name: Check out v2-build
+        uses: actions/checkout@v4
+        with:
+          ref: v2-build
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Halt check, then the build id
+        id: gate
+        env:
+          BUILD: ${{ inputs.build }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # 1. An open issue labelled chronos-halt stops everything. A check that
+          #    cannot run is never a pass: if the query fails, nothing runs.
+          if ! open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+                --label chronos-halt --json number --jq length); then
+            echo "The halt check could not run, so nothing runs." >&2
+            exit 1
+          fi
+          if ! [[ "$open" =~ ^[0-9]+$ ]]; then
+            echo "The halt check gave an answer that is not a count ($open), so nothing runs." >&2
+            exit 1
+          fi
+          if [ "$open" != "0" ]; then
+            echo "An issue labelled chronos-halt is open: nothing runs."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 2. The build id: B, digits, an optional capital letter, and exactly
+          #    one spec file for it on v2-build.
+          if ! [[ "$BUILD" =~ ^B[0-9]+[A-Z]?$ ]]; then
+            echo "Not a build id: '$BUILD'. Expected something like B19 or B05D." >&2
+            exit 1
+          fi
+          shopt -s nullglob
+          specs=(docs/v2/build/specs/"$BUILD"-*.md)
+          if [ "${#specs[@]}" -ne 1 ]; then
+            echo "No single spec for $BUILD in docs/v2/build/specs (found ${#specs[@]})." >&2
+            exit 1
+          fi
+          lower=$(printf '%s' "$BUILD" | tr '[:upper:]' '[:lower:]')
+          {
+            echo "run=true"
+            echo "build=$BUILD"
+            echo "branch=claude/$lower"
+            echo "spec=${specs[0]}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install uv
+        if: steps.gate.outputs.run == 'true'
+        uses: astral-sh/setup-uv@v5
+
+      - name: Build
+        if: steps.gate.outputs.run == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --model opus
+            --permission-mode default
+            --allowedTools "Bash(git:*),Bash(gh pr create:*),Bash(gh pr ready:*),Bash(gh pr comment:*),Bash(uv:*),Bash(pytest:*),Bash(ruff:*),Read,Write,Edit,Glob,Grep"
+          prompt: |
+            Act as the Chronos builder defined in .claude/agents/chronos-builder-opus.md.
+            Read that file first and work under it.
+
+            Build ${{ steps.gate.outputs.build }} from its spec, ${{ steps.gate.outputs.spec }}
+            (one of docs/v2/build/specs/<build>-*.md), read from origin/v2-build. Follow
+            CLAUDE.md and docs/v2/build/specs/README.md (the builder rules) exactly.
+
+            - Work on the branch ${{ steps.gate.outputs.branch }}, created from v2-build.
+              Take the lock first and check it before every push.
+            - Commit and push after every step, each commit ending with the trailer
+              Chronos-Role: builder.
+            - Open a draft pull request into v2-build when you claim the build
+              (builder rule 1). When the build is finished, mark it ready with
+              gh pr ready (builder rule 7).
+            - Then comment exactly `@codex review` on that pull request, and nothing
+              else in that comment.
+            - If the rules say halt, halt: set the status to halted with your reason
+              and options, push, and stop.
+
+            Never merge anything. Never touch main, the specs, the ladder, the guards,
+            the workflows or protected values.
