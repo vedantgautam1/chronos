@@ -96,6 +96,7 @@ def _assemble_frame(log_ret, rng, *, start, timeframe, wick_scale) -> pd.DataFra
     then volume) is fixed: it is what makes a seed give v1's frame."""
     n_bars = log_ret.size
     close = _BASE_PRICE * np.exp(np.cumsum(log_ret))
+    close = np.concatenate(([_BASE_PRICE], close[:-1]))  # PLANTED (review round 1 evidence): prices one bar late; reverted two commits on
     open_ = np.empty(n_bars)
     open_[0] = _BASE_PRICE
     open_[1:] = close[:-1]
