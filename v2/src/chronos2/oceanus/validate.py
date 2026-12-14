@@ -65,10 +65,15 @@ class Issue:
 
 @dataclass
 class ValidationReport:
-    """Everything validate() found, in a form a person can read."""
+    """Everything validate() found, in a form a person can read.
+
+    ``key`` (new in v2) is the series the frame was checked as; ``clean``
+    reads the bar step from it to list the gaps left in its output.
+    """
 
     n_bars: int
     issues: list[Issue] = field(default_factory=list)
+    key: SeriesKey | None = None
 
     @property
     def ok(self) -> bool:
@@ -107,7 +112,7 @@ def validate(
         raise TypeError(f"key must be a SeriesKey, got {type(key).__name__}")
     issues: list[Issue] = []
     if frame.empty:
-        return ValidationReport(n_bars=0)
+        return ValidationReport(n_bars=0, key=key)
 
     times = list(frame["open_time"])
 
@@ -233,4 +238,4 @@ def validate(
                     )
                 )
 
-    return ValidationReport(n_bars=len(frame), issues=issues)
+    return ValidationReport(n_bars=len(frame), issues=issues, key=key)
