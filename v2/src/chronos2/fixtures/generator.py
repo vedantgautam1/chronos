@@ -95,7 +95,7 @@ def _assemble_frame(log_ret, rng, *, start, timeframe, wick_scale) -> pd.DataFra
     lognormal volume, tz-aware UTC times. Draw order (up wicks, down wicks,
     then volume) is fixed: it is what makes a seed give v1's frame."""
     n_bars = log_ret.size
-    close = _BASE_PRICE * np.exp(np.cumsum(-log_ret))  # PLANTED (review round 1 evidence): sign flipped; reverted next commit
+    close = _BASE_PRICE * np.exp(np.cumsum(log_ret))
     open_ = np.empty(n_bars)
     open_[0] = _BASE_PRICE
     open_[1:] = close[:-1]

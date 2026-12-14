@@ -11,7 +11,8 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 - **Planted answer:** v1's 7 × 1,000-frame test, ported, passes; the means sit 0.002–0.019 from target, inside ±0.05.
 - **Deviations, recorded:** built on instruction while the loop named B13; one ported test calls `validate_frame_shape` (v2 has no `validate` before B13); Sharpe parity compared by `repr` because v1 returns `NaN` for a two-bar frame; `int(round())` → `round()` for lint; code 263 strict vs the S cap of 150 with the oracle tooling counted (generator alone 105), recorded under V2-D54.
 - **Not B19's:** 20 loop lock tests fail on this machine and on the base commit alike (global git `safe.bareRepository=explicit`).
-- **Code 263 strict / 426 raw (oracle tools included); tests 154 strict / 249 raw, 31 cases; 8 files; 0 libraries; tick 1 of 2.** Status `needs_review`. Report: `docs/v2/build/reports/B19.md`.
+- **Review round 1 (by hand, 14 Dec).** CI showed exact-hash parity can't hold across machines (last-bit float differences, not a port bug). Following the amended spec (#89), the oracle now stores v1's frames as zstd Parquet (10 files, 5.2 MB). Parity is exact on non-floats and within 1e-12 on floats and Sharpe, and the hash is recorded, not asserted. Two planted bugs (prices one bar late; log-return sign flipped) turned the parity tests red on the Mac and in CI, and were reverted. `v1-oracle` stays red until B05E moves it to the same rule.
+- **Code 275 strict / 445 raw (oracle tools included); tests 182 strict / 293 raw, 32 cases; 8 files plus 10 Parquet frames; 0 libraries; tick 2 of 2, 1 review round.** Status `needs_review`. Report: `docs/v2/build/reports/B19.md`.
 
 ---
 
