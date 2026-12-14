@@ -58,18 +58,28 @@ def _v1_touchstone_args() -> dict:
     td_start = ts._TD_BASE_START - ts._TD_MARGIN
     td_end = ts._TD_BASE_END + ts._TD_MARGIN
     return {
-        "T-a1": dict(bull_sharpe=ts.TA1_BULL_SHARPE, bear_sharpe=ts.TA1_BEAR_SHARPE,
-                     half_life_days=ts.TA1_HALF_LIFE_DAYS, n_bars=_n_bars(ta_start, ta_end),
-                     seed=ts.TA1_FRAME_SEED, start=ta_start),
-        "T-a2": dict(bull_sharpe=ts.TA2_BULL_SHARPE, bear_sharpe=ts.TA2_BEAR_SHARPE,
-                     half_life_days=ts.TA2_HALF_LIFE_DAYS, n_bars=_n_bars(ta_start, ta_end),
-                     seed=ts.TA2_FRAME_SEED, start=ta_start),
-        "T-b": dict(target_sharpe=ts._TB_TARGET_SHARPE, n_bars=_n_bars(tb_start, tb_end),
-                    seed=ts._TB_FRAME_SEED, start=tb_start),
-        "T-c": dict(target_sharpe=ts._TB_TARGET_SHARPE, n_bars=_n_bars(ts._TC_START, ts._TC_END),
-                    seed=ts._TC_FRAME_SEED, start=ts._TC_START),
-        "T-d": dict(target_sharpe=ts._TB_TARGET_SHARPE, n_bars=_n_bars(td_start, td_end),
-                    seed=ts._TD_FRAME_SEED, start=td_start),
+        "T-a1": {
+            "bull_sharpe": ts.TA1_BULL_SHARPE, "bear_sharpe": ts.TA1_BEAR_SHARPE,
+            "half_life_days": ts.TA1_HALF_LIFE_DAYS, "n_bars": _n_bars(ta_start, ta_end),
+            "seed": ts.TA1_FRAME_SEED, "start": ta_start,
+        },
+        "T-a2": {
+            "bull_sharpe": ts.TA2_BULL_SHARPE, "bear_sharpe": ts.TA2_BEAR_SHARPE,
+            "half_life_days": ts.TA2_HALF_LIFE_DAYS, "n_bars": _n_bars(ta_start, ta_end),
+            "seed": ts.TA2_FRAME_SEED, "start": ta_start,
+        },
+        "T-b": {
+            "target_sharpe": ts._TB_TARGET_SHARPE, "n_bars": _n_bars(tb_start, tb_end),
+            "seed": ts._TB_FRAME_SEED, "start": tb_start,
+        },
+        "T-c": {
+            "target_sharpe": ts._TB_TARGET_SHARPE, "n_bars": _n_bars(ts._TC_START, ts._TC_END),
+            "seed": ts._TC_FRAME_SEED, "start": ts._TC_START,
+        },
+        "T-d": {
+            "target_sharpe": ts._TB_TARGET_SHARPE, "n_bars": _n_bars(td_start, td_end),
+            "seed": ts._TD_FRAME_SEED, "start": td_start,
+        },
     }
 
 

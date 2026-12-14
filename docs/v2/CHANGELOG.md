@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 14 Dec 2026 — B19: synthetic world generator
+
+- **What now exists.** `chronos2.fixtures.generator`: v1's generator of made-up markets with a planted answer (single drift, or bull/bear regimes), ported with the same draws in the same order; `GENERATOR_VERSION` stays `"v1"`, `provenance()` is `synthetic:v1@7c0b19aa`. Frames pass B12's `validate_frame_shape` and are never written to disk.
+- **Parity with v1: exact.** `v2/tools/v1_oracle/dump_generator.py` ran v1's generator in the v1 environment on the five touchstone frames (T-a1, T-a2, T-b, T-c, T-d; checked against v1's `touchstones.py` before writing) and five extras → `v2/tests/known_answers/v1_oracle/generator.json`. v2's `snapshot_hash` and realised Sharpe equal v1's on 10 of 10, across numpy 2.5.1 (v1) and 2.5.5 (v2), so no halt.
+- **Planted answer:** v1's 7 × 1,000-frame test, ported, passes; the means sit 0.002–0.019 from target, inside ±0.05.
+- **Deviations, recorded:** built on instruction while the loop named B13; one ported test calls `validate_frame_shape` (v2 has no `validate` before B13); Sharpe parity compared by `repr` because v1 returns `NaN` for a two-bar frame; `int(round())` → `round()` for lint; code 263 strict vs the S cap of 150 with the oracle tooling counted (generator alone 105), recorded under V2-D54.
+- **Not B19's:** 20 loop lock tests fail on this machine and on the base commit alike (global git `safe.bareRepository=explicit`).
+- **Code 263 strict / 426 raw (oracle tools included); tests 154 strict / 249 raw, 31 cases; 8 files; 0 libraries; tick 1 of 2.** Status `needs_review`. Report: `docs/v2/build/reports/B19.md`.
+
+---
+
 ## 14 Dec 2026 — B05D: a build started from the Actions tab
 
 - **What now exists.** `.github/workflows/v2-agent-build.yml`. From GitHub's Actions tab, one named build (default B19) runs on GitHub's machines as the Opus builder, under the builder rules. It opens a draft pull request into `v2-build`, marks it ready, and comments `@codex review`. It never merges. An open `chronos-halt` issue, or a halt check that cannot run, stops it before anything happens. A bad build id is refused. One run at a time; 90 minutes each; the daily schedule is present but switched off. Handbook §2 says how to run and stop it. Report: `docs/v2/build/reports/B05D.md`.
