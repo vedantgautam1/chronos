@@ -2,8 +2,15 @@ name: v2-agent-build
 
 # B05D: start ONE named build from the Actions tab. The Opus builder does it on
 # GitHub's machines under the same rules as any build (CLAUDE.md,
-# docs/v2/build/specs/README.md), opens its pull request into v2-build and asks
-# Codex to review it. Nothing here merges anything.
+# docs/v2/build/specs/README.md) and opens its pull request into v2-build.
+# Nothing here merges anything.
+#
+# B05E, from the B19 trial: the builder stops after its last push. The last
+# step, a plain shell step, waits for the pull request's checks and only if all
+# pass marks it ready and comments `@codex review` with the trigger token
+# (the only step that gets it); if any fails, the pull request stays a draft
+# and gets a comment saying what failed. `mode: fix-review` runs one review
+# round on an existing pull request: only Codex's open P0/P1 findings.
 #
 # Stop it: open an issue labelled `chronos-halt`. While one is open, every run
 # ends at the first step and does nothing. Close the issue to allow runs again.
@@ -25,6 +32,13 @@ on:
         description: "Build id, as on the ladder (for example B19)"
         required: true
         default: B19
+      mode:
+        description: "build: a new build. fix-review: fix the open Codex P0/P1 findings on its pull request"
+        type: choice
+        options:
+          - build
+          - fix-review
+        default: build
 # A daily run, switched off. To switch it on, remove the "# " from the next two
 # lines. It would then build the default above, B19.
 #  schedule:
@@ -74,6 +88,7 @@ jobs:
         id: gate
         env:
           BUILD: ${{ inputs.build }}
+          MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -105,46 +120,227 @@ jobs:
             echo "No single spec for $BUILD in docs/v2/build/specs (found ${#specs[@]})." >&2
             exit 1
           fi
+          # 3. The mode: one of the two the input offers.
+          case "$MODE" in
+            build|fix-review) ;;
+            *) echo "Not a mode: '$MODE'. Expected build or fix-review." >&2; exit 1 ;;
+          esac
           lower=$(printf '%s' "$BUILD" | tr '[:upper:]' '[:lower:]')
           {
             echo "run=true"
             echo "build=$BUILD"
+            echo "mode=$MODE"
             echo "branch=claude/$lower"
             echo "spec=${specs[0]}"
           } >> "$GITHUB_OUTPUT"
 
+      # fix-review only: the pull request's unresolved review threads opened by
+      # Codex with a P0 or P1 badge, written to a file the builder reads. The
+      # builder gets no tool to read GitHub. Nothing to fix: nothing runs.
+      - name: "Fix-review: collect open Codex P0/P1 findings"
+        id: findings
+        if: steps.gate.outputs.run == 'true' && steps.gate.outputs.mode == 'fix-review'
+        env:
+          BUILD: ${{ steps.gate.outputs.build }}
+          BRANCH: ${{ steps.gate.outputs.branch }}
+          GH_TOKEN: ${{ github.token }}
+          FINDINGS: ${{ runner.temp }}/codex-findings.json
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          prs=$(gh pr list --repo "$R" --head "$BRANCH" --base v2-build --state open --json number)
+          count=$(jq length <<<"$prs")
+          if [ "$count" != 1 ]; then
+            echo "Expected one open pull request from $BRANCH into v2-build, found $count: nothing runs." >&2
+            exit 1
+          fi
+          pr=$(jq -r '.[0].number' <<<"$prs")
+          sha=$(gh pr view "$pr" --repo "$R" --json headRefOid | jq -r .headRefOid)
+          state=$(gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/$R/contents/docs/v2/build/status/$BUILD.json?ref=$sha" | jq -r .state)
+          case "$state" in
+            needs_review|changes_requested) ;;
+            *) echo "status/$BUILD.json on #$pr says '$state': not a build waiting on review, nothing runs." >&2
+               exit 1 ;;
+          esac
+          # shellcheck disable=SC2016  # $owner, $name, $number are GraphQL variables
+          threads=$(gh api graphql -F owner="${R%%/*}" -F name="${R#*/}" -F number="$pr" -f query='
+            query($owner: String!, $name: String!, $number: Int!) {
+              repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+                reviewThreads(first: 100) { nodes { isResolved path line
+                  comments(first: 1) { nodes { author { login } body url } } } } } } }')
+          jq '[.data.repository.pullRequest.reviewThreads.nodes[]
+               | select(.isResolved == false)
+               | . as $t | $t.comments.nodes[0] as $c
+               | select($c.author.login == "chatgpt-codex-connector"
+                        or $c.author.login == "chatgpt-codex-connector[bot]")
+               | ($c.body | capture("!\\[(?<sev>P[01]) Badge\\]")) as $m
+               | {severity: $m.sev, path: $t.path, line: $t.line, url: $c.url, body: $c.body}]' \
+            <<<"$threads" > "$FINDINGS"
+          n=$(jq length "$FINDINGS")
+          if [ "$n" = 0 ]; then
+            echo "No open P0/P1 findings from Codex on #$pr: nothing to fix, nothing runs."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$n open P0/P1 finding(s) from Codex on #$pr."
+          echo "go=true" >> "$GITHUB_OUTPUT"
+
       - name: Install uv
-        if: steps.gate.outputs.run == 'true'
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true')
         uses: astral-sh/setup-uv@v5
 
+      # The action sets safe.bareRepository=explicit in global git config for
+      # the session (its docs/security.md). That protection is kept: the lock
+      # tests that need a bare repository allow it in their own git env (B05E).
       - name: Build
-        if: steps.gate.outputs.run == 'true'
+        id: build
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true')
+        timeout-minutes: 60
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           claude_args: >-
             --model opus
             --permission-mode default
-            --allowedTools "Bash(git:*),Bash(gh pr create:*),Bash(gh pr ready:*),Bash(gh pr comment:*),Bash(uv:*),Bash(pytest:*),Bash(ruff:*),Read,Write,Edit,Glob,Grep"
+            --allowedTools "Bash(git:*),Bash(gh pr create:*),Bash(uv:*),Bash(pytest:*),Bash(ruff:*),Read,Write,Edit,Glob,Grep"
           prompt: |
             Act as the Chronos builder defined in .claude/agents/chronos-builder-opus.md.
             Read that file first and work under it.
 
-            Build ${{ steps.gate.outputs.build }} from its spec, ${{ steps.gate.outputs.spec }}
-            (one of docs/v2/build/specs/<build>-*.md), read from origin/v2-build. Follow
-            CLAUDE.md and docs/v2/build/specs/README.md (the builder rules) exactly.
+            Build: ${{ steps.gate.outputs.build }}. Its spec: ${{ steps.gate.outputs.spec }},
+            read from origin/v2-build. Mode: ${{ steps.gate.outputs.mode }}.
+            Follow CLAUDE.md and docs/v2/build/specs/README.md (the builder rules)
+            exactly, except where this prompt says the workflow does a step for you.
 
-            - Work on the branch ${{ steps.gate.outputs.branch }}, created from v2-build.
-              Take the lock first and check it before every push.
+            In both modes:
+            - Work on the branch ${{ steps.gate.outputs.branch }}. Take the lock first
+              and check it before every push.
             - Commit and push after every step, each commit ending with the trailer
               Chronos-Role: builder.
-            - Open a draft pull request into v2-build when you claim the build
-              (builder rule 1). When the build is finished, mark it ready with
-              gh pr ready (builder rule 7).
-            - Then comment exactly `@codex review` on that pull request, and nothing
-              else in that comment.
+            - You stop after pushing your last commit. This workflow then waits for
+              the pull request's checks and, only if they all pass, marks it ready and
+              asks for review. So builder rule 7's step of marking the pull request
+              ready is the workflow's: don't do it, don't ask for review, and don't
+              halt because you can't.
+            - In your report, add a section "Permission denials": every tool call that
+              was refused during this session (what you tried, and what you did
+              instead), or "none".
             - If the rules say halt, halt: set the status to halted with your reason
               and options, push, and stop.
 
+            If the mode is build:
+            - Create the branch from v2-build, and open a draft pull request into
+              v2-build when you claim the build (builder rule 1).
+            - Finish as builder rule 7 says, with the status needs_review.
+
+            If the mode is fix-review:
+            - The pull request from that branch exists. Check out the existing
+              branch; don't create a new branch or a new pull request.
+            - Codex's open findings are in ${{ runner.temp }}/codex-findings.json
+              (severity, file, line, the comment and its link).
+              Fix only the listed findings: nothing Codex didn't raise, nothing of
+              lower severity.
+            - This is a review round, and costs one tick. First compare the ticks
+              used in docs/v2/build/status/<build>.json with the spec's `ticks`. If
+              they are already equal, set the status to halted with the reason
+              "ticks exhausted" and the options, push, and stop without fixing
+              anything.
+            - Otherwise fix each finding with a test or check that is red before and
+              green after. Add a "Review round N" section to the report (for each
+              finding: what it said, what changed, the evidence), update the ticks
+              and review-round counts, set the status needs_review, and push.
+
             Never merge anything. Never touch main, the specs, the ladder, the guards,
             the workflows or protected values.
+
+      # Plain shell, not Claude. The only step with the trigger token: it marks
+      # the pull request ready and asks Codex, and only after every check passed.
+      # Reads and the failure comment use the workflow's own token.
+      - name: Review request
+        id: review
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true')
+        env:
+          BUILD: ${{ steps.gate.outputs.build }}
+          BRANCH: ${{ steps.gate.outputs.branch }}
+          MODE: ${{ steps.gate.outputs.mode }}
+          OWN_TOKEN: ${{ github.token }}
+          TRIGGER_TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          export GH_TOKEN="$OWN_TOKEN"
+          wait_total="${WAIT_SECONDS:-1200}"   # 20 minutes, inside the job's 90
+          poll="${POLL_SECONDS:-15}"
+          settle="${SETTLE_SECONDS:-30}"
+          run_url="$GITHUB_SERVER_URL/$R/actions/runs/$GITHUB_RUN_ID"
+
+          # 1. The run's pull request: exactly one, open, from the build branch.
+          prs=$(gh pr list --repo "$R" --head "$BRANCH" --base v2-build --state open --json number)
+          count=$(jq length <<<"$prs")
+          if [ "$count" != 1 ]; then
+            echo "Expected one open pull request from $BRANCH into v2-build, found $count: nothing done." >&2
+            exit 1
+          fi
+          pr=$(jq -r '.[0].number' <<<"$prs")
+
+          # 2. Only a build waiting on review is sent for review.
+          sha=$(gh pr view "$pr" --repo "$R" --json headRefOid | jq -r .headRefOid)
+          state=$(gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/$R/contents/docs/v2/build/status/$BUILD.json?ref=$sha" | jq -r .state)
+          if [ "$state" != needs_review ]; then
+            echo "status/$BUILD.json on #$pr says '$state', not needs_review: not sent for review." >&2
+            exit 1
+          fi
+
+          # 3. Wait for the checks, 20 minutes at most, including the wait for
+          #    them to be reported at all on a just-pushed commit.
+          deadline=$(( $(date +%s) + wait_total ))
+          left() { echo $(( deadline - $(date +%s) )); }
+          checks='[]'
+          outcome="timeout"
+          while [ "$(left)" -gt 0 ]; do
+            # Non-zero while checks are pending (8) or before any is reported.
+            checks=$(gh pr checks "$pr" --repo "$R" --json name,bucket,link 2>/dev/null) || true
+            [ -n "$checks" ] || checks='[]'
+            if [ "$(jq length <<<"$checks")" = 0 ]; then sleep "$poll"; continue; fi
+            rc=0
+            timeout "$(left)" gh pr checks "$pr" --repo "$R" --watch --fail-fast \
+              --interval "$poll" > /dev/null || rc=$?
+            if [ "$rc" = 124 ]; then outcome="timeout"; break; fi
+            sleep "$settle"   # a check registered late shows up here
+            checks=$(gh pr checks "$pr" --repo "$R" --json name,bucket,link 2>/dev/null) || true
+            [ -n "$checks" ] || checks='[]'
+            if jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$checks" > /dev/null; then
+              outcome=fail; break
+            fi
+            if jq -e 'any(.[]; .bucket == "pending")' <<<"$checks" > /dev/null; then continue; fi
+            if [ "$rc" = 0 ]; then outcome=pass; else outcome=fail; fi
+            break
+          done
+
+          # 4. All green: ready, then ask Codex, as the token's owner.
+          if [ "$outcome" = pass ]; then
+            if [ "$(gh pr view "$pr" --repo "$R" --json isDraft | jq -r .isDraft)" = true ]; then
+              GH_TOKEN="$TRIGGER_TOKEN" gh pr ready "$pr" --repo "$R"
+            fi
+            GH_TOKEN="$TRIGGER_TOKEN" gh pr comment "$pr" --repo "$R" --body "@codex review"
+            echo "#$pr: checks green; marked ready and asked Codex."
+            exit 0
+          fi
+
+          # 5. Otherwise: a draft, one comment saying why, and a red run.
+          if [ "$outcome" = timeout ]; then
+            why="The checks did not finish within $(( wait_total / 60 )) minutes."
+          else
+            failed=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel")
+                             | "- \(.name): \(.link)"] | join("\n")' <<<"$checks")
+            why=$'These checks failed:\n'"${failed:-- (gh reported a failure without naming a check)}"
+          fi
+          if [ "$MODE" = fix-review ]; then
+            gh pr ready "$pr" --repo "$R" --undo || echo "Could not convert #$pr back to a draft." >&2
+          fi
+          gh pr comment "$pr" --repo "$R" --body "$(printf '%s\n\n%s\n\nNot marked ready and Codex not asked. Run: %s' \
+            "v2-agent-build ($MODE, $BUILD): the checks on ${sha:0:7} did not pass." "$why" "$run_url")"
+          echo "::error::#$pr: $why"
+          exit 1
