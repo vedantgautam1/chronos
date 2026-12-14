@@ -107,7 +107,10 @@ def test_v2_frame_has_v1s_snapshot_hash(name):
 def test_v2_realized_sharpe_equals_v1s(name):
     case = CASES[NAMES.index(name)]
     expected = _by_name()[name]
-    assert realized_annualized_sharpe(_generate(case)) == expected["realized_sharpe"]
+    # Compared by repr, which is exact for every float and also equates NaN with
+    # NaN: v1 itself returns NaN for a two-bar frame (one return, so ddof=1 has
+    # no spread to measure), and v2 must return the same.
+    assert repr(realized_annualized_sharpe(_generate(case))) == repr(expected["realized_sharpe"])
 
 
 # ------------------------------------------------------------- determinism
