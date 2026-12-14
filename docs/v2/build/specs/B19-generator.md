@@ -28,8 +28,10 @@ To know whether a validation check works, you test it on made-up markets where y
 ## Deliver
 1. `fixtures/generator.py`: `GENERATOR_VERSION` (kept `"v1"`: same algorithm), `provenance()`, `generate_frame(...)`, `regime_drift_schedule(...)`, `generate_regime_frame(...)`, `realized_annualized_sharpe(frame)`; same signatures, same random draws in the same order. Output frames pass B12's `validate_frame_shape`.
 2. The 5 v1 tests, imports changed only.
-3. Oracle: `v2/tools/v1_oracle/dump_generator.py` (v1 environment) writes, for the exact argument sets the six touchstones use (seeds 314, 271, 20260202, 20260303, 20260404; windows and Sharpe targets as in v1's `touchstones.py`) plus 5 small extra cases, v1's generated frame itself (every column, written so that the same frame always gives the same bytes), its `snapshot_hash` (a recorded fingerprint, not asserted across machines) and its realised Sharpe. B01's `v1-oracle` job picks it up automatically.
+3. Oracle: `v2/tools/v1_oracle/dump_generator.py` (v1 environment) writes, for the exact argument sets the six touchstones use (seeds 314, 271, 20260202, 20260303, 20260404; windows and Sharpe targets as in v1's `touchstones.py`) plus 5 small extra cases, v1's generated frame itself, every column, one **Parquet** file per case under `v2/tests/known_answers/v1_oracle/` (zstd-compressed, written with pyarrow, which v1 and v2 both already depend on and v2's own store uses; no new library; written so that the same frame always gives the same bytes; founder decision 14 Dec: compressed binary, not JSON), its `snapshot_hash` (a recorded fingerprint, not asserted across machines) and its realised Sharpe. B01's `v1-oracle` job picks it up automatically.
 4. `tests/fixtures/test_generator_parity.py`.
+
+Oracle size, measured on 14 Dec in the v1 environment for the 10 cases (95,374 rows): **5.2 MB** as zstd Parquet (pyarrow 24.0.0; two writes of the same frame gave identical bytes). For comparison: npz 4.0 MB, but its zip entries carry the write time, so its bytes change on every run; JSON about 12 MB. The JSON oracle file keeps, per case, the arguments, the number of bars, `snapshot_hash` and realised Sharpe.
 
 ## Steps
 1. Ported tests + parity test (red). 2. Port. 3. Oracle file. 4. Green. 5. Report.
