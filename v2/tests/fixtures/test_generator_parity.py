@@ -3,10 +3,18 @@
 The known answers come from v1 itself. ``v2/tools/v1_oracle/dump_generator.py``
 ran v1's generator in the v1 environment on the argument sets in
 ``oracle_generator_cases.py`` (the five touchstone frames and five small
-extras) and wrote, for each, v1's ``snapshot_hash`` of the frame and v1's
-realised annual Sharpe to ``v2/tests/known_answers/v1_oracle/generator.json``.
-These tests run v2's port on the same arguments and require both to be
-identical: same frame, byte for byte, so the same touchstones.
+extras) and wrote, for each, v1's frame itself (one Parquet file per case
+under ``v2/tests/known_answers/v1_oracle/generator/``), and to
+``generator.json`` v1's ``snapshot_hash`` of the frame and v1's realised
+annual Sharpe.
+
+Parity (B19 spec, amended 14 Dec): the floats in a generated frame can differ
+in the last bit between machines and numpy builds (``np.exp``, ``np.log``), so
+v2's frame must match v1's **exactly** on everything that is not a float
+(column names and order, dtypes, row count, ``open_time``, ``is_final``) and
+**within rtol=1e-12, atol=1e-12** on the float columns; the realised Sharpe
+within 1e-12 absolute, NaN equal to NaN. ``snapshot_hash`` is recorded in the
+oracle as a fingerprint and is not asserted across machines.
 """
 
 from __future__ import annotations
@@ -17,6 +25,8 @@ import json
 import os
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
 
 import chronos2.fixtures.generator as generator_module
@@ -33,6 +43,12 @@ from chronos2.oceanus.store import snapshot_hash
 V2 = Path(__file__).resolve().parents[2]
 ORACLE_DIR = V2 / "tools" / "v1_oracle"
 ORACLE_PATH = V2 / "tests" / "known_answers" / "v1_oracle" / "generator.json"
+FRAMES_DIR = ORACLE_PATH.parent / "generator"
+
+FLOAT_COLUMNS = ("open", "high", "low", "close", "volume")
+EXACT_COLUMNS = ("open_time", "is_final")
+RTOL = ATOL = 1e-12
+SHARPE_ATOL = 1e-12
 
 
 def _load_cases_module():
@@ -93,24 +109,52 @@ def test_touchstone_windows_are_v1s():
     assert by["T-c"]["start"] == "2020-01-01T00:00:00+00:00"
 
 
-@pytest.mark.parametrize("name", NAMES)
-def test_v2_frame_has_v1s_snapshot_hash(name):
-    case = CASES[NAMES.index(name)]
-    expected = _by_name()[name]
-    frame = _generate(case)
-    validate_frame_shape(frame)
-    assert len(frame) == case["kwargs"]["n_bars"]
-    assert snapshot_hash(frame) == expected["hash"]
+def _v1_frame(name: str) -> pd.DataFrame:
+    return pd.read_parquet(FRAMES_DIR / f"{name}.parquet")
+
+
+def test_oracle_has_one_frame_per_case_and_records_each_hash():
+    assert sorted(p.stem for p in FRAMES_DIR.glob("*.parquet")) == sorted(NAMES)
+    for name, entry in _by_name().items():
+        v1 = _v1_frame(name)
+        assert len(v1) == entry["n_bars"]
+        # The recorded fingerprint belongs to the recorded frame (same machine,
+        # same file): a check on the oracle itself, not on v2.
+        assert snapshot_hash(v1) == entry["hash"]
 
 
 @pytest.mark.parametrize("name", NAMES)
-def test_v2_realized_sharpe_equals_v1s(name):
+def test_v2_frame_matches_v1s_frame(name):
     case = CASES[NAMES.index(name)]
-    expected = _by_name()[name]
-    # Compared by repr, which is exact for every float and also equates NaN with
-    # NaN: v1 itself returns NaN for a two-bar frame (one return, so ddof=1 has
-    # no spread to measure), and v2 must return the same.
-    assert repr(realized_annualized_sharpe(_generate(case))) == repr(expected["realized_sharpe"])
+    v1 = _v1_frame(name)
+    v2 = _generate(case)
+    validate_frame_shape(v2)
+    assert len(v2) == case["kwargs"]["n_bars"]
+    # Not floats: exact.
+    assert list(v2.columns) == list(v1.columns)
+    assert dict(v2.dtypes.astype(str)) == dict(v1.dtypes.astype(str))
+    assert len(v2) == len(v1)
+    for column in EXACT_COLUMNS:
+        assert v2[column].equals(v1[column]), column
+    # Floats: within rtol=1e-12, atol=1e-12, element by element.
+    for column in FLOAT_COLUMNS:
+        np.testing.assert_allclose(
+            v2[column].to_numpy(), v1[column].to_numpy(), rtol=RTOL, atol=ATOL,
+            equal_nan=True, err_msg=column,
+        )
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_v2_realized_sharpe_matches_v1s(name):
+    case = CASES[NAMES.index(name)]
+    expected = _by_name()[name]["realized_sharpe"]
+    got = realized_annualized_sharpe(_generate(case))
+    # v1 itself returns NaN for a two-bar frame (one return, so ddof=1 has no
+    # spread to measure), and v2 must return the same.
+    if np.isnan(expected):
+        assert np.isnan(got)
+    else:
+        assert abs(got - expected) <= SHARPE_ATOL
 
 
 # ------------------------------------------------------------- determinism
