@@ -1,0 +1,153 @@
+{
+ "about": "v1's chronos.moirai.calibration.generator on the cases in v2/tools/v1_oracle/oracle_generator_cases.py: v1's chronos.oceanus.store.snapshot_hash of each frame and v1's realized_annualized_sharpe, written by v2/tools/v1_oracle/dump_generator.py in the v1 environment (B19).",
+ "cases": [
+  {
+   "name": "T-a1",
+   "group": "touchstone",
+   "kind": "regime",
+   "kwargs": {
+    "bull_sharpe": 3.0,
+    "bear_sharpe": -3.0,
+    "half_life_days": 45,
+    "n_bars": 27312,
+    "seed": 314,
+    "start": "2019-12-11T00:00:00+00:00"
+   },
+   "n_bars": 27312,
+   "hash": "71cfdd0b39c18924f923aae67d4cb631bb46894315b378eeb6e6b4159ef2883d",
+   "realized_sharpe": 0.27888781001021484
+  },
+  {
+   "name": "T-a2",
+   "group": "touchstone",
+   "kind": "regime",
+   "kwargs": {
+    "bull_sharpe": 6.0,
+    "bear_sharpe": -6.0,
+    "half_life_days": 12,
+    "n_bars": 27312,
+    "seed": 271,
+    "start": "2019-12-11T00:00:00+00:00"
+   },
+   "n_bars": 27312,
+   "hash": "2f1bd91b1d9362387a3710d5da7d5fe6c15d5fd6e9e3ebe893cb3c89f117bd98",
+   "realized_sharpe": 0.14899650503204326
+  },
+  {
+   "name": "T-b",
+   "group": "touchstone",
+   "kind": "frame",
+   "kwargs": {
+    "target_sharpe": 0.0,
+    "n_bars": 18552,
+    "seed": 20260202,
+    "start": "2019-12-11T00:00:00+00:00"
+   },
+   "n_bars": 18552,
+   "hash": "6804350452cc85e3d1d10b97255d8276cbe788acf66ec8d12510d2c4700fd1c3",
+   "realized_sharpe": -0.6421919278082647
+  },
+  {
+   "name": "T-c",
+   "group": "touchstone",
+   "kind": "frame",
+   "kwargs": {
+    "target_sharpe": 0.0,
+    "n_bars": 744,
+    "seed": 20260303,
+    "start": "2020-01-01T00:00:00+00:00"
+   },
+   "n_bars": 744,
+   "hash": "a1baf0c649113d5414a1e6fbf1f8279556f2a49bf5cb6326b2f072518ef34e33",
+   "realized_sharpe": 0.1641282597582565
+  },
+  {
+   "name": "T-d",
+   "group": "touchstone",
+   "kind": "frame",
+   "kwargs": {
+    "target_sharpe": 0.0,
+    "n_bars": 18552,
+    "seed": 20260404,
+    "start": "2019-12-11T00:00:00+00:00"
+   },
+   "n_bars": 18552,
+   "hash": "a3b01d83f69b7bbfd8a500076e8802606deb1a9af48fd5391915c64882a4abda",
+   "realized_sharpe": -0.2986932674977994
+  },
+  {
+   "name": "x1-v1-test-frame",
+   "group": "extra",
+   "kind": "frame",
+   "kwargs": {
+    "target_sharpe": 1.0,
+    "n_bars": 2000,
+    "seed": 7
+   },
+   "n_bars": 2000,
+   "hash": "762355b30be6215c4456418e2857cd25188ad57d46db7641f34d573735fe6121",
+   "realized_sharpe": -2.7827327088998657
+  },
+  {
+   "name": "x2-v1-test-determinism",
+   "group": "extra",
+   "kind": "frame",
+   "kwargs": {
+    "target_sharpe": 1.5,
+    "n_bars": 500,
+    "seed": 42
+   },
+   "n_bars": 500,
+   "hash": "808e14513586dd48e4bc6600bdf8b49a746c48e1b12e26eaf3ac9de9a1dfce17",
+   "realized_sharpe": 0.22048839261890124
+  },
+  {
+   "name": "x3-m15-low-vol-negative",
+   "group": "extra",
+   "kind": "frame",
+   "kwargs": {
+    "target_sharpe": -0.5,
+    "n_bars": 100,
+    "seed": 1,
+    "ann_vol": 0.3,
+    "start": "2024-03-01T00:00:00+00:00",
+    "timeframe": "15m"
+   },
+   "n_bars": 100,
+   "hash": "a24ed2d7084efb4cd2cf5da06cbfa6b58432f446121e4399ab46ad8e3a4c9a3c",
+   "realized_sharpe": -9.06248920504049
+  },
+  {
+   "name": "x4-h4-regime",
+   "group": "extra",
+   "kind": "regime",
+   "kwargs": {
+    "bull_sharpe": 2.0,
+    "bear_sharpe": -1.0,
+    "half_life_days": 0.5,
+    "n_bars": 300,
+    "seed": 5,
+    "timeframe": "4h"
+   },
+   "n_bars": 300,
+   "hash": "930e3f1380fa88295d27c24cb738034a94f141caf1f247c0d057a4200c777569",
+   "realized_sharpe": -2.763863119213644
+  },
+  {
+   "name": "x5-d1-regime-two-bars",
+   "group": "extra",
+   "kind": "regime",
+   "kwargs": {
+    "bull_sharpe": 1.0,
+    "bear_sharpe": -2.0,
+    "half_life_days": 0.5,
+    "n_bars": 2,
+    "seed": 0,
+    "timeframe": "1d"
+   },
+   "n_bars": 2,
+   "hash": "77e606958d5a0e60fcd0b12a3b2eae504160ac752a70179a1e278d5a2061377e",
+   "realized_sharpe": NaN
+  }
+ ]
+}
