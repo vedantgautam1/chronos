@@ -43,7 +43,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | |
 | B17 | Slippage and spread measurement method | S | 1–2 | 1 | | | | | |
 | B18 | Search-fragmentation warning | M | 2–3 | 1 | | | | | |
-| B19 | Synthetic world generator | S | 1–2 | 1 | | | | | |
+| B19 | Synthetic world generator | S | 1–2 | 1 | 2 | 1 — r1 by hand (CI showed exact-hash parity can't hold across machines; spec amended in #89, parity within 1e-12); then Codex, on the founder's request: no major issues | 445 / 293 (raw; strict 275 / 182; plus a 5.2 MB Parquet oracle, not counted) | none | 2026-12-14 20:37 |
 | B20 | Touchstones as pre-registered fixtures (written down, not run) | M | 2–3 | 1 | | | | | |
 | B21 | Costs vs typical price moves by holding time (P-12) | S | 1–2 | 1 | | | | | |
 | B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | 1–2 | 1 | | | | | |
