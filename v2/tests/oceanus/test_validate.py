@@ -11,11 +11,11 @@ change and no others, so each assertion below is v1's:
 """
 
 import pandas as pd
-from chronos2.oceanus.validate import validate
 from corrupted_fixture import PLANTED, make_corrupted_frame
 from test_oceanus_store import KEY, make_bars
 
 from chronos2.oceanus.schema import BAR_COLUMNS
+from chronos2.oceanus.validate import validate
 
 
 def test_clean_data_gets_a_clean_report():

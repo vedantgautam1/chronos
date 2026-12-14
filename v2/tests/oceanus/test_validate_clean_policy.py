@@ -18,13 +18,13 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from chronos2.oceanus.clean import DROP_REASONS, CleaningPolicy, clean
-from chronos2.oceanus.validate import validate
 from corrupted_fixture import make_corrupted_frame
 from test_oceanus_store import KEY, make_bars
 
 import chronos2.oceanus
 from chronos2.core.timeutil import HalfOpen
 from chronos2.oceanus.store import snapshot_hash
+from chronos2.oceanus.validate import validate
 
 START = datetime(2026, 1, 1, tzinfo=UTC)
 HOUR = timedelta(hours=1)

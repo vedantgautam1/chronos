@@ -15,9 +15,10 @@ and no others, so each assertion below is v1's:
 import pandas as pd
 import pytest
 from chronos2.oceanus.clean import CleaningPolicy, clean
-from chronos2.oceanus.validate import validate
 from corrupted_fixture import make_corrupted_frame
 from test_oceanus_store import KEY, make_bars
+
+from chronos2.oceanus.validate import validate
 
 
 def test_clean_data_passes_through_untouched():
