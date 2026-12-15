@@ -17,6 +17,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 15 Dec 2026 — B06A: the oracle check reads text-encoded floats
+
+- **What now exists.** `compare_oracle_outputs.py` reads B06's `{"float": "<text>"}` and `{"float[]": [...]}` values as numbers, under B19's rule (rtol = atol = 1e-12; `realized_sharpe` 1e-12 absolute; NaN == NaN; inf exact). Every other string, the ints and the argument hashes stay exact. Fixes the `v1-oracle` flake seen on #104 and #106 (`sample_skewness` seed 1005, about 2e-17 apart). Report: `docs/v2/build/reports/B06A.md`.
+- **Checks:** 13 tests in a new `test_compare_oracle_outputs.py`; red first, 4 of 12; the #104 value passes, a 1e-9 change fails; tolerance-0 sabotage turns 4 red. Full suite 780 passed, 15 skipped (Mac parity); ruff clean.
+- **Code +31 strict / +41 raw; tests 71 strict / 119 raw; 2 files; 0 libraries; tick 1 of 2.** Status `needs_review`.
+
+---
+
 ## 15 Dec 2026 — B09A: migration runner fixes from #84's review
 
 - **What now exists.** `apply_migrations` now refuses three things, each before it sends a single statement:

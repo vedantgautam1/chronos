@@ -15,6 +15,11 @@ oracle (B19, amended 14 Dec). The rule:
 - JSON: the same structure (keys, list lengths, value types); strings,
   integers, booleans and nulls exact; floats within rtol=1e-12, atol=1e-12,
   except ``realized_sharpe``, within 1e-12 absolute; NaN == NaN;
+- JSON text floats (B06A): B06's ``stats.json`` stores each float as its
+  ``repr`` text, ``{"float": "<text>"}`` or ``{"float[]": ["<text>", ...]}``.
+  Those values are read with ``float()`` and compared as numbers under the
+  rule above (inf exact, NaN == NaN); text ``float()`` can't read is a
+  difference. Every other string stays exact;
 - anything else: byte-identical.
 
 One exception, and only one: B19's ``generator.json`` ``cases[*].hash`` is a
@@ -56,6 +61,8 @@ def _files(root: Path) -> set[str]:
 def _close(a: float, b: float, *, atol: float, rtol: float) -> bool:
     if math.isnan(a) or math.isnan(b):
         return math.isnan(a) and math.isnan(b)
+    if math.isinf(a) or math.isinf(b):
+        return a == b
     return abs(a - b) <= atol + rtol * abs(a)
 
 
@@ -74,8 +81,42 @@ def _is_fingerprint(path: tuple) -> bool:
     return False
 
 
+def _text_floats(x) -> list[str] | None:
+    """The texts of a B06 text-float value, or None if ``x`` isn't one."""
+    if isinstance(x, dict) and len(x) == 1:
+        if isinstance(x.get("float"), str):
+            return [x["float"]]
+        value = x.get("float[]")
+        if isinstance(value, list) and all(isinstance(v, str) for v in value):
+            return value
+    return None
+
+
+def _number(text: str, where: str) -> float:
+    try:
+        return float(text)
+    except ValueError:
+        raise Differ(f"{where}: {text!r} is not a float") from None
+
+
 def compare_json(name: str, old, new, path: tuple = ()) -> None:
     where = f"{name} at {'/'.join(map(str, path[1:])) or '(top)'}"
+    old_texts, new_texts = _text_floats(old), _text_floats(new)
+    if old_texts is not None and new_texts is not None and list(old) == list(new):
+        key = next(iter(old))
+        if len(old_texts) != len(new_texts):
+            raise Differ(f"{where}/{key}: length {len(old_texts)} != {len(new_texts)}")
+        sharpe = bool(path) and path[-1] == SHARPE_KEY
+        for i, (a, b) in enumerate(zip(old_texts, new_texts, strict=True)):
+            spot = f"{where}/{key}/{i}" if key == "float[]" else f"{where}/{key}"
+            x, y = _number(a, spot), _number(b, spot)
+            if sharpe:
+                same = _close(x, y, atol=SHARPE_ATOL, rtol=0.0)
+            else:
+                same = _close(x, y, atol=ATOL, rtol=RTOL)
+            if not same:
+                raise Differ(f"{spot}: {a!r} != {b!r} (beyond tolerance)")
+        return
     if _kind(old) != _kind(new):
         raise Differ(f"{where}: type {_kind(old)} != {_kind(new)} ({old!r} vs {new!r})")
     if isinstance(old, dict):
