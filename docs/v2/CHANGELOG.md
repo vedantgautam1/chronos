@@ -4,6 +4,72 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 15 Dec 2026 — B05F: the agent build workflow, fixed from the B13 run
+
+- **What now exists.** Four fixes from B13's run (#93). Report: `docs/v2/build/reports/B05F.md`.
+  - **The final-tree check.** In every mode of `v2-agent-build`, the builder runs `ruff check .` and the full v2 suite on its final tree before its last push, and fixes anything red without weakening a test.
+  - **`fix-checks` mode.** A plain step hands the builder the failing checks on the PR's head, with up to 300 failing log lines per job. The builder fixes only those, as a counted review round, and halts if the ticks are used up.
+  - **The lock release.** A last `if: always()` step releases `lock/<id>` with `lock.py`'s own `release`, only if this run's session (`agent-build-<run id>-<attempt>`) holds it.
+- **`v2-record-merge.yml`, new.** When a `claude/*` PR is merged into `v2-build`, it opens `doc/<id>-merged`: `status/<id>.json` goes from `needs_review` to `merged`, and the build's LEDGER "Merged (UTC)" cell is filled.
+  - **Tokens:** the PR is opened with `CODEX_TRIGGER_TOKEN`, in a step whose only call is `gh pr create`. Everything else uses the workflow's own `GITHUB_TOKEN`.
+  - **The merge:** it squash-merges with `GITHUB_TOKEN` only if the branch is this run's, the diff is exactly the record, and all five required checks passed. Otherwise it comments and leaves the PR for the founder (founder's limits, on #94; rule 6 amended for record PRs only).
+- **Checks:** 1–7 met; red first (6 of 6); five planted breaks each turned their check red. Full suite 603 passed; ruff clean; guards no findings; actionlint clean on both workflows. **Not yet run live:** the first proof is #95's own merge, which should record B05F through the new workflow.
+- **Code 451 strict / 535 raw (workflow YAML, over the M cap of 400; the merge limits are about 110 of it); checks 611 lines, run by hand; 6 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
+## 14 Dec 2026 — B13: Data II, validate and clean
+
+- **What now exists.** `chronos2.oceanus.validate`: v1's seven checks (naive timestamp, duplicate, out of order, gap, impossible value, OHLC, outlier >25% close-to-close), named by a `SeriesKey`. It reports and changes nothing. `chronos2.oceanus.clean`: v1's policy with v1's defaults. It sorts, drops duplicates and impossible rows, flags outliers rather than removing them, and refuses `fill_gaps=True`. It now also returns every dropped row with its reason (`duplicate` / `impossible` / `outlier`), every hole in the output as a half-open UTC range (for `Footprint.gaps`), and the report's flags on bars it kept. It refuses a report that does not describe the frame.
+- **Checks:** v1's 7 + 7 tests ported and passing; 44 new cases: a 3-bar gap stays missing and is one range; output times ⊆ input times on 5 fixtures × 3 policies; no `ffill`/`bfill`/`fillna`/`interpolate` anywhere in `oceanus/`; `dropped + output == input`; a 40% bar kept with a flag; the same frame and `snapshot_hash` twice. Red first, for a missing module; five planted breaks each turned a test red.
+- **Deviation, recorded:** the ported tests' call sites pass `KEY` and a report, because the spec's new signatures and "imports changed only" cannot both hold (B12 did the same). Not cleared by the founder.
+- **Code 300 strict / 466 raw; tests 311 strict / 510 raw, 58 cases; 9 files; 0 libraries; tick 2 of 3** (tick 2: review round 1 by hand, lint only: two test files' import order, no logic change). Status `needs_review`. Report: `docs/v2/build/reports/B13.md`.
+
+---
+
+## 14 Dec 2026 — B19: synthetic world generator
+
+- **What now exists.** `chronos2.fixtures.generator`: v1's generator of made-up markets with a planted answer (single drift, or bull/bear regimes), ported with the same draws in the same order; `GENERATOR_VERSION` stays `"v1"`, `provenance()` is `synthetic:v1@7c0b19aa`. Frames pass B12's `validate_frame_shape` and are never written to disk.
+- **Parity with v1: exact.** `v2/tools/v1_oracle/dump_generator.py` ran v1's generator in the v1 environment on the five touchstone frames (T-a1, T-a2, T-b, T-c, T-d; checked against v1's `touchstones.py` before writing) and five extras → `v2/tests/known_answers/v1_oracle/generator.json`. v2's `snapshot_hash` and realised Sharpe equal v1's on 10 of 10, across numpy 2.5.1 (v1) and 2.5.5 (v2), so no halt.
+- **Planted answer:** v1's 7 × 1,000-frame test, ported, passes; the means sit 0.002–0.019 from target, inside ±0.05.
+- **Deviations, recorded:** built on instruction while the loop named B13; one ported test calls `validate_frame_shape` (v2 has no `validate` before B13); Sharpe parity compared by `repr` because v1 returns `NaN` for a two-bar frame; `int(round())` → `round()` for lint; code 263 strict vs the S cap of 150 with the oracle tooling counted (generator alone 105), recorded under V2-D54.
+- **Not B19's:** 20 loop lock tests fail on this machine and on the base commit alike (global git `safe.bareRepository=explicit`).
+- **Review round 1 (by hand, 14 Dec).** CI showed exact-hash parity can't hold across machines (last-bit float differences, not a port bug). Following the amended spec (#89), the oracle now stores v1's frames as zstd Parquet (10 files, 5.2 MB). Parity is exact on non-floats and within 1e-12 on floats and Sharpe, and the hash is recorded, not asserted. Two planted bugs (prices one bar late; log-return sign flipped) turned the parity tests red on the Mac and in CI, and were reverted. `v1-oracle` stays red until B05E moves it to the same rule.
+- **Code 275 strict / 445 raw (oracle tools included); tests 182 strict / 293 raw, 32 cases; 8 files plus 10 Parquet frames; 0 libraries; tick 2 of 2, 1 review round.** Status `needs_review`. Report: `docs/v2/build/reports/B19.md`.
+
+---
+
+## 14 Dec 2026 — B05E: the agent build workflow, fixed from the B19 trial
+
+- **What now exists.** In `v2-agent-build.yml`, the builder stops after its last push. A last plain shell step, the only one with `CODEX_TRIGGER_TOKEN`, waits for the PR's checks (`gh pr checks --watch --fail-fast`, 20 min). Only if all pass does it run `gh pr ready` and comment `@codex review`; otherwise the PR stays (or becomes) a draft with a comment naming what failed, and the run is red. The builder lost `gh pr ready` and `gh pr comment`, and its report lists its permission denials (`show_full_output` stays false). The Claude step gets 60 minutes. Report: `docs/v2/build/reports/B05E.md`.
+- **`fix-review` mode.** A new `mode` input. It gives the builder the PR's unresolved Codex P0/P1 threads in a file. The builder fixes only those, as a counted review round, and halts if the ticks are used up.
+- **`v1-oracle` by B19's parity rule.** `v2.yml`'s job runs the new `v2/tools/v1_oracle/compare_oracle_outputs.py` instead of `git diff --exit-code`: non-floats exact, floats within 1e-12, Sharpe within 1e-12 absolute. B19's `generator.json` hash is printed, not failed; every other hash stays exact.
+- **Lock tests.** The three lock test files' git helpers allow a bare repository in their own env only (founder-approved edit to frozen tests). Under the action's `safe.bareRepository=explicit`, the 20 failures become 260 passed. The action's protection is kept.
+- **Checks:** 1–8 met; red first (8 of 8); four planted breaks each turned their check red. **Not yet run live:** the workflow runs from `v2-build`, so after merge. `fix-review`'s live proof is the first later PR where Codex raises a P0/P1 (not #88, which Codex never reviewed).
+- **Code 277 strict; tests +66/−3 lines in 3 files; 7 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
+## 14 Dec 2026 — B05D: a build started from the Actions tab
+
+- **What now exists.** `.github/workflows/v2-agent-build.yml`. From GitHub's Actions tab, one named build (default B19) runs on GitHub's machines as the Opus builder, under the builder rules. It opens a draft pull request into `v2-build`, marks it ready, and comments `@codex review`. It never merges. An open `chronos-halt` issue, or a halt check that cannot run, stops it before anything happens. A bad build id is refused. One run at a time; 90 minutes each; the daily schedule is present but switched off. Handbook §2 says how to run and stop it. Report: `docs/v2/build/reports/B05D.md`.
+- **Identity.** No `github_token`, with `id-token: write`, so it signs in as the Claude GitHub App. In agent mode the action's v1 source points `git` and `gh` at that token, so its pull requests should start `v2-guards`. Read in the source; not yet seen live.
+- **Additions, stated in the report:** `--permission-mode default` (otherwise the tool list is not strict), `--model opus`, setup-uv, `TZ: UTC`, a full-history checkout.
+- **Checks:** 1–6 met (actionlint 1.7.12 clean, after being seen red on a broken copy). The spec's break and a second break both turned check 3 red. **Not yet run on GitHub**: the first real run is after merge.
+- **Review round 1 (Codex P1):** the job now has `v2.yml`'s Postgres service and `CHRONOS2_TEST_DSN`, because the full suite needs Postgres (`test_postgres_select_1` fails without it). New check 7 pins it to `v2.yml`.
+- **Code 112 strict / 150 raw (workflow) + 8 handbook lines; tests 0 in the repository (153-line check script in the report); 5 files; 0 libraries; tick 2 of 2.** Status `needs_review`.
+
+---
+
+## 1 Dec 2026 — B12: Data I — bar schema, Parquet store, snapshot hash
+
+- **What now exists.** `chronos2.oceanus`: v1's bar schema (`Timeframe`, `BAR_COLUMNS`, `Bar`) plus `SeriesKey` and `validate_frame_shape`; a versioned Parquet store with one series per folder (each file records its key), refusal of stacked multi-asset frames, and half-open `get_range` that refuses bare dates; and `snapshot_hash`, built a column at a time and equal to v1's hash on 20 of 20 frames that v1 hashed itself (`v2/tools/v1_oracle/dump_snapshot_hashes.py` → `v2/tests/known_answers/v1_oracle/snapshot_hashes.json`).
+- **Speed** (one million one-minute bars, this session's 2-vCPU machine): v2 2.65–3.82 s, v1's own code 6.11–6.69 s, same hash. On GitHub the 5-second test passed, but it also passed at step 3 with v1's row-by-row loop, so it does not tell the two apart. Python's float `repr` dominates; Arrow's faster formatter writes some numbers differently and is not used.
+- **Deviations, recorded:** the ported store tests' call sites follow the spec's new signatures; `# noqa` markers on five kept v1 lines; `Bar` ported although Deliver 1 does not name it (the ported tests need it); lines within the M caps counted strictly, over them raw (V2-D54).
+- **Code 393 strict / 630 raw (oracle tools included); tests 542 strict / 811 raw, 155 cases; 14 files; 0 libraries; tick 1 of 3.** Status `needs_review`. Report: `docs/v2/build/reports/B12.md`.
+
+---
+
 ## 1 Dec 2026 — G1: `main` brought into `v2-build`; the move of `main` opened
 
 - **#79** merged `main` into `v2-build` once, by a real merge commit (`dec3009`), bringing #16 (specs B43–B50 and their lines in the ladder, blueprint, cards, handbook, ledger and specs/README); the two conflicts kept `v2-build`'s text. "Allow merge commits" was ticked on `v2-build`'s ruleset for that merge and unticked straight after (read back: squash only).
