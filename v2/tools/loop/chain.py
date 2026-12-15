@@ -8,10 +8,15 @@ prints the step as JSON.
 
 The order, first match wins (spec B05G, Deliver 1):
 
-1. an open ``chronos-halt`` issue                        -> NONE
+1. an emergency stop in force (``facts.halt_in_force``: read from the issues'
+   timelines, released only by the owner)                -> NONE
 2. a ``v2-agent-build`` run queued or in progress          -> NONE
 3. for each open ``claude/*`` pull request of a loop build, in number order:
    status ``halted``                                       -> NOTIFY halted
+   status not ready for review (``building``, none, ...): what next_action says
+   about this build -- RESUME_BUILD -> DISPATCH build, HALT -> NOTIFY
+   ticks-exhausted, anything else -> wait. Only ``needs_review`` (what a build
+   and every fix round end on) goes on to the checks and Codex.
    a required check pending (or not reported yet)          -> wait
    a required check failed      -> DISPATCH fix-checks, or NOTIFY ticks-exhausted
    Codex done on the head, an unresolved P0/P1
@@ -53,6 +58,8 @@ REQUIRED_CHECKS = (
 CODEX = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
 NOTICE_AUTHOR = "github-actions[bot]"
 STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW")
+REVIEW_READY = ("needs_review",)
+MAX_THREAD_PAGES = 20
 PASS = {"success", "neutral", "skipped"}
 STATE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->", re.DOTALL)
 MARK = re.compile(r"<!-- chronos-chain:([a-z-]+):([0-9a-f]{40}) -->")
@@ -118,10 +125,18 @@ def _fix(p: Pull, mode: str, why: str) -> Step | None:
     return Step("DISPATCH", build=p.build, mode=mode, pr=p.number, head=p.head, reason=why)
 
 
-def _for_pull(p: Pull) -> tuple[Step | None, bool]:
+def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
     """(the step for this pull request or None, whether it is only waiting)."""
     if p.state == "halted":
         return _notice(p, "halted", f"{p.build} halted"), False
+    if p.state not in REVIEW_READY:
+        about_this = facts.next_id == p.build
+        if about_this and facts.next_kind in ("RESUME_BUILD", "START_BUILD"):
+            return Step("DISPATCH", build=p.build, mode="build", pr=p.number, head=p.head,
+                        reason=f"status {p.state}, no run active: {facts.next_reason}"), False
+        if about_this and facts.next_kind == "HALT":
+            return _notice(p, "ticks-exhausted", facts.next_reason), False
+        return None, True
     states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
     if "pending" in states:
         return None, True
@@ -146,7 +161,7 @@ def decide(facts: Facts) -> Step:
         return Step("NONE", reason="a v2-agent-build run is in progress or queued")
     waiting = []
     for p in facts.pulls:
-        step, wait = _for_pull(p)
+        step, wait = _for_pull(p, facts)
         if step is not None:
             return step
         if wait:
@@ -213,10 +228,38 @@ def _items(repo: str, path: str) -> list[dict]:
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
-THREADS = """query($owner: String!, $name: String!, $number: Int!) {
+THREADS = """query($owner: String!, $name: String!, $number: Int!, $after: String) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-    reviewThreads(first: 100) { nodes { isResolved
-      comments(first: 1) { nodes { author { login } body } } } } } } }"""
+    reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
+      nodes { isResolved comments(first: 1) { nodes { author { login } body } } } } } } }"""
+
+
+def review_threads(repo: str, number: int) -> list[dict]:
+    """Every review thread, read to the last page. A read that can't finish
+    raises: a missed page could hide an open P0/P1 and label the PR ready."""
+    owner, name = repo.split("/")
+    nodes: list[dict] = []
+    after = ""
+    for _ in range(MAX_THREAD_PAGES):
+        args = ["api", "graphql", "-F", f"owner={owner}", "-F", f"name={name}",
+                "-F", f"number={number}", "-f", f"query={THREADS}"]
+        if after:
+            args += ["-f", f"after={after}"]
+        conn = json.loads(_gh(*args))["data"]["repository"]["pullRequest"]["reviewThreads"]
+        nodes += conn["nodes"]
+        info = conn.get("pageInfo") or {}
+        after = info.get("endCursor") or ""
+        if not info.get("hasNextPage"):
+            return nodes
+        if not after:
+            break
+    raise ChainError(f"the review threads of #{number} could not be read to the last page; nothing declared")
+
+
+def halt_from_timelines(repo: str, owner: str) -> bool:
+    """The emergency stop as facts.py reads it: from every halt issue's
+    timeline, ended only by the owner closing it or removing the label."""
+    return facts_mod.halt_in_force(facts_mod._halt_issues(facts_mod._api, repo, "chronos-halt"), owner)
 
 
 def _pull(repo: str, pr: dict, entry) -> Pull:
@@ -228,10 +271,7 @@ def _pull(repo: str, pr: dict, entry) -> Pull:
     when = json.loads(_gh("api", f"repos/{repo}/commits/{head}"))["commit"]["committer"]["date"]
     comments = _items(repo, f"issues/{number}/comments?per_page=100")
     by = {c: [x for x in comments if x["user"]["login"] in c] for c in (CODEX, (NOTICE_AUTHOR,))}
-    owner, name = repo.split("/")
-    graph = json.loads(_gh("api", "graphql", "-F", f"owner={owner}", "-F", f"name={name}",
-                           "-F", f"number={number}", "-f", f"query={THREADS}"))
-    nodes = graph["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]
+    nodes = review_threads(repo, number)
     return Pull(
         number=number, build=entry.id, head=head, state=status.get("state"),
         ticks=int(status.get("ticks") or 0), ticks_allowed=int(entry.ticks or 0),
@@ -245,8 +285,7 @@ def _pull(repo: str, pr: dict, entry) -> Pull:
 
 
 def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "") -> Facts:
-    halts = _items(repo, "issues?state=open&labels=chronos-halt&per_page=100")
-    if halts:
+    if halt_from_timelines(repo, owner):
         return Facts(halt_open=True, agent_build_active=False, pulls=())
     active = False
     for status in ("queued", "in_progress", "waiting", "pending", "requested"):
@@ -260,7 +299,7 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "") 
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
             pulls.append(_pull(repo, pr, entry))
     nxt: dict = {}
-    if not pulls:
+    if not pulls or any(p.state not in (*REVIEW_READY, "halted") for p in pulls):
         nxt = next_action.decide(ladder, facts_mod.gather(ladder, repo_dir, repo, owner),
                                  datetime.now(UTC)).as_dict()
     return Facts(halt_open=False, agent_build_active=active, pulls=tuple(pulls),

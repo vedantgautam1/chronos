@@ -13,7 +13,11 @@ name: v2-loop
 # What wakes it. Every trigger here runs v2-build's own copy of this file:
 #   - schedule: the heartbeat. Cron can't say "every 45 minutes" across the
 #     hour, so "*/45" runs at :00 and :45. GitHub may delay it under load.
-#   - workflow_run: v2-agent-build, v2 or v2-guards finished on a claude/ branch.
+#   - workflow_run: v2 or v2-guards finished on a claude/ branch, or
+#     v2-agent-build finished. v2-agent-build always runs on v2-build (it is
+#     dispatched with --ref v2-build), and a workflow_run branch filter names the
+#     branch the triggering run ran on, so the filter lists v2-build too and the
+#     job's `if:` keeps v2-build only for v2-agent-build (review round 1).
 #   - issue_comment, created or edited, by Codex on a pull request. Codex posts
 #     its summary comment when a review starts and EDITS it to "Completed"
 #     when it ends, so the finished review arrives only as an edit.
@@ -44,7 +48,7 @@ on:
   workflow_run:
     workflows: [v2-agent-build, v2, v2-guards]
     types: [completed]
-    branches: ["claude/**"]
+    branches: ["claude/**", "v2-build"]
   issue_comment:
     types: [created, edited]
 
@@ -62,9 +66,14 @@ permissions:
 jobs:
   chain:
     if: >-
-      github.event_name != 'issue_comment'
-      || (github.event.issue.pull_request
+      (github.event_name != 'issue_comment' && github.event_name != 'workflow_run')
+      || (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
           && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')
+      || (github.event_name == 'workflow_run'
+          && (startsWith(github.event.workflow_run.head_branch, 'claude/')
+              || (github.event.workflow_run.name == 'v2-agent-build'
+                  && github.event.workflow_run.head_branch == 'v2-build')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
