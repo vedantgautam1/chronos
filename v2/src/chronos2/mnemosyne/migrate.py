@@ -37,9 +37,19 @@ class MigrationError(RuntimeError):
 
 
 def _files(directory: Path) -> dict[str, bytes]:
+    if not directory.is_dir():
+        raise MigrationError(
+            f"the migrations folder {directory} does not exist or is not a folder; "
+            "nothing was applied"
+        )
+    paths = sorted(directory.glob("*.sql"))
+    if not paths:
+        raise MigrationError(
+            f"the migrations folder {directory} holds no .sql file; nothing was applied"
+        )
     found: dict[str, bytes] = {}
     numbers: dict[str, str] = {}
-    for path in sorted(directory.glob("*.sql")):
+    for path in paths:
         if not NAME.fullmatch(path.name):
             raise MigrationError(f"{path.name} is not named NNNN_name.sql; nothing was applied")
         first = numbers.setdefault(path.name[:4], path.name)
@@ -52,7 +62,18 @@ def _files(directory: Path) -> dict[str, bytes]:
 
 
 def apply_migrations(conn: psycopg.Connection, directory: Path = MIGRATIONS_DIR) -> list[str]:
-    """Apply every migration in ``directory`` not yet applied; return their names."""
+    """Apply every migration in ``directory`` not yet applied; return their names.
+
+    ``conn`` must be in autocommit mode: otherwise the first statement opens an
+    implicit transaction, every ``conn.transaction()`` becomes a savepoint
+    inside it, and closing the connection rolls back what was "applied".
+    """
+    if not conn.autocommit:
+        raise MigrationError(
+            "the migration runner needs an autocommit connection "
+            "(psycopg.connect(..., autocommit=True)) so that each migration commits "
+            "on its own; nothing was applied"
+        )
     files = _files(Path(directory))
     with conn.transaction():
         conn.execute(BOOKKEEPING)
