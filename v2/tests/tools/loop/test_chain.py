@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import chain
 import pytest
@@ -212,3 +213,97 @@ def test_steps_print_as_json_with_every_field():
     step = decide(facts(pulls=(pull(checks=checks(c1="fail")),)))
     assert set(step.as_dict()) == {f.name for f in dataclasses.fields(chain.Step)}
     assert step.as_dict()["kind"] in chain.STEP_KINDS
+
+
+# ---------------------------------------------- review round 1 (Codex on #108)
+# P1: only a review-ready status enters the review chain.
+
+
+@pytest.mark.parametrize("state", ["building", None, "changes_requested"])
+def test_a_pull_request_not_ready_for_review_is_never_asked_or_labelled(state):
+    for codex, asked in (("completed", True), ("none", False)):
+        step = decide(facts(pulls=(pull(state=state, codex=codex, asked_since_head=asked),)))
+        assert step.kind not in ("LABEL", "REQUEST_REVIEW"), (state, codex, step)
+
+
+def test_a_stale_building_pull_request_goes_back_through_next_action_resume():
+    step = decide(facts(pulls=(pull(state="building"),), next_kind="RESUME_BUILD", next_id="B10",
+                        next_reason="lock went stale part-built"))
+    assert (step.kind, step.build, step.mode) == ("DISPATCH", "B10", "build")
+
+
+def test_a_building_pull_request_that_next_action_would_not_resume_waits():
+    for kind, bid in (("NONE", "B10"), ("RESUME_BUILD", "B11"), ("REVIEW", "B10")):
+        step = decide(facts(pulls=(pull(state="building"),), next_kind=kind, next_id=bid))
+        assert step.kind == "NONE", (kind, bid, step)
+
+
+def test_a_building_pull_request_out_of_ticks_is_notified_once():
+    step = decide(facts(pulls=(pull(state="building", ticks=3),), next_kind="HALT", next_id="B10"))
+    assert (step.kind, step.notice) == ("NOTIFY", "ticks-exhausted")
+
+
+def test_a_building_pull_request_with_red_checks_is_resumed_not_fixed():
+    step = decide(facts(pulls=(pull(state="building", checks=checks(c0="fail")),),
+                        next_kind="RESUME_BUILD", next_id="B10"))
+    assert step.mode == "build"
+
+
+# P1: the emergency stop is read by facts.halt_in_force (owner-only release).
+
+
+def test_gather_reads_the_halt_from_timelines_not_open_issues(monkeypatch):
+    released_by_someone_else = [{"number": 3, "timeline": [
+        {"event": "labeled", "actor": {"login": "vedantgautam1"}},
+        {"event": "closed", "actor": {"login": "the-automation"}},
+    ]}]
+    monkeypatch.setattr(chain.facts_mod, "_halt_issues", lambda api, repo, label: released_by_someone_else)
+
+    def no_more(*args):  # pragma: no cover - reaching here is the failure
+        raise AssertionError(f"gather read past a halt in force: gh {args}")
+
+    monkeypatch.setattr(chain, "_gh", no_more)
+    got = chain.gather(ladder=(), repo_dir=None, repo="o/r", owner="vedantgautam1")
+    assert got.halt_open is True
+
+
+def test_gather_lets_the_owner_release_the_halt(monkeypatch):
+    released = [{"number": 3, "timeline": [
+        {"event": "labeled", "actor": {"login": "someone"}},
+        {"event": "closed", "actor": {"login": "vedantgautam1"}},
+    ]}]
+    monkeypatch.setattr(chain.facts_mod, "_halt_issues", lambda api, repo, label: released)
+    assert chain.halt_from_timelines("o/r", "vedantgautam1") is False
+
+
+# P2: every page of review threads is read, or nothing is declared.
+
+
+def _thread(sev, resolved=False):
+    return {"isResolved": resolved, "comments": {"nodes": [
+        {"author": {"login": "chatgpt-codex-connector"}, "body": f"**![{sev} Badge](x)**"}]}}
+
+
+def _page(nodes, cursor=None):
+    return json.dumps({"data": {"repository": {"pullRequest": {"reviewThreads": {
+        "nodes": nodes, "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor}}}}}})
+
+
+def test_review_threads_are_read_to_the_last_page(monkeypatch):
+    pages = {"": _page([_thread("P2", resolved=True)] * 100, "c1"), "c1": _page([_thread("P1")])}
+    seen = []
+
+    def gh(*args):
+        after = next((a.split("=", 1)[1] for a in args if a.startswith("after=")), "")
+        seen.append(after)
+        return pages[after]
+
+    monkeypatch.setattr(chain, "_gh", gh)
+    nodes = chain.review_threads("o/r", 7)
+    assert seen == ["", "c1"] and len(nodes) == 101 and chain.blocking_threads(nodes) == 1
+
+
+def test_an_incomplete_thread_read_refuses_instead_of_guessing(monkeypatch):
+    monkeypatch.setattr(chain, "_gh", lambda *a: _page([], "again"))
+    with pytest.raises(chain.ChainError, match="review threads"):
+        chain.review_threads("o/r", 7)
