@@ -9,18 +9,35 @@ The runner refuses -- before applying anything -- when an applied file's bytes
 have changed, when an applied file has gone, or when a ``.sql`` file is badly
 named or shares its number with another. History is never rewritten.
 
-It must connect as a superuser: ``0001`` creates roles.
+It must connect as a superuser (``0001`` creates roles), with autocommit on, and
+it refuses a migrations folder that is missing or holds no ``.sql`` file.
+
+The SQL ships in the wheel as ``chronos2/mnemosyne/migrations/`` (a hatch
+``force-include`` of ``v2/migrations/``, which stays the source of truth). An
+installed package uses that copy; a source checkout, installed editable and so
+without it, falls back to ``v2/migrations/``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+from importlib.resources import files
 from pathlib import Path
 
 import psycopg
 
-MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
+
+def default_migrations_dir() -> Path:
+    """The installed package's own ``migrations`` folder if it has one, else
+    ``v2/migrations/`` in a source checkout. Existence is checked by the runner."""
+    packaged = files("chronos2.mnemosyne") / "migrations"
+    if packaged.is_dir():
+        return Path(str(packaged))
+    return Path(__file__).resolve().parents[3] / "migrations"
+
+
+MIGRATIONS_DIR = default_migrations_dir()
 NAME = re.compile(r"\d{4}_[a-z0-9_]+\.sql")
 BOOKKEEPING = """
 CREATE SCHEMA IF NOT EXISTS mnemosyne;
@@ -37,9 +54,19 @@ class MigrationError(RuntimeError):
 
 
 def _files(directory: Path) -> dict[str, bytes]:
+    if not directory.is_dir():
+        raise MigrationError(
+            f"the migrations folder {directory} does not exist or is not a folder; "
+            "nothing was applied"
+        )
+    paths = sorted(directory.glob("*.sql"))
+    if not paths:
+        raise MigrationError(
+            f"the migrations folder {directory} holds no .sql file; nothing was applied"
+        )
     found: dict[str, bytes] = {}
     numbers: dict[str, str] = {}
-    for path in sorted(directory.glob("*.sql")):
+    for path in paths:
         if not NAME.fullmatch(path.name):
             raise MigrationError(f"{path.name} is not named NNNN_name.sql; nothing was applied")
         first = numbers.setdefault(path.name[:4], path.name)
@@ -52,7 +79,18 @@ def _files(directory: Path) -> dict[str, bytes]:
 
 
 def apply_migrations(conn: psycopg.Connection, directory: Path = MIGRATIONS_DIR) -> list[str]:
-    """Apply every migration in ``directory`` not yet applied; return their names."""
+    """Apply every migration in ``directory`` not yet applied; return their names.
+
+    ``conn`` must be in autocommit mode: otherwise the first statement opens an
+    implicit transaction, every ``conn.transaction()`` becomes a savepoint
+    inside it, and closing the connection rolls back what was "applied".
+    """
+    if not conn.autocommit:
+        raise MigrationError(
+            "the migration runner needs an autocommit connection "
+            "(psycopg.connect(..., autocommit=True)) so that each migration commits "
+            "on its own; nothing was applied"
+        )
     files = _files(Path(directory))
     with conn.transaction():
         conn.execute(BOOKKEEPING)
