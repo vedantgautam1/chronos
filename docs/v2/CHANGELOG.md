@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 14 Dec 2026 — B13: Data II, validate and clean
+
+- **What now exists.** `chronos2.oceanus.validate`: v1's seven checks (naive timestamp, duplicate, out of order, gap, impossible value, OHLC, outlier >25% close-to-close), named by a `SeriesKey`. It reports and changes nothing. `chronos2.oceanus.clean`: v1's policy with v1's defaults. It sorts, drops duplicates and impossible rows, flags outliers rather than removing them, and refuses `fill_gaps=True`. It now also returns every dropped row with its reason (`duplicate` / `impossible` / `outlier`), every hole in the output as a half-open UTC range (for `Footprint.gaps`), and the report's flags on bars it kept. It refuses a report that does not describe the frame.
+- **Checks:** v1's 7 + 7 tests ported and passing; 44 new cases: a 3-bar gap stays missing and is one range; output times ⊆ input times on 5 fixtures × 3 policies; no `ffill`/`bfill`/`fillna`/`interpolate` anywhere in `oceanus/`; `dropped + output == input`; a 40% bar kept with a flag; the same frame and `snapshot_hash` twice. Red first, for a missing module; five planted breaks each turned a test red.
+- **Deviation, recorded:** the ported tests' call sites pass `KEY` and a report, because the spec's new signatures and "imports changed only" cannot both hold (B12 did the same). Not cleared by the founder.
+- **Code 300 strict / 466 raw; tests 311 strict / 510 raw, 58 cases; 9 files; 0 libraries; tick 2 of 3** (tick 2: review round 1 by hand, lint only: two test files' import order, no logic change). Status `needs_review`. Report: `docs/v2/build/reports/B13.md`.
+
+---
+
 ## 14 Dec 2026 — B19: synthetic world generator
 
 - **What now exists.** `chronos2.fixtures.generator`: v1's generator of made-up markets with a planted answer (single drift, or bull/bear regimes), ported with the same draws in the same order; `GENERATOR_VERSION` stays `"v1"`, `provenance()` is `synthetic:v1@7c0b19aa`. Frames pass B12's `validate_frame_shape` and are never written to disk.
