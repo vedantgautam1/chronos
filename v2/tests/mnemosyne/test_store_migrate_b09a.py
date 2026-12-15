@@ -27,6 +27,7 @@ from chronos2.mnemosyne.migrate import MigrationError, apply_migrations
 V2 = Path(__file__).resolve().parents[2]
 MIGRATIONS = V2 / "migrations"
 PACKAGED = "chronos2/mnemosyne/migrations/"
+NEEDS_AUTOCOMMIT = "needs an autocommit connection"
 
 
 def _no_schema(dsn: str) -> bool:
@@ -67,7 +68,7 @@ def test_a_folder_with_no_sql_file_is_refused_and_nothing_is_sent(empty_dsn, tmp
 def test_a_connection_without_autocommit_is_refused_and_nothing_is_sent(empty_dsn):
     with psycopg.connect(empty_dsn) as conn:
         assert conn.autocommit is False
-        with pytest.raises(MigrationError, match="autocommit"):
+        with pytest.raises(MigrationError, match=NEEDS_AUTOCOMMIT):
             apply_migrations(conn, MIGRATIONS)
         conn.rollback()
     assert _no_schema(empty_dsn)
@@ -75,7 +76,8 @@ def test_a_connection_without_autocommit_is_refused_and_nothing_is_sent(empty_ds
 
 def test_the_autocommit_check_comes_before_the_folder_is_read(empty_dsn, tmp_path):
     with psycopg.connect(empty_dsn) as conn:
-        with pytest.raises(MigrationError, match="autocommit"):
+        # tmp_path's own name contains "autocommit", so match the whole phrase.
+        with pytest.raises(MigrationError, match=NEEDS_AUTOCOMMIT):
             apply_migrations(conn, tmp_path / "no_such_folder")
         conn.rollback()
     assert _no_schema(empty_dsn)
