@@ -25,5 +25,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/chronos2"]
 
+# B09A: v2/migrations/ stays the source of truth; the wheel carries a copy
+# inside the package, which an installed chronos2 resolves for itself.
+[tool.hatch.build.targets.wheel.force-include]
+"migrations" = "chronos2/mnemosyne/migrations"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -9,18 +9,35 @@ The runner refuses -- before applying anything -- when an applied file's bytes
 have changed, when an applied file has gone, or when a ``.sql`` file is badly
 named or shares its number with another. History is never rewritten.
 
-It must connect as a superuser: ``0001`` creates roles.
+It must connect as a superuser (``0001`` creates roles), with autocommit on, and
+it refuses a migrations folder that is missing or holds no ``.sql`` file.
+
+The SQL ships in the wheel as ``chronos2/mnemosyne/migrations/`` (a hatch
+``force-include`` of ``v2/migrations/``, which stays the source of truth). An
+installed package uses that copy; a source checkout, installed editable and so
+without it, falls back to ``v2/migrations/``.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+from importlib.resources import files
 from pathlib import Path
 
 import psycopg
 
-MIGRATIONS_DIR = Path(__file__).resolve().parents[3] / "migrations"
+
+def default_migrations_dir() -> Path:
+    """The installed package's own ``migrations`` folder if it has one, else
+    ``v2/migrations/`` in a source checkout. Existence is checked by the runner."""
+    packaged = files("chronos2.mnemosyne") / "migrations"
+    if packaged.is_dir():
+        return Path(str(packaged))
+    return Path(__file__).resolve().parents[3] / "migrations"
+
+
+MIGRATIONS_DIR = default_migrations_dir()
 NAME = re.compile(r"\d{4}_[a-z0-9_]+\.sql")
 BOOKKEEPING = """
 CREATE SCHEMA IF NOT EXISTS mnemosyne;
