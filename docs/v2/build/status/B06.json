@@ -1,8 +1,8 @@
 {
   "build": "B06",
-  "state": "needs_review",
+  "state": "merged",
   "ticks": 2,
-  "head": null,
+  "head": "9751888b2296eb415986222c11fa0f9f64b83962",
   "halt_reason": null,
   "halt_options": []
 }
