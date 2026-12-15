@@ -443,3 +443,62 @@ jobs:
             "v2-agent-build ($MODE, $BUILD): the checks on ${sha:0:7} did not pass." "$why" "$run_url")"
           echo "::error::#$pr: $why"
           exit 1
+
+      # Plain shell, not Claude (B05F). Whatever happened before -- a failed or
+      # cancelled step included -- release the build's lock if this run's session
+      # still holds it, with lock.py's own release: a marker commit, pushed as a
+      # plain fast-forward. lock.py is read from v2-build, never from the build
+      # branch, and runs isolated (python -I) from outside the work tree. The push
+      # credential sits in a throwaway repository's remote URL, for this step only.
+      - name: Release the lock
+        id: release
+        if: always() && steps.gate.outputs.run == 'true'
+        env:
+          BUILD: ${{ steps.gate.outputs.build }}
+          SESSION: agent-build-${{ github.run_id }}-${{ github.run_attempt }}
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/lock-release.XXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          url="${ORIGIN_URL:-https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git}"
+          git init -q "$work/repo"
+          git -C "$work/repo" remote add origin "$url"
+          if ! git -C "$work/repo" fetch -q --depth=1 --no-tags origin v2-build; then
+            echo "::error::Could not fetch v2-build to read lock.py: the lock of $BUILD is not released."
+            exit 1
+          fi
+          mkdir "$work/lib"
+          git -C "$work/repo" show FETCH_HEAD:v2/tools/loop/lock.py > "$work/lib/lock.py"
+          cd "$work"
+          python3 -I - "$work/lib" "$work/repo" "$BUILD" "$SESSION" <<'PY'
+          import re
+          import sys
+
+          sys.path.insert(0, sys.argv[1])
+          from lock import SESSION as KEY, GitPushRefs, Lock, LockError, ref_for
+
+          repo, build, session = sys.argv[2], sys.argv[3], sys.argv[4]
+          refs = GitPushRefs(repo)
+          ref = ref_for(build)
+          name = ref.removeprefix("refs/heads/")
+          try:
+              sha = refs.read(ref)
+              if sha is None:
+                  print(f"{name}: no lock held (absent, or already released). Nothing to do.")
+                  sys.exit(0)
+              found = re.search(rf"^{re.escape(KEY)}\s*(\S+)", refs.message(sha), re.MULTILINE)
+              holder = found.group(1) if found else None
+              if holder != session:
+                  print(f"{name} is held by another session ({holder}), not {session}: left alone.")
+                  sys.exit(0)
+              lock = Lock(refs=refs, build_id=build, session=session, mine=sha)
+              if not lock.still_mine():
+                  print(f"{name} moved while being read: left alone.")
+                  sys.exit(0)
+              lock.release()
+          except LockError as exc:
+              print(f"::error::{name} not released: {exc}")
+              sys.exit(1)
+          print(f"{name}: released (held by this run's session, {session}).")
+          PY
