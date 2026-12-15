@@ -13,16 +13,17 @@ GREEN = dict.fromkeys(chain.REQUIRED_CHECKS, "pass")
 
 
 def pull(**over) -> Pull:
-    base = dict(
-        number=7, build="B10", head=HEAD, state="needs_review", ticks=1, ticks_allowed=3,
-        checks=GREEN, codex="completed", blocking=0, asked_since_head=True, notices=frozenset(),
-    )
+    base = {
+        "number": 7, "build": "B10", "head": HEAD, "state": "needs_review", "ticks": 1,
+        "ticks_allowed": 3, "checks": GREEN, "codex": "completed", "blocking": 0,
+        "asked_since_head": True, "notices": frozenset(),
+    }
     base.update(over)
     return Pull(**base)
 
 
 def facts(**over) -> Facts:
-    base = dict(halt_open=False, agent_build_active=False, pulls=(pull(),))
+    base = {"halt_open": False, "agent_build_active": False, "pulls": (pull(),)}
     base.update(over)
     return Facts(**base)
 
