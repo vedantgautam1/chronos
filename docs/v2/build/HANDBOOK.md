@@ -164,9 +164,9 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 
 **Start one build from the Actions tab (B05D).** This runs a single build on GitHub's machines, with no session open on your Mac.
 1. On GitHub, open the `chronos` repository → **Actions** → **v2-agent-build** (left-hand list) → **Run workflow**.
-2. Leave the branch as `v2-build`. In **build**, type the build's id as on the ladder, such as `B19` (the default), leave **mode** as `build`, then press the green **Run workflow** button.
+2. Leave the branch as `v2-build`. In **build**, type the build's id as on the ladder, such as `B19`, or leave it empty to build whatever the loop would start next (B05G), leave **mode** as `build`, then press the green **Run workflow** button.
 3. The Opus builder works under the same rules as any build. It opens a draft pull request into `v2-build` from `claude/<id>`, works step by step, and stops after its last push. **Before that last push it runs ruff and the full v2 suite on the final tree** and fixes anything red (B05F), and its report shows both results. **Then the workflow, not the builder, waits for the pull request's checks** (at most 20 minutes):
-   - **All green:** it marks the pull request ready and comments `@codex review` on it, as the owner of the `CODEX_TRIGGER_TOKEN` secret, so Codex reviews it.
+   - **All green:** it marks the pull request ready (with the workflow's own token, B05G) and comments `@codex review` on it, as the owner of the `CODEX_TRIGGER_TOKEN` secret, so Codex reviews it.
    - **A check fails, or they don't finish in time:** the pull request stays a draft, gets one comment naming what failed with a link to the run, and the run shows red. Codex isn't asked.
 
    **Nothing merges without you.** The builder gets 60 minutes and the whole run 90; only one runs at a time, and a second one waits.
@@ -197,6 +197,27 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
 **Every spec pull request that adds a ladder entry also adds that build's empty row to `LEDGER.md`,** so v2-record-merge can record its merge: it only fills the "Merged (UTC)" cell of a row that already exists, and with no row it records nothing (B05F's own merge, 15 Dec).
 
 **Stop it:** open an issue labelled `chronos-halt`, the same emergency stop as above. While it is open, every run of this workflow ends at its first step and does nothing. Close the issue to allow runs again. A run already working when you open the issue carries on; to stop that one, go to **Actions** → the run → **Cancel workflow run**. The daily schedule is in the file but switched off; switching it on is a change to `.github/`, which needs your review.
+
+**The continuous loop (B05G).** You don't have to start anything. The **v2-loop** workflow runs `v2/tools/loop/chain.py` and does the one thing it says:
+- **What wakes it:**
+  - a build run, a check run or the guards finishing on a `claude/` branch;
+  - a Codex review comment, when Codex posts or finishes one;
+  - a heartbeat at :00 and :45 every hour, in case something was missed.
+- **What it does, in this order:**
+  - **a red check:** it starts `fix-checks`;
+  - **an open Codex P0/P1:** it starts `fix-review`;
+  - **all green and Codex clean:** it labels the pull request `ready-to-merge` and tells you;
+  - **Codex not asked about the latest commit:** it asks;
+  - **no build pull request open:** it starts the next build the ladder allows.
+- **Only one build runs at a time.** It does nothing while a build run is going, and nothing new starts while a build pull request is still waiting on checks or Codex.
+- **It tells you, by a comment that @-mentions you from `github-actions[bot]`, never from your account:**
+  - **ready to merge;**
+  - **a build halted;**
+  - **a build used all its ticks:** the loop then stops working on that build only;
+  - **a loop step failed:** on the issue labelled `chronos-loop`.
+  - You get each notice once per commit.
+- **It never merges.** Merging stays yours.
+- **Stop it** the usual way: open an issue labelled `chronos-halt`. Every loop run, the heartbeat included, then does nothing until you close it.
 
 **While the loop doesn't exist yet (builds 1–5),** see §1A.
 
