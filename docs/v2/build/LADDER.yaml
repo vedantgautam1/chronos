@@ -59,6 +59,7 @@ ladder:
   - {id: B07, title: "Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06], spec: specs/B07-stats-probe-midrank.md}
   - {id: B08, title: "Statistics III: cross-checks against three outside libraries", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B07], spec: specs/B08-stats-oracles.md}
   - {id: B09, title: "Trial store I: Postgres harness, migrations, append-only, audit", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [G1], spec: specs/B09-store-foundation.md}
+  - {id: B09A, title: "The migration runner refuses a missing or empty folder, ships its SQL in the package, and requires autocommit", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B09], spec: specs/B09A-migrate-fixes.md}
   - {id: B10, title: "Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B09], spec: specs/B10-trial-ontology.md}
   - {id: B11, title: "Trial store III: returns, trades, data footprint, compare guard, seal audit", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B10], spec: specs/B11-trial-payloads-footprint.md}
   - {id: B12, title: "Data I: bar schema, Parquet store, snapshot hash", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [G1], spec: specs/B12-data-schema-store.md}
