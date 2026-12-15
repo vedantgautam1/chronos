@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 15 Dec 2026 — B09A: migration runner fixes from #84's review
+
+- **What now exists.** `apply_migrations` now refuses three things, each before it sends a single statement:
+  - a missing migrations folder, a file where the folder should be, or a folder with no `.sql` file (the message names the folder);
+  - a connection without autocommit (each migration must commit on its own).
+- **Packaging.** The wheel carries `v2/migrations/` as `chronos2/mnemosyne/migrations/` (hatch `force-include` in `v2/pyproject.toml`, founder-owned, so the PR needs the founder's review). An installed package resolves that copy through `importlib.resources`; a source checkout falls back to `v2/migrations/`, which stays the source of truth and is unchanged. These are Codex's two P2s on #84 (`migrate.py:23`, `migrate.py:59`).
+- **Checks.** 8 new tests in `test_store_migrate_b09a.py`. Red first, 7 of 8; the 8th is the "source checkout still applies `0001`" known answer, green on both sides by design. The wheel's `0001_foundation.sql` sha256 equals the base's (`f99408dc…`). Three sabotages each turned tests red. Sabotage 1 first exposed a test that matched `"autocommit"` in its own `tmp_path` name; it was tightened in step 3a. Full suite 693 passed; ruff clean; guards no findings. `COMPONENTS.md`'s PostgreSQL row gained the B09A clause.
+- **Code +22 strict (`migrate.py`) and +5 raw (`pyproject.toml`); tests 102 strict / 148 raw, 8 cases; 7 files; 0 libraries; tick 1 of 2.** Status `needs_review`. Report: `docs/v2/build/reports/B09A.md`.
+
+---
+
 ## 15 Dec 2026 — B06: Statistics I, the ported core and the v1 oracle
 
 - **What now exists.** `chronos2.stats.core`: v1's 17 statistics functions (Lo SE, Newey–West, stationary bootstrap, PSR/DSR with floored `SR*`, effective trials, years to significance), same maths. Report: `docs/v2/build/reports/B06.md`.
