@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 15 Dec 2026 — B06: Statistics I, the ported core and the v1 oracle
+
+- **What now exists.** `chronos2.stats.core`: v1's 17 statistics functions (Lo SE, Newey–West, stationary bootstrap, PSR/DSR with floored `SR*`, effective trials, years to significance), same maths. Report: `docs/v2/build/reports/B06.md`.
+  - **The v1 oracle.** `v2/tools/v1_oracle/dump_stats.py` runs in v1 and writes `stats.json` (17 functions × 50 seeds); CI's `v1-oracle` job regenerates it byte for byte.
+  - **Parity** (`test_v1_parity.py`) under the amended rule, `|v2 − v1| ≤ max(1e-10·|v1|, 4·eps·n·S)` (#98). Exact parity runs on CI (Linux x86); on a machine that can't rebuild v1's inputs exactly (an Apple-silicon Mac) it skips with that reason (#99).
+- **Checks:** 35 ported tests pass (block_p 7, effective_trials 10, lo_2002 2, newey_west_1987 5, politis_romano_1994 3, psr_dsr 8); B06's own known answers 10 of 10; five planted bugs each rejected on 50 of 50 seeds, in the test file and in `core.py` sabotage runs on the Mac. Full suite 735 passed, 15 skipped (Mac parity); ruff clean.
+- **Deviations, recorded:** one blank line in `test_effective_trials.py` (ruff I001); two files the spec doesn't list (`stats_inputs.py`, `test_b06_known_answers.py`).
+- **Code 366 strict / 661 raw; tests 410 strict / 782 raw; 16 files (over the M cap of 14, cleared by the founder); 0 libraries; tick 2 of 3** (tick 1 halted at step 4; tick 2: review round 1 by hand, the amended rule and step 6). Status `needs_review`.
+
+---
+
 ## 15 Dec 2026 — B05F: the agent build workflow, fixed from the B13 run
 
 - **What now exists.** Four fixes from B13's run (#93). Report: `docs/v2/build/reports/B05F.md`.
