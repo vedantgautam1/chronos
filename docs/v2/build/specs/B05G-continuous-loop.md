@@ -18,7 +18,7 @@ adds_dependencies: []
 
 # B05G — the continuous loop
 
-*Founder priority, 15 Dec 2026: the build loop runs continuously without the founder, except for merges and real halts. The founder's nine requirements are split across two builds, because together they come to about 700 lines of code. BLUEPRINT 2.7 allows no L: such a build is split before it starts.*
+*Founder priority, 15 Dec 2026: the build loop runs continuously without the founder, except for merges and real halts. Approved on #104 with two changes: the Codex trigger fires on edited issue comments too, and B05G's code is pre-cleared up to 450 strict lines. The founder's nine requirements are split across two builds, because together they come to about 700 lines of code. BLUEPRINT 2.7 allows no L: such a build is split before it starts.*
 - *This build, B05G, does requirements 1, 2a, 2b, 3, 4, 5, 7 and 9: the chain, the heartbeat, the halt and the notices.*
 - *B05H does requirements 2c, 6 and 8: dispatching from `v2-record-merge`, the auto-merge switch, and the record-merge fixes.*
 
@@ -82,7 +82,7 @@ Today every step waits for the founder:
      - `schedule: "*/45 * * * *"` (requirement 3, the heartbeat; cron can't express exactly 45 minutes across the hour, so it runs at :00 and :45; state this in the header);
      - `workflow_dispatch`;
      - `workflow_run` (`completed`) of `v2-agent-build`, `v2` and `v2-guards`, on branches `claude/**` (requirement 2a);
-     - `issue_comment` (`created`, `edited`), with the job's `if:` keeping only comments by `chatgpt-codex-connector[bot]` on pull requests (requirement 2b).
+     - `issue_comment` (`created`, `edited`), with the job's `if:` keeping only comments by `chatgpt-codex-connector[bot]` on pull requests (requirement 2b). **`edited` is required (founder, #104):** Codex posts its summary comment when a review starts and edits it to "Completed" when it finishes, so the finished review arrives only as an edit.
    - **Every run checks the halt first** (requirement 9). If the halt query fails, it does nothing and shows red.
    - **Concurrency:** group `v2-loop`, `cancel-in-progress: false`. A dropped pending run loses nothing, because each run decides from the repository's state, not from its event.
    - **Actions, all with `GITHUB_TOKEN`, except where stated:**
@@ -143,7 +143,7 @@ Today every step waits for the founder:
 3. **Token use, read from the file:** `CODEX_TRIGGER_TOKEN` appears in exactly one step's `env` in `v2-loop.yml`, the `REQUEST_REVIEW` step, and that step's only `gh` call is `gh pr comment … --body "@codex review"`.
 4. **The triggers:**
    - `workflow_run` lists `v2-agent-build`, `v2`, `v2-guards` and branches `claude/**`;
-   - `issue_comment`'s job `if:` requires `chatgpt-codex-connector[bot]` and a pull request;
+   - `issue_comment` lists both `created` and `edited`, and its job `if:` requires `chatgpt-codex-connector[bot]` and a pull request. A dry-run with an `edited` event payload, a Codex summary for the head marked completed and no findings, ends in `LABEL` and `NOTIFY ready-to-merge`;
    - no `pull_request_review` or `pull_request_review_comment` trigger;
    - a `schedule` exists.
 5. **`v2-agent-build` with an empty `build`,** dry-run with a stub `gh` and a stub `chain.py` answer:
@@ -166,7 +166,7 @@ Today every step waits for the founder:
 
 - Any step needs the founder's token for anything but the `@codex review` comment.
 - The chain would need to listen to `pull_request_review` or `pull_request_review_comment`, whose workflow file comes from the build branch.
-- Code goes over the M cap of 400 lines. The estimate is 380–450: `chain.py` about 250, `v2-loop.yml` about 150, `v2-agent-build.yml` about +40. Raise it as soon as it's clear (builder rule 9).
+- Code goes over **450 strict lines**. The founder pre-cleared B05G up to 450, above the M cap of 400 (#104, 15 Dec). The estimate is 380–450: `chain.py` about 250, `v2-loop.yml` about 150, `v2-agent-build.yml` about +40. Raise it as soon as it's clear that it will pass 450 (builder rule 9).
 
 ## For the gate
 
