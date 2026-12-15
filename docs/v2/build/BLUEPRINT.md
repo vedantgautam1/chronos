@@ -562,6 +562,9 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
+| B05D | A build started from the Actions tab: one workflow runs the Opus builder on GitHub and asks Codex to review | S | Opus | you+ (by hand: it changes .github/ and the handbook; added 14 Dec) | G1 |
+| B05E | The agent build workflow, fixed from the B19 trial: the workflow, not the builder, waits for green checks, marks the PR ready and asks Codex | M | Opus | you+ (by hand: it changes .github/, three lock tests' git env and the handbook; added 14 Dec) | B05D |
+| B05F | The agent build workflow, fixed from the B13 run: the builder checks its final tree, a fix-checks mode, merges recorded automatically, the lock always released | M | Opus | you+ (by hand: it changes .github/ and the handbook; added 15 Dec) | B05E |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
 | B08 | Statistics III: cross-checks against three outside libraries | S | Opus | loop (you approve its pull request: it adds libraries) | B07 |
