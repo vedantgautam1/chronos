@@ -111,3 +111,9 @@ def test_the_whole_tree_with_a_1e9_change_differs(tmp_path):
 
 def test_the_committed_tree_agrees_with_itself():
     assert cmp.main(["compare_oracle_outputs.py", str(ORACLE), str(ORACLE)]) == 0
+
+
+def test_realized_sharpe_text_keeps_its_absolute_rule():
+    # 1e-11 apart on 100: inside rtol 1e-12 * 100, outside 1e-12 absolute.
+    ok({"x": {"float": "100.0"}}, {"x": {"float": repr(100.0 + 1e-11)}})
+    differs({"realized_sharpe": {"float": "100.0"}}, {"realized_sharpe": {"float": repr(100.0 + 1e-11)}})
