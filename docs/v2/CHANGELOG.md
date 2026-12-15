@@ -4,6 +4,20 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 15 Dec 2026 — B05F: the agent build workflow, fixed from the B13 run
+
+- **What now exists.** Four fixes from B13's run (#93). Report: `docs/v2/build/reports/B05F.md`.
+  - **The final-tree check.** In every mode of `v2-agent-build`, the builder runs `ruff check .` and the full v2 suite on its final tree before its last push, and fixes anything red without weakening a test.
+  - **`fix-checks` mode.** A plain step hands the builder the failing checks on the PR's head, with up to 300 failing log lines per job. The builder fixes only those, as a counted review round, and halts if the ticks are used up.
+  - **The lock release.** A last `if: always()` step releases `lock/<id>` with `lock.py`'s own `release`, only if this run's session (`agent-build-<run id>-<attempt>`) holds it.
+- **`v2-record-merge.yml`, new.** When a `claude/*` PR is merged into `v2-build`, it opens `doc/<id>-merged`: `status/<id>.json` goes from `needs_review` to `merged`, and the build's LEDGER "Merged (UTC)" cell is filled.
+  - **Tokens:** the PR is opened with `CODEX_TRIGGER_TOKEN`, in a step whose only call is `gh pr create`. Everything else uses the workflow's own `GITHUB_TOKEN`.
+  - **The merge:** it squash-merges with `GITHUB_TOKEN` only if the branch is this run's, the diff is exactly the record, and all five required checks passed. Otherwise it comments and leaves the PR for the founder (founder's limits, on #94; rule 6 amended for record PRs only).
+- **Checks:** 1–7 met; red first (6 of 6); five planted breaks each turned their check red. Full suite 603 passed; ruff clean; guards no findings; actionlint clean on both workflows. **Not yet run live:** the first proof is #95's own merge, which should record B05F through the new workflow.
+- **Code 451 strict / 535 raw (workflow YAML, over the M cap of 400; the merge limits are about 110 of it); checks 611 lines, run by hand; 6 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
 ## 14 Dec 2026 — B19: synthetic world generator
 
 - **What now exists.** `chronos2.fixtures.generator`: v1's generator of made-up markets with a planted answer (single drift, or bull/bear regimes), ported with the same draws in the same order; `GENERATOR_VERSION` stays `"v1"`, `provenance()` is `synthetic:v1@7c0b19aa`. Frames pass B12's `validate_frame_shape` and are never written to disk.
