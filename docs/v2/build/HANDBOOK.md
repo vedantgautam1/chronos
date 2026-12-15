@@ -194,6 +194,8 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 
 Otherwise it comments why on that pull request and leaves it for you. With a `chronos-halt` issue open it does nothing, and the merge is recorded by hand (builder rule 6).
 
+**Every spec pull request that adds a ladder entry also adds that build's empty row to `LEDGER.md`,** so v2-record-merge can record its merge: it only fills the "Merged (UTC)" cell of a row that already exists, and with no row it records nothing (B05F's own merge, 15 Dec).
+
 **Stop it:** open an issue labelled `chronos-halt`, the same emergency stop as above. While it is open, every run of this workflow ends at its first step and does nothing. Close the issue to allow runs again. A run already working when you open the issue carries on; to stop that one, go to **Actions** → the run → **Cancel workflow run**. The daily schedule is in the file but switched off; switching it on is a change to `.github/`, which needs your review.
 
 **While the loop doesn't exist yet (builds 1–5),** see §1A.
