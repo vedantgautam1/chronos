@@ -16,7 +16,7 @@ adds_dependencies: []
 
 # B05F — the agent build workflow, fixed from the B13 run
 
-*Founder decisions, 15 Dec 2026: four fixes from B13's run of `v2-agent-build` (run 2, PR #93).*
+*Founder decisions, 15 Dec 2026: four fixes from B13's run of `v2-agent-build` (run 2, PR #93). Amended 15 Dec (founder, on PR #94): the record pull request is merged automatically only within the limits in Deliver 2. The personal token only opens it; the workflow's own token merges it.*
 
 ## Why
 
@@ -103,7 +103,7 @@ On 14 Dec, `v2-agent-build` ran B13 (run 2, PR #93). B05E's review step worked a
      - its head branch matches `claude/*`;
      - its head repository is this repository.
      - Anything else (a `doc/`, `spec/` or `lane/` branch, a fork, a PR closed without merging) does nothing.
-   - **Permissions:** `contents: write`, `pull-requests: write`, `issues: read`. Concurrency group `v2-record-merge`, no cancelling, so two merges are recorded one after the other.
+   - **Permissions,** for the workflow's own `GITHUB_TOKEN`, set in this workflow only: `contents: write` (to push the `doc/` branch, merge and delete it), `pull-requests: write` (to comment and merge), `checks: read` and `actions: read` (to read the checks), `issues: read` (the halt check). No other workflow's permissions change. Concurrency group `v2-record-merge`, no cancelling, so two merges are recorded one after the other.
    - **Steps, plain shell:**
      1. **The halt check,** as in `v2-agent-build`. With an open `chronos-halt` issue, nothing runs, and the step says the merge is left to be recorded by hand (rule 6).
      2. **The build id from the branch:** `claude/b13` gives `B13`. It must match `^B[0-9]+[A-Z]?$`, with exactly one spec on `v2-build`; otherwise the job fails, touching nothing.
@@ -116,25 +116,31 @@ On 14 Dec, `v2-agent-build` ran B13 (run 2, PR #93). B05E's review step worked a
           - nothing else in the ledger changes;
           - if the ledger has no single row for the build, or the cell already holds a different value, the job fails, touching nothing.
 
-        One commit (`doc: record <id>'s merge (#<n>)`), signed as `github-actions[bot]`. It carries no `Chronos-Role` trailer, because `doc/` branches need none. It's pushed with the workflow's own token.
+        One commit (`doc: record <id>'s merge (#<n>)`), signed as `github-actions[bot]`. It carries no `Chronos-Role` trailer, because `doc/` branches need none. It's pushed with the workflow's own token. The step records the commit's sha for step 7.
+        - If `doc/<id>-merged` already exists on GitHub, the job fails, touching nothing: a branch this run didn't create is never reused.
      5. **Open the pull request** `doc/<id>-merged` into `v2-build`, with a body naming the merged PR, its merge commit and rule 6.
-        - It is opened with a token whose pull requests start workflows (see "The token" below), so the required checks run.
-        - That token is in this one step's `env` only.
+        - It is opened with `CODEX_TRIGGER_TOKEN`, so the required checks run (see "The token" below).
+        - That token is in this one step's `env` only, and this step does nothing else with it: no comment, no merge, no other call.
      6. **Wait for its checks** with `gh pr checks --watch --fail-fast`, for at most 30 minutes (B05E's bounded loop, including the wait for checks to be reported at all).
-     7. **If every check passed:**
-        - check that the pull request's diff is exactly those two files;
-        - squash-merge it with the workflow's own token;
-        - delete the `doc/` branch.
+     7. **The merge, with the workflow's own `GITHUB_TOKEN` only.** It merges only if **all** of these hold, each checked after the wait, against the pull request as GitHub reports it then:
+        - **The branch is this run's:** the head branch is `doc/<id>-merged`, its head commit is the sha step 4 pushed, and the base is `v2-build`.
+        - **The diff is exactly the record:**
+          - exactly two files: `docs/v2/build/status/<id>.json` and `docs/v2/build/LEDGER.md`;
+          - in `status/<id>.json`, `state` goes from `needs_review` to `merged` and every other field is identical;
+          - in `LEDGER.md`, exactly one line changes. It is the row for `<id>`, and in it only the "Merged (UTC)" cell changes, from empty to the value step 4 wrote. Every other cell is byte-identical.
+        - **Every required check passed:** the five the `v2-build` ruleset requires, read from the ruleset by name. None failed, was cancelled or is missing, and the wait did not run out.
 
-        **If any check failed or the wait ran out:** leave it open, comment with the workflow's own token naming what failed and linking the run, and fail.
+        Then it squash-merges the pull request and deletes the `doc/` branch.
 
-   **The token.** The PR can't be opened with the workflow's own token, as "What GitHub allows" above shows. Step 5 uses `secrets.CODEX_TRIGGER_TOKEN`, the founder's token that `v2-agent-build`'s review step already uses. It then appears in two steps, one in each workflow, and no other step receives it. If the founder prefers a separate secret, the founder names it in this spec before the build and creates it.
+        **If any condition fails:** it doesn't merge. It comments on the pull request with the workflow's own token, naming each condition that failed and linking the run. It leaves the pull request open for the founder, and fails, so the run shows red.
 
-   **Merging it without a founder step is what the rules allow:**
+   **The token.** The PR can't be opened with the workflow's own token, as "What GitHub allows" above shows. Step 5 uses `secrets.CODEX_TRIGGER_TOKEN`, the founder's token that `v2-agent-build`'s review step already uses, and only to open the pull request. It then appears in two steps, one in each workflow, and no other step receives it. The personal token's own permissions don't change. Everything else in this workflow, including the merge, uses the workflow's own `GITHUB_TOKEN`.
+
+   **Merging it without a founder step is what the rules allow, and only within step 7's limits:**
    - The ruleset asks for green checks and code-owner review only. These two paths have no code owner.
    - Rule 6 says the record is a `doc/…` pull request, and names no one who must merge it.
 
-   This spec's pull request amends rule 6 to say so.
+   This spec's pull request amends rule 6 to say so, for record pull requests only.
 
 3. **`docs/v2/build/HANDBOOK.md`**, the agent build section updated:
    - The builder checks its final tree (ruff and the suite) before its last push.
@@ -162,7 +168,8 @@ Written before the code; these are the pass/fail rules.
 1. **Both workflows parse, and actionlint is clean on both.**
    - In `v2-agent-build.yml`, B05E's triggers, concurrency, job timeout, permissions, Postgres service, env and review step are unchanged. The exceptions: the `mode` choice gains `fix-checks`; the review step's `if`, and its `--undo`, now also cover `fix-checks`.
    - B05E's checks 1–5, updated only where this spec changes what they pin, still pass.
-   - `CODEX_TRIGGER_TOKEN` appears in exactly two places: the review step's `env` in `v2-agent-build.yml`, and step 5's `env` in `v2-record-merge.yml`.
+   - `CODEX_TRIGGER_TOKEN` appears in exactly two places: the review step's `env` in `v2-agent-build.yml`, and step 5's `env` in `v2-record-merge.yml`. Step 5 makes exactly one `gh` call, `gh pr create`.
+   - `v2-record-merge.yml`'s `permissions` are exactly those Deliver 2 lists. `v2-agent-build.yml`'s don't change.
 2. **The prompt, quoted into the report,** contains the final-tree rule (Deliver 1a) in every mode. It also contains, for `fix-checks`, the ticks rule, the "only the listed failures" rule, and the rule never to change an assertion, known answer, tolerance, skip or xfail.
 3. **The `fix-checks` preparation step, dry-run with a stub `gh`,** shows, pasted:
    - **One failed Actions check and one passed:** only the failed one reaches the file, with its log lines, at most 300.
@@ -178,10 +185,16 @@ Written before the code; these are the pass/fail rules.
 5. **The record-merge job, dry-run with a stub `gh` and a throwaway repository,** shows, pasted:
    - **A merged `claude/b13` PR with status `needs_review`:**
      - one commit on `doc/b13-merged` touching exactly `status/B13.json` (`merged`, other fields kept) and B13's "Merged (UTC)" cell;
-     - the PR opened with the trigger token;
-     - checks green → squash-merged with the workflow's token.
+     - the PR opened with the trigger token, and no other call made with it;
+     - checks green and the diff exactly the record → squash-merged with the workflow's token.
    - **Status already `merged`:** nothing written, green.
-   - **Checks red:** no merge; one comment; non-zero exit.
+   - **Each of these refuses the merge,** with no merge, one comment naming the reason, the PR left open and a non-zero exit, shown red one by one:
+     - an extra file in the diff;
+     - a different LEDGER row touched, or another cell of B13's row changed;
+     - a `status/B13.json` field other than `state` changed, or `state` not going from `needs_review` to `merged`;
+     - a required check failed, or missing, or the wait ran out;
+     - the PR's head commit not the one this run pushed.
+   - **`doc/b13-merged` already on GitHub before the run:** nothing pushed, no pull request, non-zero exit.
    - **A `doc/` or `spec/` head, a fork, or a PR closed without merging:** the job doesn't run (the `if`, read from the YAML).
    - **An open `chronos-halt` issue:** nothing written.
    - **No ledger row for the build, or a different value already in the cell:** non-zero exit, nothing pushed.
@@ -190,7 +203,8 @@ Written before the code; these are the pass/fail rules.
 
 **For the reviewer's break:**
 - make the release step release a lock without comparing the session: check 4 goes red;
-- let `fix-checks` pass a passed check, or the record job write the whole ledger row: checks 3 and 5 go red.
+- let `fix-checks` pass a passed check: check 3 goes red;
+- let the record job merge with an extra file in the diff, a second ledger line changed, or a required check red, or make the merge with the trigger token: check 5 goes red.
 
 ## Not in this build
 
