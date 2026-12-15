@@ -54,6 +54,7 @@ ladder:
   # ---------- Phase 1 · foundations (master doc §9 step 2) ----------
   - {id: B05D, title: "A build started from the Actions tab: one workflow runs the Opus builder on GitHub and asks Codex to review", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [G1], spec: specs/B05D-agent-build-workflow.md}
   - {id: B05E, title: "The agent build workflow, fixed from the B19 trial: the workflow, not the builder, waits for green checks, marks the PR ready and asks Codex", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05D], spec: specs/B05E-agent-build-review-step.md}
+  - {id: B05F, title: "The agent build workflow, fixed from the B13 run: the builder checks its final tree, a fix-checks mode, merges recorded automatically, the lock always released", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05E], spec: specs/B05F-agent-build-from-b13.md}
   - {id: B06, title: "Statistics I: the ported core, its known-answer tests, the v1 oracle", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [G1], spec: specs/B06-stats-core.md}
   - {id: B07, title: "Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06], spec: specs/B07-stats-probe-midrank.md}
   - {id: B08, title: "Statistics III: cross-checks against three outside libraries", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B07], spec: specs/B08-stats-oracles.md}
