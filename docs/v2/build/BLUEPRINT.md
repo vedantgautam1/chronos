@@ -569,6 +569,7 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
 | B08 | Statistics III: cross-checks against three outside libraries | S | Opus | loop (you approve its pull request: it adds libraries) | B07 |
 | B09 | Trial store I: Postgres harness, migrations, append-only, audit | M | Opus | loop (you approve its pull request: it adds a library) | G1 |
+| B09A | The migration runner refuses a missing or empty folder, ships its SQL in the package, and requires autocommit | S | Opus | loop (you approve its pull request: it changes `v2/pyproject.toml`) | B09 |
 | B10 | Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N | M | Opus | loop | B09 |
 | B11 | Trial store III: returns, trades, data footprint, compare guard, seal audit | M | Opus | loop | B10 |
 | B12 | Data I: bar schema, Parquet store, snapshot hash | M | Opus | loop | G1 |
