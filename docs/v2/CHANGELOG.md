@@ -13,7 +13,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
   - **`v2-agent-build`:** the `build` input is optional (chain.py picks); `gh pr ready` and `--undo` use `GITHUB_TOKEN`; a halted build ends green.
 - **Checks:** 6 of 6 (red first, 0 of 6 on `v2-build`), every chain branch dry-run with a stub `gh`; `test_chain.py` 30 passed; full suite 797 passed, 15 skipped (Mac parity); ruff, actionlint, shellcheck clean. **Not yet run live** (check 8).
 - **Deviation, recorded:** the chain acts only on PRs of `who: loop` builds, never on a founder-run build's PR.
-- **Code 358 strict (pre-cleared to 450); tests 138 strict / 214 raw; 5 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+- **Review round 1 (tick 2, by hand):** Codex's four findings on #108 fixed:
+  - only `needs_review` enters the review chain, and a stale `building` PR resumes through `next_action`;
+  - the halt is read with `facts.halt_in_force` (owner-only release);
+  - `v2-agent-build` completions on `v2-build` wake the loop;
+  - review threads are read to the last page, or the run refuses.
+  - 41 chain tests; checks 6 of 6 (2 red against `dd6af9f`).
+- **Code 389 strict (pre-cleared to 450); tests 197 strict / 309 raw; 5 files; 0 libraries; tick 2 of 3.** Status `needs_review`.
 
 ---
 
