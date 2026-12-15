@@ -37,7 +37,7 @@ Things we're *not* using yet (with the trigger that would make them useful) live
 
 | v1 asset | Path | Port as | Notes |
 |---|---|---|---|
-| Statistics core | `src/chronos/moirai/statistics.py` | v2 stats module | Lo SE, Newey–West, stationary bootstrap, PSR/DSR (floored `SR*`), effective trials, `atropos_years` (= years-to-significance) |
+| Statistics core — ported in B06 | `src/chronos/moirai/statistics.py` | `chronos2.stats.core` | **Ported in B06**: 17 functions, same maths, `atropos_years` renamed `years_to_significance`. Checked against a v1 oracle (`v2/tools/v1_oracle/dump_stats.py` → `stats.json`, 17 functions × 50 seeds). Lo SE, Newey–West, stationary bootstrap, PSR/DSR (floored `SR*`), effective trials |
 | Known-answer tests | `tests/statistics/` (Lo 2002, Newey–West 1987, Politis–Romano 1994, PSR/DSR, block p, effective trials) + `chronos_math_probe.py` (28 checks) | v2 test suite | **Add** the mid-rank permutation-tie case (V2-D21) and null tests (a)–(d) |
 | Trial ontology | `src/chronos/run.py` (`run_experiment`, `RunKind` SEARCH/VERIFICATION, `register_search`, `compute_search_n`) | Mnemosyne core | Keep `kind=` explicit everywhere; add per-trial daily return and trade-list storage (V2-D33) |
 | Cost and slippage measurement | `src/chronos/hephaestus/costs.py`, `measure_slippage.py` | Cost-model reference | v1 numbers are Binance-specific (10 bps taker, ~1 bps slippage): **do not reuse the numbers**, only the method |

@@ -50,6 +50,11 @@ Tags: [Certain — run] = we ran code and saw it · [Certain — read] = read in
 
 ## 2. Validation and statistics (Moirai)
 
+- **The v1 oracle method** (B06). To prove a port changed nothing, run v1 itself:
+  - `v2/tools/v1_oracle/dump_stats.py`, run in the **v1** environment, calls v1's functions on seeded inputs and writes a JSON of known answers (`v2/tests/known_answers/v1_oracle/stats.json`, floats stored by `repr`).
+  - CI's `v1-oracle` job regenerates the file and diffs it byte for byte. The script pins the linear-algebra kernel (`OPENBLAS_CORETYPE=Haswell`, one thread) so the file doesn't depend on the runner's processor.
+  - v2's test (`test_v1_parity.py`) rebuilds the same inputs from the seeds, checks they are v1's bit for bit, and compares answers under the spec's rule: `|v2 − v1| ≤ max(1e-10·|v1|, 4·eps·n·S)`. The second term is the size of a summation-order difference.
+  - **Exact parity runs on CI (Linux x86) only.** An Apple-silicon Mac rounds numpy's `lo + (hi − lo)·u` and `mean + sd·z` as one fused multiply-add, so seeds rebuild inputs that differ from v1's in the last bit. There the parity test skips with that reason; on CI it fails instead. Planted-bug tests in the same file run everywhere, so a comparison that can't fail is caught on any machine [Certain — run, B06].
 - **Mid-rank ties in every rank or p-value counter** (V2-D21). Strict `>` on noise gives a mean rank of ≈37.6 instead of 50, because floating-point summation order creates fake differences [Certain — run, S8a reproducer].
   - **v1 `src/chronos/moirai/stages/null_bench.py` line ~125 uses strict `<`:** `np.mean(nulls < candidate_net)`. Fix it when porting [Certain — read].
 - **Never use trade-order shuffling for sum-type metrics** (total return, trade Sharpe, profit factor). Reordering trades doesn't change a sum, so the test can't rank them [Certain — arithmetic].
