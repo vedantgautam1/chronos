@@ -301,6 +301,12 @@ jobs:
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # B05I: v2-loop dispatches this run with GITHUB_TOKEN, so its actor is
+          # github-actions[bot], and the action refuses bots unless listed (runs
+          # #8-#10, 16 Dec). Exactly that bot: the action strips "[bot]" and
+          # lowercases both sides, so this matches no other account. Never "*":
+          # on a public repository that lets any GitHub App start the builder.
+          allowed_bots: "github-actions"
           claude_args: >-
             --model opus
             --permission-mode default
