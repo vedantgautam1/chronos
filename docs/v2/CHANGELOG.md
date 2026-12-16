@@ -4,6 +4,20 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 16 Dec 2026 — B07: Statistics II (the math probe as tests, mid-rank counters, the floating-point tie case)
+
+- **What now exists.** Report: `docs/v2/build/reports/B07.md`.
+  - `chronos2.stats.ranks`: `p_upper`, `p_lower`, `percentile_rank` (mid-rank ties, exact float equality, NaN and empty null raise) and `strict_percentile_rank` (the artefact only, never for decisions).
+  - v1's 28-check math probe as `v2/tests/stats/test_math_probe.py`, against `stats.core`; same names, values and tolerances; v2's numbers equal v1's printed output.
+  - The floating-point tie case (`test_fp_tie_case.py`, seed 23, `numpy.sum`): strict rank 38.87 (bound < 45), mid-rank 50.15 (bound [49, 51]), 22.6% exact ties (bound ≥ 5%).
+  - `v2/tests/test_no_naive_rank.py`: fails on a mean/sum/count of a `<`/`>` comparison anywhere in `v2/src/` outside `stats/ranks.py`; 14 planted offenders all fire.
+  - `BUILD_NOTES.md` §2 (the ranks rule and the built-in `sum()` trap) and `COMPONENTS.md` §2 (rows "Known-answer tests", "Null benchmark").
+- **Checks:** red first (module missing); 919 passed, ruff and guards clean. Uniformity (seed 11): mean 0.4909, KS 0.0208.
+- **One deviation, disclosed:** the `p_upper + p_lower == (2 + B)/(1 + B)` check is made in exact arithmetic, because two rounded floats miss it by one unit in the last place (B = 41). No tolerance.
+- **Code 31 strict; tests 278 strict; tick 1 of 3.** Status `needs_review`.
+
+---
+
 ## 16 Dec 2026 — B05I: the loop's own dispatch reaches the builder; renames in the merge gate
 
 - **What now exists.** Report: `docs/v2/build/reports/B05I.md`.
