@@ -429,6 +429,13 @@ Honest count as planned: **54 builds and 6 gates to the end of the acceptance te
 
 ### 2.8 Which model does what (revised 17 Nov: cheaper models allowed)
 
+**The tier rule (founder, 16 Dec 2026; it decides every spec's `model:` field, and v2-agent-build runs what the field says from B05K on):**
+- **haiku:** small mechanical builds;
+- **sonnet:** normal builds;
+- **opus:** hard ones (statistics, the trial store, safety rules, tricky maths), and every halt answer (B05M's spec amendments).
+
+The routing proposal below (P-24) is kept as history.
+
 The founder's instruction of 17 Nov: use cheaper models wherever they save money or allowance; the privacy of the code is not a concern. Proposal P-24 turns that into this routing. It is a proposal until the founder accepts it, and its saving is measured on build 1 before it becomes the default.
 
 | Work | Model | Why |

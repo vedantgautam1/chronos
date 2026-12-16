@@ -8,6 +8,8 @@ needs: [B05J]
 ticks: 3
 touches:
   - .github/workflows/v2-agent-build.yml
+  - .claude/agents/chronos-builder-haiku.md          # new
+  - v2/tools/loop/ladder.py
   - v2/tools/loop/branch_ops.py                      # new
   - v2/tests/tools/loop/test_branch_ops.py           # new
   - v2/tests/tools/loop/test_agent_build_model.py    # new
@@ -18,6 +20,8 @@ adds_dependencies: []
 # B05K — the spec's model, and build branches kept current
 
 *Founder priority, 16 Dec 2026: "the loop must work the way I expect". Items 1 and 4 of the founder's B05K request. Items 2 and 3 (the plain halt notice, answering by reply) are B05M: the four together came to about 500 lines of code, over M's 400.*
+
+*Amended 16 Dec (founder's plan, step 1): `model:` accepts `haiku`, `sonnet` or `opus`. Which to choose is the tier rule in BLUEPRINT 2.8, amended in the same pull request.*
 
 ## Why
 
@@ -35,7 +39,9 @@ adds_dependencies: []
 
 1. **The model comes from the spec.**
    - **Where it's read:** the gate step reads `model:` from the spec's front matter, the YAML block at the top of the spec file, from v2-build. A trailing `# comment` and surrounding quotes are ignored.
-   - **Allowed values:** exactly `opus` or `sonnet`. Anything else, or no `model:` line, gives `opus` and a `::notice::` naming the spec and the value it found.
+   - **Allowed values:** exactly `haiku`, `sonnet` or `opus`. Anything else, or no `model:` line, gives `opus` and a `::notice::` naming the spec and the value it found.
+   - **The ladder accepts the same three:** `ladder.MODELS` becomes `("opus", "sonnet", "haiku")`.
+   - **A Haiku agent file:** `.claude/agents/chronos-builder-haiku.md` is added, with the same body as the Opus and Sonnet builder files and `model: haiku`. Its description names Haiku.
    - **What it controls:** one gate output, `model`, feeds both the action's `--model` and the agent file named in the prompt (`.claude/agents/chronos-builder-<model>.md`). This applies in every mode.
    - **Nothing else chooses:** after this build, the only `--model` in `.github/` is that one, and it takes the gate's output.
 2. **A plain step brings the branch up to date, before every round.** "Bring the branch up to date" runs after the gate and the find-the-work steps, and before the Build step. It runs whenever the Build step would, in every mode. It runs `branch_ops.py sync`, copied from the v2-build checkout before anything changes the working tree, and run isolated (`python3 -I`). It is not Claude, and it never changes `ticks`.
@@ -69,7 +75,9 @@ adds_dependencies: []
    - `model: "sonnet"` → `sonnet`;
    - no `model:` line → `opus`, plus a `::notice::`;
    - `model: fable` → `opus`, plus a `::notice::`;
+   - `model: haiku` → `haiku`;
    - `model: Sonnet` → `opus`, plus a `::notice::` (exact values only).
+   - Also: `ladder.load` accepts `model: haiku` and still refuses `model: fable`; the Haiku agent file's body equals the Opus file's, its `model` is `haiku`, and its description says Haiku.
    - Also: the workflow has exactly one `--model`, fed by `steps.gate.outputs.model`, and the prompt names `chronos-builder-${{ steps.gate.outputs.model }}.md`.
 2. **`test_branch_ops.py`,** against a real temporary git repository with a bare origin:
    - no branch → `new`, no commit;

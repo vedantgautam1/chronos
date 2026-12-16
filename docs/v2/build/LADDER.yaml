@@ -7,7 +7,7 @@
 #   title     plain words
 #   phase     0–4
 #   size      S | M            (BLUEPRINT 2.7; there is no L)
-#   model     opus | sonnet    (BLUEPRINT 2.8; never fable, never a local model)
+#   model     opus | sonnet | haiku   (BLUEPRINT 2.8's tier rule; never fable, never a local model; haiku once B05K merges)
 #   who       loop | founder   loop = may run unattended · founder = needs the founder present
 #   needs     ids that must be done first; every one appears earlier in this file
 #   spec      path to the full spec, or `card` when only a card exists yet (BUILD_CARDS.md)
