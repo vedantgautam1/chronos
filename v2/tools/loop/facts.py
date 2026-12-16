@@ -168,6 +168,16 @@ def _api(path: str, *, repo: str) -> object:
 # an issue's timeline grows with every comment (issue 32's spans 4). A
 # collector that stops at page one quietly loses the oldest ``labeled`` event
 # as the repository fills up, which is review B03-r1.md finding 1 again.
+# The loop's own automation jobs (B05J). They run on the v2-build ref, so their
+# check runs land on its head commit, but they are not checks of its code: a
+# failed v2-agent-build run (a Docker pull, 16 Dec) or a cancelled queued v2-loop
+# run must not read as "v2-build is red". Exact job names:
+#   chain   -- v2-loop.yml
+#   build   -- v2-agent-build.yml
+#   resolve -- v2-record-merge.yml
+#   record  -- v2-record-merge.yml
+AUTOMATION_JOBS = ("chain", "build", "resolve", "record")
+
 _PER_PAGE = 100
 _MAX_PAGES = 100  # 10,000 items; past that, fail closed rather than truncate
 
@@ -545,6 +555,7 @@ def _checks(api, repo: str, sha: str) -> str:
     if not sha:
         return "pending"
     runs = (api(f"commits/{sha}/check-runs?per_page=100", repo=repo) or {}).get("check_runs") or []
+    runs = [r for r in runs if r.get("name") not in AUTOMATION_JOBS]
     if not runs:
         return "pending"
     if any(r.get("conclusion") in ("failure", "timed_out", "cancelled") for r in runs):
