@@ -4,6 +4,21 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 15 Dec 2026 — B05H: the loop's merge end
+
+- **What now exists.** Report: `docs/v2/build/reports/B05H.md`.
+  - **The auto-merge switch, off unless the repository variable `AUTO_MERGE` is exactly `on`.** The loop then squash-merges a loop build's PR with `GITHUB_TOKEN` (`--match-head-commit`) only if all four hold for the head: the five checks passed; Codex reviewed the head with no inline comment; size S or M; no founder-owned path in `CODEOWNERS`. Then it dispatches `v2-record-merge -f pr=<n>` and notifies "merged automatically". Otherwise it labels, naming the failed condition.
+  - **A draft is marked ready first** (`gh pr ready`, `GITHUB_TOKEN`) before asking Codex, labelling or merging (Codex P2 on #108, added to B05H by spec amendment #111).
+  - **`v2-record-merge`:**
+    - a `workflow_dispatch` input `pr`, gated to merged `claude/*` PRs into `v2-build`;
+    - a placeholder Merged cell under `merged` status is filled from the squash commit's time, keeping the footnote mark (the #84/#83 fault);
+    - one concurrency group per build;
+    - a green record wakes `v2-loop`.
+- **Checks:** 6 of 6 (red first, 0 of 6 on `v2-build`); `test_chain_merge.py` 32 passed (red first: ImportError); full suite 853 passed, 15 skipped (Mac parity); ruff, actionlint, shellcheck clean. **No live merge yet:** the switch is off.
+- **Code +181 strict; tests 100 strict / 144 raw; 9 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
 ## 15 Dec 2026 — B05G: the continuous loop
 
 - **What now exists.** `v2-loop.yml` runs `v2/tools/loop/chain.py` (a pure decision function, like `next_action.py`) and does the one step it prints: start `fix-checks` or `fix-review` within ticks, ask Codex, label `ready-to-merge`, start the next build, or nothing. Report: `docs/v2/build/reports/B05G.md`.
