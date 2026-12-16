@@ -326,13 +326,18 @@ def halt_from_timelines(repo: str, owner: str) -> bool:
 
 
 def changed_files(repo: str, number: int) -> tuple[str, ...] | None:
-    """The pull request's changed paths, or None if the list can't be read whole."""
+    """The pull request's changed paths, or None if the list can't be read whole.
+
+    A rename gives both paths, its ``filename`` and its ``previous_filename``
+    (B05I, Codex P2 on #112): moving a founder-owned file out of its folder
+    still touches it. Completeness counts API file records, not paths."""
     try:
-        names = tuple(f["filename"] for f in _items(repo, f"pulls/{number}/files?per_page=100"))
+        records = _items(repo, f"pulls/{number}/files?per_page=100")
+        names = tuple(path for f in records for path in (f["filename"], f.get("previous_filename")) if path)
         total = json.loads(_gh("api", f"repos/{repo}/pulls/{number}"))["changed_files"]
     except (ChainError, KeyError, TypeError, ValueError):
         return None
-    return names if len(names) == total else None
+    return names if len(records) == total else None
 
 
 def _pull(repo: str, pr: dict, entry, auto_merge: bool = False) -> Pull:
