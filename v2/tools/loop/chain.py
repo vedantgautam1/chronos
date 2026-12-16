@@ -21,12 +21,21 @@ The order, first match wins (spec B05G, Deliver 1):
    a required check failed      -> DISPATCH fix-checks, or NOTIFY ticks-exhausted
    Codex done on the head, an unresolved P0/P1
                                 -> DISPATCH fix-review, or NOTIFY ticks-exhausted
-   Codex done on the head, none -> LABEL ready-to-merge (and notify)
+   Codex done on the head, none -> LABEL ready-to-merge (and notify), or, with
+                                   AUTO_MERGE=on and merge_blocker() None, MERGE (B05H)
    Codex not done: not asked since the head -> REQUEST_REVIEW, else wait
    The first pull request with something to do wins. Any open one that is only
    waiting means nothing new starts: one build at a time.
 4. no open pull request: next_action says START_BUILD or RESUME_BUILD
                                 -> DISPATCH build; anything else -> NONE
+
+The auto-merge switch (B05H) is off unless the repository variable AUTO_MERGE
+is exactly ``on``. Then a pull request merges only if all four hold for its
+head: the five required checks passed; Codex completed a review of the head
+and left no inline comment on it, of any severity; the build's ladder size is
+S or M; and no changed path is founder-owned (the last matching line of
+v2-build's CODEOWNERS names an owner; an unreadable file list counts as owned).
+Otherwise it is labelled, and the notice names the condition that failed.
 
 Every notice is sent at most once per kind and head commit: it carries the
 hidden marker ``marker(kind, head)``, and ``decide`` skips a kind already sent.
@@ -36,9 +45,12 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import importlib.util
 import json
+import os
 import re
 import subprocess
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -47,6 +59,12 @@ from pathlib import Path
 import facts as facts_mod
 import ladder as ladder_mod
 import next_action
+
+# The guards' CODEOWNERS evaluator (last match wins, an ownerless line removes
+# ownership), loaded from its file: tools/guards is not on this script's path.
+_spec = importlib.util.spec_from_file_location("chain_codeowners", Path(__file__).parents[1] / "guards/codeowners.py")
+codeowners = sys.modules.setdefault("chain_codeowners", importlib.util.module_from_spec(_spec))
+_spec.loader.exec_module(codeowners)
 
 REQUIRED_CHECKS = (
     "tests",
@@ -57,7 +75,8 @@ REQUIRED_CHECKS = (
 )
 CODEX = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
 NOTICE_AUTHOR = "github-actions[bot]"
-STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW")
+STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE")
+MERGEABLE_SIZES = ("S", "M")
 REVIEW_READY = ("needs_review",)
 MAX_THREAD_PAGES = 20
 PASS = {"success", "neutral", "skipped"}
@@ -83,6 +102,9 @@ class Pull:
     blocking: int                      # unresolved Codex P0/P1 threads
     asked_since_head: bool             # "@codex review" posted after the head commit
     notices: frozenset[str]            # "kind:head" already sent
+    size: str = ""                     # the build's ladder size (B05H)
+    codex_comments: int = 0            # Codex inline comments on the head commit, any severity
+    files: tuple[str, ...] | None = None  # changed paths; None: not read, or unreadable
 
 
 @dataclass(frozen=True)
@@ -93,6 +115,8 @@ class Facts:
     next_kind: str | None = None
     next_id: str | None = None
     next_reason: str = ""
+    auto_merge: bool = False
+    codeowners: str | None = None      # v2-build's CODEOWNERS; None: unreadable
 
 
 @dataclass(frozen=True)
@@ -125,6 +149,39 @@ def _fix(p: Pull, mode: str, why: str) -> Step | None:
     return Step("DISPATCH", build=p.build, mode=mode, pr=p.number, head=p.head, reason=why)
 
 
+def switch_on(value: str | None) -> bool:
+    """AUTO_MERGE is on only when it is exactly "on"; anything else, unset included, is off."""
+    return value == "on"
+
+
+def merge_blocker(p: Pull, facts: Facts) -> str | None:
+    """The first of the four auto-merge conditions that fails, in plain words, or None."""
+    if any(p.checks.get(name) != "pass" for name in REQUIRED_CHECKS):
+        return "not all five required checks passed on the head"
+    if p.codex != "completed":
+        return "Codex has not completed a review of the head commit"
+    if p.codex_comments:
+        return f"Codex left {p.codex_comments} inline comment(s) on the head commit"
+    if p.size not in MERGEABLE_SIZES:
+        return f"the build's ladder size is {p.size or 'unknown'}, not S or M"
+    if p.files is None or facts.codeowners is None:
+        return "the changed files or CODEOWNERS could not be read, so a founder-owned path counts as touched"
+    rules = codeowners.CodeOwners(facts.codeowners)
+    owned = [f for f in p.files if rules.owners_of(f)]
+    if owned:
+        return f"it touches founder-owned paths: {', '.join(owned[:5])}"
+    return None
+
+
+def _ready(p: Pull, facts: Facts) -> Step | None:
+    """Checks green and Codex clean of P0/P1: merge (switch on, all four hold) or label."""
+    blocker = merge_blocker(p, facts) if facts.auto_merge else None
+    if facts.auto_merge and blocker is None:
+        return _notice(p, "merged-automatically", "AUTO_MERGE=on and all four conditions hold", "MERGE")
+    why = f"not merged automatically: {blocker}" if blocker else "checks green, Codex found no P0/P1"
+    return _notice(p, "ready-to-merge", why, "LABEL")
+
+
 def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
     """(the step for this pull request or None, whether it is only waiting)."""
     if p.state == "halted":
@@ -146,7 +203,7 @@ def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
     if p.codex == "completed":
         if p.blocking:
             return _fix(p, "fix-review", f"{p.blocking} open Codex P0/P1 finding(s)"), False
-        return _notice(p, "ready-to-merge", "checks green, Codex found no P0/P1", "LABEL"), False
+        return _ready(p, facts), False
     if p.codex == "none" and not p.asked_since_head:
         return Step("REQUEST_REVIEW", build=p.build, pr=p.number, head=p.head,
                     reason="checks green; Codex not asked about this head"), False
@@ -200,6 +257,12 @@ def check_states(runs: list[dict]) -> dict[str, str]:
         name: "pending" if r["status"] != "completed" else ("pass" if r["conclusion"] in PASS else "fail")
         for name, r in latest.items()
     }
+
+
+def codex_comments_on(comments: list[dict], head: str) -> int:
+    """Codex's inline review comments made on ``head`` (any severity)."""
+    return sum(1 for c in comments if (c.get("user") or {}).get("login") in CODEX
+               and c.get("original_commit_id") == head)
 
 
 def notices_in(bodies: list[str]) -> frozenset[str]:
@@ -262,7 +325,17 @@ def halt_from_timelines(repo: str, owner: str) -> bool:
     return facts_mod.halt_in_force(facts_mod._halt_issues(facts_mod._api, repo, "chronos-halt"), owner)
 
 
-def _pull(repo: str, pr: dict, entry) -> Pull:
+def changed_files(repo: str, number: int) -> tuple[str, ...] | None:
+    """The pull request's changed paths, or None if the list can't be read whole."""
+    try:
+        names = tuple(f["filename"] for f in _items(repo, f"pulls/{number}/files?per_page=100"))
+        total = json.loads(_gh("api", f"repos/{repo}/pulls/{number}"))["changed_files"]
+    except (ChainError, KeyError, TypeError, ValueError):
+        return None
+    return names if len(names) == total else None
+
+
+def _pull(repo: str, pr: dict, entry, auto_merge: bool = False) -> Pull:
     number, head = pr["number"], pr["head"]["sha"]
     raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
               f"repos/{repo}/contents/docs/v2/build/status/{entry.id}.json?ref={head}")
@@ -281,10 +354,14 @@ def _pull(repo: str, pr: dict, entry) -> Pull:
         asked_since_head=any(c["body"].strip() == "@codex review" and c["created_at"] >= when
                              for c in comments),
         notices=notices_in([c["body"] for c in by[(NOTICE_AUTHOR,)]]),
+        size=entry.size or "",
+        codex_comments=codex_comments_on(_items(repo, f"pulls/{number}/comments?per_page=100"), head)
+        if auto_merge else 0,
+        files=changed_files(repo, number) if auto_merge else None,
     )
 
 
-def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "") -> Facts:
+def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", auto_merge: bool = False) -> Facts:
     if halt_from_timelines(repo, owner):
         return Facts(halt_open=True, agent_build_active=False, pulls=())
     active = False
@@ -297,13 +374,15 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "") 
         ref = pr["head"]["ref"]
         entry = next((e for e in ladder if not e.gate and ladder.branch_for(e.id) == ref), None)
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
-            pulls.append(_pull(repo, pr, entry))
+            pulls.append(_pull(repo, pr, entry, auto_merge))
     nxt: dict = {}
     if not pulls or any(p.state not in (*REVIEW_READY, "halted") for p in pulls):
         nxt = next_action.decide(ladder, facts_mod.gather(ladder, repo_dir, repo, owner),
                                  datetime.now(UTC)).as_dict()
+    owners = Path(repo_dir) / ".github/CODEOWNERS"
     return Facts(halt_open=False, agent_build_active=active, pulls=tuple(pulls),
-                 next_kind=nxt.get("kind"), next_id=nxt.get("id"), next_reason=nxt.get("reason", ""))
+                 next_kind=nxt.get("kind"), next_id=nxt.get("id"), next_reason=nxt.get("reason", ""),
+                 auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -313,10 +392,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--github-repo", default="vedantgautam1/chronos")
     parser.add_argument("--owner", default="vedantgautam1")
     parser.add_argument("--ignore-run", default="", help="this run's id, when run from v2-agent-build")
+    parser.add_argument("--auto-merge", default=os.environ.get("AUTO_MERGE", ""),
+                        help="the AUTO_MERGE repository variable; only exactly 'on' turns the switch on")
     args = parser.parse_args(argv)
 
     ladder = ladder_mod.load(args.ladder, spec_root=Path(args.ladder).parent)
-    step = decide(gather(ladder, Path(args.repo), args.github_repo, args.owner, args.ignore_run))
+    step = decide(gather(ladder, Path(args.repo), args.github_repo, args.owner, args.ignore_run,
+                         switch_on(args.auto_merge)))
     print(json.dumps(step.as_dict(), indent=2))
     return 0
 
