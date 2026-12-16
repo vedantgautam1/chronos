@@ -74,7 +74,11 @@ jobs:
     # Postgres. Exactly v2.yml's `tests` service and DSN (review round 1).
     services:
       postgres:
-        image: postgres:16
+        # B05J: the Docker Official Image from its Amazon ECR Public mirror, not
+        # Docker Hub, whose pull failed agent-build #13 (16 Dec). Same image: both
+        # registries served index sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
+        # for postgres:16 that day. It still follows the tag, as before.
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
