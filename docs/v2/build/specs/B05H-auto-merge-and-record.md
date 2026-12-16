@@ -10,7 +10,7 @@ touches:
   - .github/workflows/v2-loop.yml
   - .github/workflows/v2-record-merge.yml
   - v2/tools/loop/chain.py
-  - v2/tests/tools/loop/test_chain.py
+  - v2/tests/tools/loop/test_chain_merge.py   # new file (amended 15 Dec): test_chain.py is B05G's and frozen
   - docs/v2/build/HANDBOOK.md
 may_modify_tests: []
 adds_dependencies: []
@@ -19,6 +19,10 @@ adds_dependencies: []
 # B05H — the loop's merge end
 
 *Founder priority, 15 Dec 2026, requirements 2c, 6 and 8 (B05G does the rest; see its header for why there are two builds). README rule 6 is amended in this spec's pull request, for the auto-merge switch only.*
+
+*Amended 15 Dec 2026 (founder-approved), before the build started:*
+- *Deliver 4 and check 8 are added: Codex's P2 on #108 (`v2-loop.yml:169`), which was left unfixed when B05G merged.*
+- *`touches` names a new test file, `test_chain_merge.py`, in place of `test_chain.py`. B05G's merge put `test_chain.py` on `v2-build`, so `frozen_files` freezes it, and `may_modify_tests` is empty.*
 
 ## Why
 
@@ -61,12 +65,17 @@ After B05G the loop runs by itself up to "ready to merge", and the founder merge
      - The diff check accepts exactly that one-cell diff in this case.
    - **c. Per-build concurrency:** the group becomes `v2-record-merge-<build id>`, taken from the head ref or the dispatched PR. Records for different builds never cancel each other.
 
+4. **A draft is never labelled ready-to-merge** (Codex P2 on #108, `v2-loop.yml:169`). If the agent run's 20-minute wait for checks runs out, it leaves the PR a draft, and every fix round turns it back into one. B05G's chain then asks Codex and labels it without clearing the draft. So, in `v2-loop.yml`:
+   - **the step** runs `gh pr ready <n>` with `GITHUB_TOKEN` (the workflow's own token, never the trigger token) before the `@codex review` comment in the `REQUEST_REVIEW` path, and before the label in the `LABEL` path, and before the merge in Deliver 1's `MERGE` path;
+   - **on a PR that's already ready,** it does nothing harmful. `gh pr ready` on a ready PR exits 0.
+   - **If it fails,** the step fails. Nothing is labelled or merged, and B05G's chain-step-failed notice applies.
+
 ## Steps
 
 1. **The checks first** (script plus `test_chain.py` additions); run against `v2-build` with B05G merged: they fail.
 2. **Deliver 3** (record-merge fixes). Checks 4–6 pass.
 3. **Deliver 2.** Check 3 passes.
-4. **Deliver 1.** Checks 1 and 2 pass.
+4. **Deliver 1 and Deliver 4.** Checks 1, 2 and 8 pass.
 5. **The handbook:** the switch, how to turn it on and off, and its four conditions.
 6. **Finish:** report, CHANGELOG and status in the last commit.
 
@@ -92,6 +101,11 @@ After B05G the loop runs by itself up to "ready to merge", and the founder merge
 5. **Dispatch input:** `pr` of an unmerged PR, a `doc/*` PR, or a PR into `main` each stop red at the gate with no further call.
 6. **Concurrency:** the group expression gives `v2-record-merge-B06` for a `claude/b06` merge and for `-f pr=83`. actionlint is clean.
 7. **actionlint and shellcheck are clean;** guards pass locally; the full suite passes.
+8. **Draft PRs are marked ready first,** dry-run with a stub `gh` that logs the token of each call:
+   - `REQUEST_REVIEW` path: `pr ready <n>` with `GITHUB_TOKEN`, then the `@codex review` comment with the trigger token, in that order;
+   - `LABEL` path: `pr ready <n>`, then the label, then the notice;
+   - `MERGE` path: `pr ready <n>` before `pr merge`;
+   - `pr ready` failing: no label, no comment, no merge, and the step ends red.
 
 ## Not in this build
 
@@ -107,4 +121,4 @@ After B05G the loop runs by itself up to "ready to merge", and the founder merge
 
 ## For the gate
 
-`HANDBOOK.md`: the auto-merge switch. The report lists the four conditions, with the test that covers each failing on its own.
+`HANDBOOK.md`: the auto-merge switch, and that the loop marks a draft ready before asking Codex, labelling or merging. The report lists the four conditions, with the test that covers each failing on its own.
