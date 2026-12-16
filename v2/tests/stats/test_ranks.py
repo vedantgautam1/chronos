@@ -14,16 +14,18 @@ raises.
 """
 
 import math
+from fractions import Fraction
 
 import numpy as np
 import pytest
+from scipy.stats import kstest
+
 from chronos2.stats.ranks import (
     p_lower,
     p_upper,
     percentile_rank,
     strict_percentile_rank,
 )
-from scipy.stats import kstest
 
 # --------------------------------------------------------------- by hand
 
@@ -68,15 +70,36 @@ def test_lower_tail_mirrors_upper_by_hand():
     assert p_lower([0.0] * 999, -1.0) == 0.001
 
 
+def _exact(p: float, b: int) -> Fraction:
+    """The exact rational a returned p-value stands for, with no tolerance.
+
+    Every p-value here is ``k / (2 * (1 + B))`` for an integer ``k``. Recover
+    the nearest such rational, then require ``p`` to be *exactly* its
+    correctly rounded float, so an implementation off by even one unit in the
+    last place fails.
+    """
+    q = Fraction(p).limit_denominator(2 * (1 + b))
+    assert (2 * (1 + b)) % q.denominator == 0
+    assert p == float(q)
+    return q
+
+
 def test_upper_plus_lower_identity_on_200_tied_draws():
     # p_upper + p_lower == (2 + B) / (1 + B) for any input: 200 random
     # integer-valued draws with heavy ties, seed 7.
+    #
+    # The identity is exact arithmetic, so it is checked in exact arithmetic.
+    # Adding the two rounded floats can miss (2 + B) / (1 + B) by one unit in
+    # the last place (B = 41: 0.13095238095238096 + 0.8928571428571429), which
+    # no correctly rounded implementation can avoid; see the B07 report.
     rng = np.random.default_rng(7)
     for _ in range(200):
         b = int(rng.integers(1, 50))
         null = rng.integers(0, 4, size=b).astype(np.float64)
         obs = float(rng.integers(0, 4))
-        assert p_upper(null, obs) + p_lower(null, obs) == (2 + b) / (1 + b)
+        up = _exact(p_upper(null, obs), b)
+        lo = _exact(p_lower(null, obs), b)
+        assert up + lo == Fraction(2 + b, 1 + b)
 
 
 # --------------------------------------------------------------- errors

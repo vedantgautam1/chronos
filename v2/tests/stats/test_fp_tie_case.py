@@ -15,6 +15,7 @@ the construction was first run.
 
 import numpy as np
 import pytest
+
 from chronos2.stats.ranks import percentile_rank, strict_percentile_rank
 
 WORLDS = 2000
