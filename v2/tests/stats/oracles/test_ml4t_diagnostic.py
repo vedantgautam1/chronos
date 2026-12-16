@@ -32,7 +32,6 @@ ml4t-diagnostic 0.2.1, ``deflated_sharpe_ratio.py``, ``sharpe_inference.py``,
 
 import numpy as np
 import pytest
-from _series import series_a
 from ml4t.diagnostic.evaluation.stats.deflated_sharpe_ratio import (
     deflated_sharpe_ratio,
     deflated_sharpe_ratio_from_statistics,
@@ -51,6 +50,11 @@ from chronos2.stats.core import (
 )
 
 V = 1e-4
+
+
+def series_a() -> np.ndarray:
+    """The spec's series A: 2,000 normals, mean 2e-4, sd 1e-2, seed 101."""
+    return np.random.default_rng(101).normal(2e-4, 1e-2, 2000)
 
 
 def _skewed_variant(a: np.ndarray) -> np.ndarray:

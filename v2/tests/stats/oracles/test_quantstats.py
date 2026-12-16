@@ -17,9 +17,13 @@ i.e. ``sqrt(252/365)`` of the crypto-correct value.
 import numpy as np
 import pandas as pd
 import quantstats as qs
-from _series import series_a
 
 from chronos2.stats.core import per_bar_sharpe
+
+
+def series_a() -> np.ndarray:
+    """The spec's series A: 2,000 normals, mean 2e-4, sd 1e-2, seed 101."""
+    return np.random.default_rng(101).normal(2e-4, 1e-2, 2000)
 
 
 def _series():

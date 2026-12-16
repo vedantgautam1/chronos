@@ -30,7 +30,6 @@ against the smaller of the two, the stricter reading.
 
 import numpy as np
 import pytest
-from _series import series_b
 from arch.bootstrap import StationaryBootstrap
 from arch.covariance.kernel import Bartlett
 
@@ -43,6 +42,19 @@ from chronos2.stats.core import (
 
 RESAMPLES = 40_000
 BAND = 0.06
+
+
+def series_b() -> np.ndarray:
+    """The spec's series B: AR(1) with phi = 0.5 driven by series A's values as
+    the shocks (A = 2,000 normals, mean 2e-4, sd 1e-2, seed 101):
+    ``B[0] = A[0]`` and ``B[t] = 0.5 * B[t-1] + A[t]``. Starting at the first
+    shock, rather than drawing a burn-in, keeps B a function of A alone."""
+    a = np.random.default_rng(101).normal(2e-4, 1e-2, 2000)
+    b = np.empty_like(a)
+    b[0] = a[0]
+    for t in range(1, a.size):
+        b[t] = 0.5 * b[t - 1] + a[t]
+    return b
 
 
 @pytest.mark.parametrize("m", [0, 4, 12])
