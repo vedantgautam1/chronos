@@ -4,6 +4,25 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 15 Dec 2026 — B05G: the continuous loop
+
+- **What now exists.** `v2-loop.yml` runs `v2/tools/loop/chain.py` (a pure decision function, like `next_action.py`) and does the one step it prints: start `fix-checks` or `fix-review` within ticks, ask Codex, label `ready-to-merge`, start the next build, or nothing. Report: `docs/v2/build/reports/B05G.md`.
+  - **Wakes on:** `v2-agent-build`, `v2` or `v2-guards` finishing on `claude/**`; Codex's summary comment, created or edited; a heartbeat at :00 and :45. No `pull_request_review` trigger: its workflow file comes from the build branch.
+  - **One build at a time:** nothing while an agent-build run is queued or running, and nothing new while a build PR waits.
+  - **Notices:** comments by `github-actions[bot]` that @-mention the founder, once per kind and head (ready-to-merge, halted, ticks-exhausted), plus chain-step-failed on a `chronos-loop` issue. `chronos-halt` stops every run, the heartbeat included.
+  - **`v2-agent-build`:** the `build` input is optional (chain.py picks); `gh pr ready` and `--undo` use `GITHUB_TOKEN`; a halted build ends green.
+- **Checks:** 6 of 6 (red first, 0 of 6 on `v2-build`), every chain branch dry-run with a stub `gh`; `test_chain.py` 30 passed; full suite 797 passed, 15 skipped (Mac parity); ruff, actionlint, shellcheck clean. **Not yet run live** (check 8).
+- **Deviation, recorded:** the chain acts only on PRs of `who: loop` builds, never on a founder-run build's PR.
+- **Review round 1 (tick 2, by hand):** Codex's four findings on #108 fixed:
+  - only `needs_review` enters the review chain, and a stale `building` PR resumes through `next_action`;
+  - the halt is read with `facts.halt_in_force` (owner-only release);
+  - `v2-agent-build` completions on `v2-build` wake the loop;
+  - review threads are read to the last page, or the run refuses.
+  - 41 chain tests; checks 6 of 6 (2 red against `dd6af9f`).
+- **Code 389 strict (pre-cleared to 450); tests 197 strict / 309 raw; 5 files; 0 libraries; tick 2 of 3.** Status `needs_review`.
+
+---
+
 ## 15 Dec 2026 — B06A: the oracle check reads text-encoded floats
 
 - **What now exists.** `compare_oracle_outputs.py` reads B06's `{"float": "<text>"}` and `{"float[]": [...]}` values as numbers, under B19's rule (rtol = atol = 1e-12; `realized_sharpe` 1e-12 absolute; NaN == NaN; inf exact). Every other string, the ints and the argument hashes stay exact. Fixes the `v1-oracle` flake seen on #104 and #106 (`sample_skewness` seed 1005, about 2e-17 apart). Report: `docs/v2/build/reports/B06A.md`.

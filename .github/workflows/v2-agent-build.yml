@@ -17,6 +17,14 @@ name: v2-agent-build
 # failing checks of an existing pull request. The last step, whatever happened,
 # releases the build's lock if this run's session still holds it.
 #
+# B05G, the continuous loop: `build` may be left empty, and then the run asks
+# v2/tools/loop/chain.py what to build and builds that, or ends green if
+# nothing can start. v2-loop.yml dispatches this workflow by itself. Marking a
+# pull request ready, and back to a draft, uses this workflow's own token: the
+# trigger token can't call markPullRequestReadyForReview, and is used only for
+# the `@codex review` comment. A build its builder halted ends green: v2-loop
+# notifies the founder.
+#
 # Stop it: open an issue labelled `chronos-halt`. While one is open, every run
 # ends at the first step and does nothing. Close the issue to allow runs again.
 #
@@ -34,9 +42,9 @@ on:
   workflow_dispatch:
     inputs:
       build:
-        description: "Build id, as on the ladder (for example B19)"
-        required: true
-        default: B19
+        description: "Build id, as on the ladder (for example B19). Empty: the next build chain.py names"
+        required: false
+        default: ""
       mode:
         description: "build: a new build. fix-review: fix the open Codex P0/P1 findings on its pull request. fix-checks: fix the failing checks on its pull request"
         type: choice
@@ -45,10 +53,7 @@ on:
           - fix-review
           - fix-checks
         default: build
-# A daily run, switched off. To switch it on, remove the "# " from the next two
-# lines. It would then build the default above, B19.
-#  schedule:
-#    - cron: "0 6 * * *"
+# No schedule here: v2-loop.yml is the heartbeat (B05G).
 
 concurrency:
   group: v2-agent-build
@@ -90,10 +95,32 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # B05G: no build named -- ask chain.py. Only "DISPATCH ... build" names
+      # one; anything else leaves the id empty and the gate ends the run green.
+      - name: Install uv to pick the build
+        if: inputs.build == ''
+        uses: astral-sh/setup-uv@v5
+
+      - name: Pick the build
+        id: pick
+        if: inputs.build == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          step=$(uv run -q --project v2 python v2/tools/loop/chain.py --ladder docs/v2/build/LADDER.yaml \
+            --repo . --github-repo "$GITHUB_REPOSITORY" --ignore-run "$GITHUB_RUN_ID")
+          echo "$step"
+          if [ "$(jq -r '.kind + " " + (.mode // "")' <<<"$step")" = "DISPATCH build" ]; then
+            echo "build=$(jq -r .build <<<"$step")" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing to build now: $(jq -r .reason <<<"$step")"
+          fi
+
       - name: Halt check, then the build id
         id: gate
         env:
-          BUILD: ${{ inputs.build }}
+          BUILD: ${{ inputs.build || steps.pick.outputs.build }}
           MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -114,7 +141,13 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # 2. The build id: B, digits, an optional capital letter, and exactly
+          # 2. No build named and none picked: nothing to do, a green run.
+          if [ -z "$BUILD" ]; then
+            echo "No build to run now (chain.py named none): nothing runs."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 3. The build id: B, digits, an optional capital letter, and exactly
           #    one spec file for it on v2-build.
           if ! [[ "$BUILD" =~ ^B[0-9]+[A-Z]?$ ]]; then
             echo "Not a build id: '$BUILD'. Expected something like B19 or B05D." >&2
@@ -126,7 +159,7 @@ jobs:
             echo "No single spec for $BUILD in docs/v2/build/specs (found ${#specs[@]})." >&2
             exit 1
           fi
-          # 3. The mode: one of the three the input offers.
+          # 4. The mode: one of the three the input offers.
           case "$MODE" in
             build|fix-review|fix-checks) ;;
             *) echo "Not a mode: '$MODE'. Expected build, fix-review or fix-checks." >&2; exit 1 ;;
@@ -387,6 +420,10 @@ jobs:
           sha=$(gh pr view "$pr" --repo "$R" --json headRefOid | jq -r .headRefOid)
           state=$(gh api -H "Accept: application/vnd.github.raw+json" \
             "repos/$R/contents/docs/v2/build/status/$BUILD.json?ref=$sha" | jq -r .state)
+          if [ "$state" = halted ]; then
+            echo "status/$BUILD.json on #$pr says halted: the builder stopped, as the rules say. v2-loop notifies the founder."
+            exit 0
+          fi
           if [ "$state" != needs_review ]; then
             echo "status/$BUILD.json on #$pr says '$state', not needs_review: not sent for review." >&2
             exit 1
@@ -418,10 +455,11 @@ jobs:
             break
           done
 
-          # 4. All green: ready, then ask Codex, as the token's owner.
+          # 4. All green: ready with this workflow's own token (the trigger token
+          #    can't mark a pull request ready), then ask Codex as the token's owner.
           if [ "$outcome" = pass ]; then
             if [ "$(gh pr view "$pr" --repo "$R" --json isDraft | jq -r .isDraft)" = true ]; then
-              GH_TOKEN="$TRIGGER_TOKEN" gh pr ready "$pr" --repo "$R"
+              gh pr ready "$pr" --repo "$R"
             fi
             GH_TOKEN="$TRIGGER_TOKEN" gh pr comment "$pr" --repo "$R" --body "@codex review"
             echo "#$pr: checks green; marked ready and asked Codex."
