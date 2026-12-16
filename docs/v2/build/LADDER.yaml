@@ -7,7 +7,7 @@
 #   title     plain words
 #   phase     0–4
 #   size      S | M            (BLUEPRINT 2.7; there is no L)
-#   model     opus | sonnet    (BLUEPRINT 2.8; never fable, never a local model)
+#   model     opus | sonnet | haiku   (BLUEPRINT 2.8's tier rule; never fable, never a local model; haiku once B05K merges)
 #   who       loop | founder   loop = may run unattended · founder = needs the founder present
 #   needs     ids that must be done first; every one appears earlier in this file
 #   spec      path to the full spec, or `card` when only a card exists yet (BUILD_CARDS.md)
@@ -59,6 +59,8 @@ ladder:
   - {id: B05H, title: "The loop's merge end: an auto-merge switch (off by default), the record dispatches the next build, the record-merge fixes", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05G], spec: specs/B05H-auto-merge-and-record.md}
   - {id: B05I, title: "v2-agent-build accepts the loop's own dispatch (allowed_bots: github-actions); the merge gate checks both paths of a rename", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05H], spec: specs/B05I-agent-bot-actor-and-renames.md}
   - {id: B05J, title: "next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05I], spec: specs/B05J-automation-checks-and-image.md}
+  - {id: B05K, title: "v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05J], spec: specs/B05K-model-per-spec-and-branch-sync.md}
+  - {id: B05M, title: "A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05K], spec: specs/B05M-halt-notice-and-answer.md}
   - {id: B06, title: "Statistics I: the ported core, its known-answer tests, the v1 oracle", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [G1], spec: specs/B06-stats-core.md}
   - {id: B06A, title: "The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B06], spec: specs/B06A-oracle-text-floats.md}
   - {id: B07, title: "Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06], spec: specs/B07-stats-probe-midrank.md}

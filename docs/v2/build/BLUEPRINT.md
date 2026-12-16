@@ -429,6 +429,13 @@ Honest count as planned: **54 builds and 6 gates to the end of the acceptance te
 
 ### 2.8 Which model does what (revised 17 Nov: cheaper models allowed)
 
+**The tier rule (founder, 16 Dec 2026; it decides every spec's `model:` field, and v2-agent-build runs what the field says from B05K on):**
+- **haiku:** small mechanical builds;
+- **sonnet:** normal builds;
+- **opus:** hard ones (statistics, the trial store, safety rules, tricky maths), and every halt answer (B05M's spec amendments).
+
+The routing proposal below (P-24) is kept as history.
+
 The founder's instruction of 17 Nov: use cheaper models wherever they save money or allowance; the privacy of the code is not a concern. Proposal P-24 turns that into this routing. It is a proposal until the founder accepts it, and its saving is measured on build 1 before it becomes the default.
 
 | Work | Model | Why |
@@ -569,6 +576,8 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05H | The loop's merge end: an auto-merge switch (off by default), the record dispatches the next build, the record-merge fixes | M | Opus | you+ (by hand: it changes .github/, rule 6 and the handbook; added 15 Dec) | B05G |
 | B05I | v2-agent-build accepts the loop's own dispatch (allowed_bots: github-actions); the merge gate checks both paths of a rename | S | Opus | you+ (by hand: it changes .github/; added 16 Dec) | B05H |
 | B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05I |
+| B05K | v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round | M | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05J |
+| B05M | A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one | M | Opus | you+ (by hand: it changes .github/, v2/tools/loop and the handbook; added 16 Dec) | B05K |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
