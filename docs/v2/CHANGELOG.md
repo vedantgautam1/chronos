@@ -4,6 +4,22 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 16 Dec 2026 — B05I: the loop's own dispatch reaches the builder; renames in the merge gate
+
+- **What now exists.** Report: `docs/v2/build/reports/B05I.md`.
+  - **The builder step accepts the loop:** `allowed_bots: "github-actions"` on v2-agent-build's claude-code-action step. Exactly that bot, never `*`. Fixes runs #8–#10, refused as "non-human actor".
+  - **Renames:** `changed_files()` returns a rename's `previous_filename` too, so a founder-owned source blocks auto-merge (Codex P2 on #112). Completeness is still counted per API record.
+- **Checks:**
+  - `test_chain_renames.py`: 6 passed (red first: 2 failed);
+  - the workflow check: all pass (red first: 5 failed);
+  - loop tests 339 passed; ruff and actionlint clean.
+- **Found while checking:**
+  - agent-build runs started by `github-actions[bot]` don't wake v2-loop through `workflow_run`;
+  - the repository has no `schedule` runs at all yet.
+- **Code +3 strict; tick 1 of 2.** Status `needs_review`.
+
+---
+
 ## 15 Dec 2026 — B05H: the loop's merge end
 
 - **What now exists.** Report: `docs/v2/build/reports/B05H.md`.
