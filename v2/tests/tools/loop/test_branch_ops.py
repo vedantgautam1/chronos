@@ -11,9 +11,8 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
-import pytest
-
 import branch_ops
+import pytest
 from lock import GitPushRefs, Lock
 
 BUILD = "B99"
@@ -89,7 +88,7 @@ def ticks_on(origin: Path) -> int:
 
 
 def test_no_branch_is_new(repos):
-    origin, seed, work = repos
+    _origin, seed, work = repos
     git(seed, "push", "-q", "origin", "--delete", BRANCH)
     before = git(work, "rev-parse", "HEAD")
     assert sync(work) == "new"
@@ -97,7 +96,7 @@ def test_no_branch_is_new(repos):
 
 
 def test_up_to_date_is_current(repos):
-    origin, seed, work = repos
+    origin, _seed, work = repos
     tip = origin_tip(origin)
     assert sync(work) == "current"
     assert git(work, "rev-parse", "HEAD") == tip
@@ -123,7 +122,7 @@ def test_behind_and_clean_is_one_local_merge_commit(repos):
 
 
 def test_changelog_only_conflict_keeps_both_v2_build_first(repos):
-    origin, seed, work = repos
+    _origin, seed, work = repos
     on(seed, "v2-build", CHANGELOG, "# Changelog\n\n## base\n\n## B98 merged\n", "B98")
     on(seed, BRANCH, CHANGELOG, "# Changelog\n\n## base\n\n## B99 work\n", "B99 step")
     assert sync(work) == "merged"
@@ -188,7 +187,7 @@ def test_a_live_lock_held_elsewhere_stops_everything(repos):
 
 
 def test_cli_prints_the_state(repos):
-    origin, seed, work = repos
+    _origin, _seed, work = repos
     script = Path(branch_ops.__file__)
     run = subprocess.run(
         ["python3", "-I", str(script), "sync", "--repo", str(work), "--build", BUILD,

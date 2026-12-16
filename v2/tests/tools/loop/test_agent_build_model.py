@@ -13,10 +13,9 @@ import re
 import subprocess
 from pathlib import Path
 
+import ladder as ladder_mod
 import pytest
 import yaml
-
-import ladder as ladder_mod
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "v2-agent-build.yml"
