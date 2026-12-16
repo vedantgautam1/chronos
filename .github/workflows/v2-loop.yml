@@ -7,8 +7,19 @@ name: v2-loop
 #   LABEL           label the pull request ready-to-merge and notify the founder;
 #   NOTIFY          notify the founder (halted, ticks-exhausted);
 #   REQUEST_REVIEW  comment "@codex review" with the founder's trigger token;
+#   MERGE           squash-merge, dispatch v2-record-merge, notify (B05H);
 #   NONE            nothing.
-# It merges nothing: merging stays the founder's (B05H adds a switch).
+# Before REQUEST_REVIEW, LABEL and MERGE it marks the pull request ready with
+# its own token (B05H, Codex P2 on #108): a draft left by an agent run that
+# stopped waiting for checks is never labelled ready-to-merge or merged.
+#
+# The auto-merge switch (B05H). Merging is the founder's unless the repository
+# variable AUTO_MERGE is exactly "on" (Settings > Secrets and variables >
+# Actions > Variables). Then chain.py prints MERGE only if: the five required
+# checks passed on the head; Codex completed a review of the head and left no
+# inline comment on it; the build is size S or M; no changed path is
+# founder-owned in v2-build's CODEOWNERS. Otherwise it labels, and the notice
+# names the condition that failed. README rule 6 allows exactly this.
 #
 # What wakes it. Every trigger here runs v2-build's own copy of this file:
 #   - schedule: the heartbeat. Cron can't say "every 45 minutes" across the
@@ -59,7 +70,7 @@ concurrency:
 permissions:
   actions: write
   checks: read
-  contents: read
+  contents: write    # B05H: the squash merge under AUTO_MERGE=on
   issues: write
   pull-requests: write
 
@@ -119,6 +130,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STEP: ${{ runner.temp }}/step.json
+          AUTO_MERGE: ${{ vars.AUTO_MERGE }}
         run: |
           set -euo pipefail
           uv run -q --project v2 python v2/tools/loop/chain.py --ladder docs/v2/build/LADDER.yaml \
@@ -127,6 +139,16 @@ jobs:
           for key in kind build mode pr head notice; do
             echo "$key=$(jq -r ".$key // empty" "$STEP")" >> "$GITHUB_OUTPUT"
           done
+
+      # B05H (Codex P2 on #108): with this workflow's own token. On a pull
+      # request that is already ready, gh does nothing and exits 0. If it fails,
+      # the steps after it don't run: nothing is labelled, asked or merged.
+      - name: Mark the pull request ready
+        if: steps.gate.outputs.run == 'true' && contains(fromJSON('["REQUEST_REVIEW","LABEL","MERGE"]'), steps.decide.outputs.kind)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.decide.outputs.pr }}
+        run: gh pr ready "$PR" --repo "$GITHUB_REPOSITORY"
 
       - name: Act
         if: steps.gate.outputs.run == 'true' && contains(fromJSON('["DISPATCH","LABEL","NOTIFY"]'), steps.decide.outputs.kind)
@@ -141,7 +163,8 @@ jobs:
           kind=$(field kind); build=$(field build); mode=$(field mode); pr=$(field pr)
           head=$(field head); notice=$(field notice); reason=$(field reason)
           case "$notice" in
-            ready-to-merge) what="#$pr ($build) is ready to merge: required checks green, Codex found no P0/P1 on ${head:0:7}." ;;
+            ready-to-merge) what="#$pr ($build) is ready to merge: required checks green, Codex found no P0/P1 on ${head:0:7}."
+              case "$reason" in "not merged automatically"*) what="$what AUTO_MERGE is on, but it was $reason." ;; esac ;;
             halted) what="$build halted on #$pr (${head:0:7}). Its status file says why." ;;
             ticks-exhausted) what="$build on #$pr has used all its ticks: $reason. The loop has stopped working on it." ;;
             *) what="$reason" ;;
@@ -159,6 +182,26 @@ jobs:
             "$FOUNDER" "$what" "$run_url" "$notice" "$head")
           gh pr comment "$pr" --repo "$R" --body "$body"
           echo "Notified on #$pr: $notice."
+
+      # B05H: AUTO_MERGE=on and all four conditions held when chain.py read them.
+      # --match-head-commit makes GitHub refuse if the head moved since.
+      - name: Merge
+        if: steps.gate.outputs.run == 'true' && steps.decide.outputs.kind == 'MERGE'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.decide.outputs.pr }}
+          HEAD: ${{ steps.decide.outputs.head }}
+          BUILD: ${{ steps.decide.outputs.build }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          gh pr merge "$PR" --repo "$R" --squash --match-head-commit "$HEAD"
+          # A merge made with GITHUB_TOKEN starts no pull_request workflow, so the record is dispatched.
+          gh workflow run v2-record-merge.yml --repo "$R" --ref v2-build -f pr="$PR"
+          body=$(printf '@%s #%s (%s) merged automatically at %s: AUTO_MERGE is on, and the required checks, Codex (no comment on the head), the size and the paths all allowed it. v2-record-merge is dispatched.\n\nRun: %s\n\n<!-- chronos-chain:merged-automatically:%s -->' \
+            "$FOUNDER" "$PR" "$BUILD" "${HEAD:0:7}" "$GITHUB_SERVER_URL/$R/actions/runs/$GITHUB_RUN_ID" "$HEAD")
+          gh pr comment "$PR" --repo "$R" --body "$body"
+          echo "Merged #$PR ($BUILD) at ${HEAD:0:7}; v2-record-merge dispatched."
 
       # The only step with the founder's trigger token, and its only call.
       - name: Ask Codex

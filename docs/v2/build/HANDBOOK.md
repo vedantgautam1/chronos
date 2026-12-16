@@ -206,9 +206,10 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
 - **What it does, in this order:**
   - **a red check:** it starts `fix-checks`;
   - **an open Codex P0/P1:** it starts `fix-review`;
-  - **all green and Codex clean:** it labels the pull request `ready-to-merge` and tells you;
+  - **all green and Codex clean:** it labels the pull request `ready-to-merge` and tells you, or merges it if the auto-merge switch is on (below);
   - **Codex not asked about the latest commit:** it asks;
   - **no build pull request open:** it starts the next build the ladder allows.
+  - **Before it asks Codex, labels or merges,** it marks the pull request ready, in case a build run left it a draft (B05H).
 - **Only one build runs at a time.** It does nothing while a build run is going, and nothing new starts while a build pull request is still waiting on checks or Codex.
 - **It tells you, by a comment that @-mentions you from `github-actions[bot]`, never from your account:**
   - **ready to merge;**
@@ -216,7 +217,20 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
   - **a build used all its ticks:** the loop then stops working on that build only;
   - **a loop step failed:** on the issue labelled `chronos-loop`.
   - You get each notice once per commit.
-- **It never merges.** Merging stays yours.
+- **It doesn't merge unless you turn the switch on.** Merging stays yours by default.
+- **After a merge is recorded,** the record workflow wakes the loop, so the next build starts at once instead of at the next heartbeat (B05H).
+
+**The auto-merge switch (B05H). Off unless you turn it on.**
+- **Turn it on:** in the repository's Settings → Secrets and variables → Actions → **Variables**, add `AUTO_MERGE` with the value `on`, exactly. Any other value, or no variable, is off.
+- **Turn it off:** delete the variable, or set it to anything else. The next loop run reads it fresh.
+- **When it's on,** the loop squash-merges a build's pull request itself only if **all four** hold for the latest commit:
+  1. all five required checks passed;
+  2. Codex finished a review **of that commit** and left **no** inline comment on it, of any severity;
+  3. the build is size S or M on the ladder;
+  4. it changes **no path you own** in `.github/CODEOWNERS` (workflows, the ladder, specs, `pyproject.toml`, `CLAUDE.md`, the touchstones…). If the file list can't be read, that counts as touching one.
+- **Otherwise** it labels `ready-to-merge` as before, and the notice says which of the four failed.
+- **After merging,** it starts the record workflow (a merge made by a workflow starts no other workflow by itself) and tells you "merged automatically", with the commit.
+- **Stopping the loop** (`chronos-halt`) stops this too.
 - **Stop it** the usual way: open an issue labelled `chronos-halt`. Every loop run, the heartbeat included, then does nothing until you close it.
 
 **While the loop doesn't exist yet (builds 1–5),** see §1A.

@@ -20,6 +20,19 @@ name: v2-record-merge
 # is opened with the founder's trigger token (the secret in the "Open the
 # record pull request" step's env), in that one step, which makes no other call.
 #
+# B05H added:
+#   - workflow_dispatch with input pr, for v2-loop's own merges (a merge made
+#     with GITHUB_TOKEN starts no pull_request workflow) and by hand. The
+#     resolve job refuses a pull request that isn't merged, isn't from
+#     claude/* in this repository, or wasn't merged into v2-build.
+#   - "Already merged" passes only if the build's Merged cell holds a real
+#     time (YYYY-MM-DD HH:MM, any footnote mark after it). A placeholder is
+#     filled with the squash commit's committer time in UTC, keeping the mark,
+#     in a record pull request whose diff may be that one cell only.
+#   - One concurrency group per build, so records of different builds never
+#     cancel each other.
+#   - A record that ends well wakes v2-loop.
+#
 # Stop it: an open issue labelled chronos-halt. Then nothing runs, and the
 # merge is recorded by hand as rule 6 says.
 
@@ -27,38 +40,114 @@ on:
   pull_request:
     types: [closed]
     branches: [v2-build]
-
-concurrency:
-  group: v2-record-merge
-  cancel-in-progress: false
+  # B05H: v2-loop dispatches this after its own merge, because a merge made
+  # with GITHUB_TOKEN starts no pull_request workflow. By hand, too.
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "The number of a claude/* pull request already merged into v2-build"
+        required: true
+        type: string
 
 permissions:
   contents: write
   pull-requests: write
   checks: read
-  actions: read
+  actions: write     # B05H: the last step dispatches v2-loop
   issues: read
 
 jobs:
-  record:
+  # The pull request and its build id, from the event or, when dispatched,
+  # from GitHub. Its own job so that the record job's concurrency group can
+  # name the build (B05H): records of different builds never cancel each other.
+  resolve:
     if: >-
-      github.event.pull_request.merged == true
-      && startsWith(github.event.pull_request.head.ref, 'claude/')
-      && github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'workflow_dispatch'
+      || (github.event.pull_request.merged == true
+          && startsWith(github.event.pull_request.head.ref, 'claude/')
+          && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      number: ${{ steps.pr.outputs.number }}
+      head_ref: ${{ steps.pr.outputs.head_ref }}
+      merge_sha: ${{ steps.pr.outputs.merge_sha }}
+      merged_at: ${{ steps.pr.outputs.merged_at }}
+      build: ${{ steps.pr.outputs.build }}
+    steps:
+      - name: The pull request, and its build id
+        id: pr
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_INPUT: ${{ inputs.pr }}
+          EV_NUMBER: ${{ github.event.pull_request.number }}
+          EV_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          EV_MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          EV_MERGED_AT: ${{ github.event.pull_request.merged_at }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = workflow_dispatch ]; then
+            if ! [[ "$PR_INPUT" =~ ^[0-9]+$ ]]; then
+              echo "pr must be a pull request number, not '$PR_INPUT'. Nothing recorded." >&2
+              exit 1
+            fi
+            view=$(gh pr view "$PR_INPUT" --repo "$GITHUB_REPOSITORY" \
+              --json number,state,headRefName,baseRefName,isCrossRepository,mergeCommit,mergedAt)
+            why=$(jq -r '[
+                (select(.state != "MERGED") | "it is \(.state), not merged"),
+                (select(.headRefName | startswith("claude/") | not) | "its branch is \(.headRefName), not claude/*"),
+                (select(.isCrossRepository) | "it came from another repository"),
+                (select(.baseRefName != "v2-build") | "it was merged into \(.baseRefName), not v2-build")
+              ] | join("; ")' <<<"$view")
+            if [ -n "$why" ]; then
+              echo "#$PR_INPUT: $why. Nothing recorded." >&2
+              exit 1
+            fi
+            number=$(jq -r .number <<<"$view")
+            head_ref=$(jq -r .headRefName <<<"$view")
+            merge_sha=$(jq -r .mergeCommit.oid <<<"$view")
+            merged_at=$(jq -r .mergedAt <<<"$view")
+          else
+            number="$EV_NUMBER"; head_ref="$EV_HEAD_REF"; merge_sha="$EV_MERGE_SHA"; merged_at="$EV_MERGED_AT"
+          fi
+          # The build id from the branch: claude/b13 gives B13.
+          if ! [[ "$head_ref" =~ ^claude/(b[0-9]+[a-z]?)$ ]]; then
+            echo "Not a build branch: '$head_ref'. Nothing recorded." >&2
+            exit 1
+          fi
+          build=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')
+          if ! [[ "$merge_sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "#$number has no merge commit ('$merge_sha'). Nothing recorded." >&2
+            exit 1
+          fi
+          {
+            echo "number=$number"
+            echo "head_ref=$head_ref"
+            echo "merge_sha=$merge_sha"
+            echo "merged_at=$merged_at"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+
+  record:
+    needs: resolve
+    concurrency:
+      group: v2-record-merge-${{ needs.resolve.outputs.build }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Check out the merge commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ needs.resolve.outputs.merge_sha }}
           fetch-depth: 1
           persist-credentials: false
 
-      - name: Halt check, then the build id
+      - name: Halt check, then the spec
         id: gate
         env:
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BUILD: ${{ needs.resolve.outputs.build }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -78,23 +167,17 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # 2. The build id from the branch: claude/b13 gives B13, with exactly
-          #    one spec for it at the merge commit.
-          if ! [[ "$HEAD_REF" =~ ^claude/(b[0-9]+[a-z]?)$ ]]; then
-            echo "Not a build branch: '$HEAD_REF'. Nothing recorded." >&2
-            exit 1
-          fi
-          lower="${BASH_REMATCH[1]}"
-          build=$(printf '%s' "$lower" | tr '[:lower:]' '[:upper:]')
+          # 2. Exactly one spec for the build at the merge commit.
           shopt -s nullglob
-          specs=(docs/v2/build/specs/"$build"-*.md)
+          specs=(docs/v2/build/specs/"$BUILD"-*.md)
           if [ "${#specs[@]}" -ne 1 ]; then
-            echo "No single spec for $build in docs/v2/build/specs (found ${#specs[@]}). Nothing recorded." >&2
+            echo "No single spec for $BUILD in docs/v2/build/specs (found ${#specs[@]}). Nothing recorded." >&2
             exit 1
           fi
+          lower=$(printf '%s' "$BUILD" | tr '[:upper:]' '[:lower:]')
           {
             echo "run=true"
-            echo "build=$build"
+            echo "build=$BUILD"
             echo "branch=doc/$lower-merged"
           } >> "$GITHUB_OUTPUT"
 
@@ -107,9 +190,9 @@ jobs:
         env:
           BUILD: ${{ steps.gate.outputs.build }}
           BRANCH: ${{ steps.gate.outputs.branch }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          MERGED_AT: ${{ github.event.pull_request.merged_at }}
+          PR_NUMBER: ${{ needs.resolve.outputs.number }}
+          MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+          MERGED_AT: ${{ needs.resolve.outputs.merged_at }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -128,39 +211,25 @@ jobs:
             echo "$status is not valid at the merge commit. Nothing recorded." >&2
             exit 1
           fi
+          # B05H: a status the build branch already set to merged is done only if
+          # the Merged cell holds a real time; a placeholder gets filled ("fill").
           if [ "$state" = merged ]; then
-            echo "$status already reads merged: the build branch recorded it before the merge. Nothing to do."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ "$state" != needs_review ]; then
+            mode=fill
+          elif [ "$state" = needs_review ]; then
+            mode=record
+          else
             echo "$status reads '$state', not needs_review: not a record this workflow makes. Record it by hand (rule 6)." >&2
             exit 1
           fi
           rc=0
-          git ls-remote --exit-code "$url" "refs/heads/$BRANCH" > /dev/null || rc=$?
-          if [ "$rc" = 0 ]; then
-            echo "$BRANCH already exists: a branch this run didn't create is never reused. Nothing recorded." >&2
-            exit 1
-          elif [ "$rc" != 2 ]; then
-            echo "Could not read the remote's branches (git exit $rc). Nothing recorded." >&2
-            exit 1
-          fi
-          value=$(python3 -I - "$BUILD" "$MERGED_AT" <<'PY'
+          value=$(python3 -I - "$BUILD" "$MERGED_AT" "$mode" "$(git log -1 --format=%ct HEAD)" <<'PY'
           import json
           import re
           import sys
-          from datetime import datetime
+          from datetime import datetime, timezone
 
-          build, merged_at = sys.argv[1], sys.argv[2]
-          value = datetime.strptime(merged_at, "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d %H:%M")
-
-          path = f"docs/v2/build/status/{build}.json"
-          with open(path) as f:
-              status = json.load(f)
-          status["state"] = "merged"
-          with open(path, "w") as f:
-              f.write(json.dumps(status, indent=2) + "\n")
+          build, merged_at, mode, committed = sys.argv[1:5]
+          real = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?:\s*[^\w\s|]+)?")
 
           path = "docs/v2/build/LEDGER.md"
           with open(path) as f:
@@ -172,22 +241,59 @@ jobs:
           if len(rows) != 1:
               sys.exit(f"LEDGER.md has {len(rows)} rows for {build}, not one. Nothing recorded.")
           cells = lines[rows[0]].split("|")
-          if cells[-2].strip():
-              sys.exit(f"{build}'s 'Merged (UTC)' cell already holds '{cells[-2].strip()}'. Nothing recorded.")
+          cell = cells[-2].strip()
+          if mode == "fill":
+              if real.fullmatch(cell):
+                  sys.exit(3)  # already a real time: nothing to do
+              # The squash commit's committer time, in UTC, and the cell's footnote mark kept.
+              value = datetime.fromtimestamp(int(committed), timezone.utc).strftime("%Y-%m-%d %H:%M")
+              mark = re.search(r"(?:^|\s)([^\w\s|]+)$", cell)
+              value = f"{value} {mark.group(1)}" if mark else value
+          else:
+              if cell:
+                  sys.exit(f"{build}'s 'Merged (UTC)' cell already holds '{cell}'. Nothing recorded.")
+              value = datetime.strptime(merged_at, "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d %H:%M")
+              spath = f"docs/v2/build/status/{build}.json"
+              with open(spath) as f:
+                  status = json.load(f)
+              status["state"] = "merged"
+              with open(spath, "w") as f:
+                  f.write(json.dumps(status, indent=2) + "\n")
           cells[-2] = f" {value} "
           lines[rows[0]] = "|".join(cells)
           with open(path, "w") as f:
               f.write("\n".join(lines))
           print(value)
           PY
-          )
+          ) || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "$status already reads merged and $BUILD's Merged cell holds a real time. Nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$rc" != 0 ]; then
+            exit "$rc"
+          fi
+          rc=0
+          git ls-remote --exit-code "$url" "refs/heads/$BRANCH" > /dev/null || rc=$?
+          if [ "$rc" = 0 ]; then
+            echo "$BRANCH already exists: a branch this run didn't create is never reused. Nothing recorded." >&2
+            exit 1
+          elif [ "$rc" != 2 ]; then
+            echo "Could not read the remote's branches (git exit $rc). Nothing recorded." >&2
+            exit 1
+          fi
+          if [ "$mode" = fill ]; then
+            what="LEDGER.md: $BUILD's Merged (UTC) placeholder filled with the squash commit's time, $value. status/$BUILD.json already read merged."
+          else
+            what="status/$BUILD.json: needs_review -> merged. LEDGER.md: $BUILD's Merged (UTC) cell, $value."
+          fi
           git add "$status" docs/v2/build/LEDGER.md
           GIT_AUTHOR_NAME="github-actions[bot]" \
           GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
           GIT_COMMITTER_NAME="github-actions[bot]" \
           GIT_COMMITTER_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
             git commit -q -m "doc: record $BUILD's merge (#$PR_NUMBER)" \
-              -m "status/$BUILD.json: needs_review -> merged. LEDGER.md: $BUILD's Merged (UTC) cell, $value. Builder rule 6; recorded by v2-record-merge."
+              -m "$what Builder rule 6; recorded by v2-record-merge."
           sha=$(git rev-parse HEAD)
           git push -q "$url" "HEAD:refs/heads/$BRANCH"
           echo "Pushed $BRANCH at ${sha:0:7}: $BUILD merged $value."
@@ -195,6 +301,7 @@ jobs:
             echo "skip=false"
             echo "sha=$sha"
             echo "value=$value"
+            echo "mode=$mode"
           } >> "$GITHUB_OUTPUT"
 
       # The only step with the personal token, and it only opens the pull
@@ -205,13 +312,14 @@ jobs:
         env:
           BUILD: ${{ steps.gate.outputs.build }}
           BRANCH: ${{ steps.gate.outputs.branch }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.number }}
+          MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+          MODE: ${{ steps.write.outputs.mode }}
           TRIGGER_TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}
         run: |
           set -euo pipefail
           body=$(printf '%s\n\n%s\n\n%s' \
-            "Records #$PR_NUMBER's merge (merge commit ${MERGE_SHA:0:7}), as builder rule 6 says: status/$BUILD.json needs_review -> merged, and $BUILD's Merged (UTC) cell in LEDGER.md. Nothing else." \
+            "Records #$PR_NUMBER's merge (merge commit ${MERGE_SHA:0:7}), as builder rule 6 says: $([ "$MODE" = fill ] && echo "$BUILD's Merged (UTC) placeholder in LEDGER.md, filled with the squash commit's time (status/$BUILD.json already read merged)" || echo "status/$BUILD.json needs_review -> merged, and $BUILD's Merged (UTC) cell in LEDGER.md"). Nothing else." \
             "Opened by v2-record-merge. It merges this itself only if the branch is the one it created, the diff is exactly this record, and every required check passed; otherwise it comments why and leaves it for the founder." \
             "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
           url=$(GH_TOKEN="$TRIGGER_TOKEN" gh pr create --repo "$GITHUB_REPOSITORY" --base v2-build \
@@ -233,9 +341,10 @@ jobs:
         env:
           BUILD: ${{ steps.gate.outputs.build }}
           BRANCH: ${{ steps.gate.outputs.branch }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
           RECORD_SHA: ${{ steps.write.outputs.sha }}
           VALUE: ${{ steps.write.outputs.value }}
+          MODE: ${{ steps.write.outputs.mode }}
           DOC_PR: ${{ steps.open.outputs.number }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -287,18 +396,21 @@ jobs:
           # 3. The diff is exactly the record: the files as GitHub lists them,
           #    and the content, line by line, against the merge commit.
           want="docs/v2/build/LEDGER.md docs/v2/build/status/$BUILD.json"
+          [ "$MODE" != fill ] || want="docs/v2/build/LEDGER.md"
           files=$(jq -r '.files[].path' <<<"$view" | sort | paste -sd ' ' -)
           [ "$files" = "$want" ] \
-            || reasons+=("the diff's files are: $files; only status/$BUILD.json and LEDGER.md may change")
+            || reasons+=("the diff's files are: $files; only $want may change")
           while IFS= read -r why; do
             [ -n "$why" ] && reasons+=("$why")
-          done < <(python3 -I - "$BUILD" "$MERGE_SHA" "$RECORD_SHA" "$VALUE" <<'PY'
+          done < <(python3 -I - "$BUILD" "$MERGE_SHA" "$RECORD_SHA" "$VALUE" "$MODE" <<'PY'
           import difflib
           import json
+          import re
           import subprocess
           import sys
 
-          build, base, head, value = sys.argv[1:5]
+          build, base, head, value, mode = sys.argv[1:6]
+          real = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?:\s*[^\w\s|]+)?")
 
           def show(sha, path):
               done = subprocess.run(["git", "show", f"{sha}:{path}"], capture_output=True, text=True)
@@ -310,7 +422,9 @@ jobs:
           except (TypeError, ValueError):
               print(f"status/{build}.json can't be read at both commits")
           else:
-              if old.get("state") != "needs_review" or new.get("state") != "merged":
+              if mode == "fill" and (old != new or old.get("state") != "merged"):
+                  print(f"status/{build}.json must read merged and stay unchanged when filling the Merged cell")
+              elif mode != "fill" and (old.get("state") != "needs_review" or new.get("state") != "merged"):
                   print(f"status/{build}.json's state goes {old.get('state')!r} -> {new.get('state')!r}, "
                         "not 'needs_review' -> 'merged'")
               others = sorted(k for k in set(old) | set(new) if k != "state" and old.get(k) != new.get(k))
@@ -328,7 +442,10 @@ jobs:
                   print(f"LEDGER.md changes the row for {before[1].strip() if len(before) > 1 else '?'}, not {build}")
               elif len(before) != len(after) or before[:-2] != after[:-2] or before[-1] != after[-1]:
                   print(f"LEDGER.md changes a cell of {build}'s row other than Merged (UTC)")
-              elif before[-2].strip() != "" or after[-2].strip() != value:
+              elif mode == "fill" and (real.fullmatch(before[-2].strip()) or after[-2].strip() != value):
+                  print(f"LEDGER.md's Merged (UTC) cell for {build} goes {before[-2].strip()!r} -> "
+                        f"{after[-2].strip()!r}, not a placeholder -> {value!r}")
+              elif mode != "fill" and (before[-2].strip() != "" or after[-2].strip() != value):
                   print(f"LEDGER.md's Merged (UTC) cell for {build} goes {before[-2].strip()!r} -> "
                         f"{after[-2].strip()!r}, not '' -> {value!r}")
           PY
@@ -365,3 +482,12 @@ jobs:
             "Left for the founder. Run: $run_url")"
           echo "::error::#$DOC_PR not merged: ${reasons[*]}"
           exit 1
+
+      # B05H, requirement 2c: a record that ended well (merged, or nothing to
+      # do) wakes the loop at once instead of at the next heartbeat. A red run
+      # wakes nothing.
+      - name: Wake the loop
+        if: success() && steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run v2-loop.yml --repo "$GITHUB_REPOSITORY" --ref v2-build
