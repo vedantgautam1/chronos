@@ -1,0 +1,10 @@
+{
+  "build": "B08",
+  "state": "needs_review",
+  "ticks": 2,
+  "head": null,
+  "halt_reason": null,
+  "halt_options": [
+    "RECORD of the halt at tick 1 and the founder's decision, 16 Dec 2026: option (a). The spec was amended by #123 (715d94a): checks 1 and 3 call ml4t-diagnostic with autocorrelation=0.0; check 2 is the factor equality plus the rebuilt DSR; check 4 records the (1 + rho)/(1 - rho) trap; step 4 adds the trap to BUILD_NOTES section 2. Tick 2 finished the build under the amended spec; the full reason and options of the halt are in docs/v2/build/reports/B08.md and in this file's history at b9353fe."
+  ]
+}

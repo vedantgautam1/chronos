@@ -17,6 +17,13 @@ dev = [
     "ruff",
     "pyyaml",
 ]
+# B08: outside libraries used only as test oracles. Nothing under src/ may
+# import them (tests/test_oracles_are_test_only.py). Versions pinned by uv.lock.
+oracles = [
+    "arch",
+    "quantstats",
+    "ml4t-diagnostic",
+]
 
 [build-system]
 requires = ["hatchling"]

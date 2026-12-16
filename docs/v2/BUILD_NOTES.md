@@ -67,7 +67,9 @@ Tags: [Certain — run] = we ran code and saw it · [Certain — read] = read in
 - **Not every "DSR" is v1's DSR.** ml4t-diagnostic (S33) implements the 2025 López de Prado et al. form [Certain — run, M3]:
   - the Sharpe variance is evaluated at the threshold, not the observed Sharpe, so **skew and kurtosis are ignored when testing against 0**;
   - for N > 1 the variance is shrunk by √Var(max of N normals), from a table that **stops at N = 100** (N = 1,000 gets N = 100's factor, 22% too big);
-  - T, not T−1.
+    - **only the shrink factor stops there.** The expected maximum it subtracts, √V · E[max of N normals], uses N itself with no cap, so its DSR keeps falling past N = 100 (series A's SR and T, V = 1e-4, skew 0, kurtosis 3: 3.96e-4 at N = 100, 1.98e-5 at N = 1,000) [Certain — run, B08];
+  - T, not T−1;
+  - **its default DSR from raw returns corrects for autocorrelation**: it multiplies the Sharpe variance by (1 + ρ)/(1 − ρ), ρ the sample lag-1 autocorrelation. Pass `autocorrelation=0.0` for the i.i.d. form, the one that matches ours. On series A the default gives 0.382813 against 0.378506 [Certain — run, B08]. `deflated_sharpe_ratio_from_statistics` defaults to ρ = 0; `deflated_sharpe_ratio` on returns does not.
   
   Under the exact null (K = 20, 2,000 worlds) v1 rejected 0.0% and ml4t 2.6%: both within size, ml4t less conservative. Never swap one for the other silently; if used as a second opinion, record which form produced each number.
 - **Rademacher Anti-Serum (RAS) must run on standardised returns and per-period Sharpe.** Used as in ml4t-diagnostic's docstring (complexity on raw returns, annualised Sharpe), **500 of 500 pure-noise worlds** produced a "significant" strategy; standardised, 0 of 500 [Certain — run, S33 M4]. The penalty terms are in per-period units, so an annualised Sharpe outruns them.
@@ -84,6 +86,7 @@ Tags: [Certain — run] = we ran code and saw it · [Certain — read] = read in
 - **Don't average different checks into one score** (QuantDinger's robustness grade does). A strong score on one check can hide a fail on another.
 - **Don't reuse a holdout across reruns.** Repeated runs turn it into a selection set (QuantDinger, S3's version table).
 - **Raw N over-penalises correlated searches.** In a 20,000-formula noise search, the best |t| was 3.15, below the ≈4.06 expected from 20,000 *independent* tries, because formulas over the same inputs overlap [Certain — run, S10]. Estimating effective N needs stored per-trial return series (now required, V2-D33).
+- **arch's Newey–West is ours with `bandwidth` = our lag m** (B08, arch 9.0.0) [Certain — run]: `arch.covariance.kernel.Bartlett(x, bandwidth=m).cov.long_run` demeans (`center=True`), divides by T (`df_adjust=0`), and weights lag j by 1 − j/(m + 1), as ours does; equal to 3e-16 relative at m = 0, 4, 12. Its `StationaryBootstrap` takes the *mean block length*, 1/p, not p.
 - **iid bootstrap on autocorrelated returns is badly overconfident:** 74% actual coverage for a nominal 95% interval (AR(1), φ = 0.5). The stationary bootstrap with automatic block length gives 92.7% [Certain — run, S10]. Use block methods.
 - **Set-level tests (SPA/StepM/MCS) only see what you hand them.** Handing SPA the best 50 of 2,000 noise variants gave p = 0.028 (a false find); all 2,000 gave p = 0.56 [Certain — run, S10]. They depend on honest counting exactly like DSR.
 - **Bootstrap p-values in outside libraries count ties with `>=` and no +1.** ml4t-diagnostic's White's Reality Check has p = mean(null ≥ statistic), which can return 0 [Certain — read, S33]. Its size was fine (4.4% at 5%), but our counters use mid-rank ties (V2-D21) and (1 + count)/(1 + B). Wrap or re-derive before using any outside p-value in Moirai.
