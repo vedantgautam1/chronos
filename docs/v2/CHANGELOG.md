@@ -19,6 +19,19 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 16 Dec 2026 — B05J: the loop's own jobs don't count as v2-build's checks; Postgres from ECR Public
+
+- **What now exists.** Report: `docs/v2/build/reports/B05J.md`.
+  - **`facts._checks()` ignores `AUTOMATION_JOBS`** (`chain`, `build`, `resolve`, `record`: the jobs of v2-loop, v2-agent-build and v2-record-merge), in every state. Every other check counts as before. Fixes the halt after agent-build #13's Docker Hub failure landed a red `build` check on v2-build (`2675bcb`).
+  - **Postgres services use `public.ecr.aws/docker/library/postgres:16`** in v2-agent-build, v2 and v2-guards. The index digest equals Docker Hub's: `sha256:a58e0deb…c811`.
+- **Checks:**
+  - 22 tests (red first: 16 failed, the 6 unchanged CI cases passed); loop tests 361 passed;
+  - the workflow check: all pass (red first: 2 failed);
+  - ruff and actionlint clean.
+- **Code +2 strict and three image lines; tick 1 of 2.** Status `needs_review`.
+
+---
+
 ## 16 Dec 2026 — B07: Statistics II (the math probe as tests, mid-rank counters, the floating-point tie case)
 
 - **What now exists.** Report: `docs/v2/build/reports/B07.md`.
