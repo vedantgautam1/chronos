@@ -4,18 +4,21 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
-## 16 Dec 2026 — B08: Statistics III (outside-library cross-checks) — halted
+## 16 Dec 2026 — B08: Statistics III (outside-library cross-checks)
 
-- **Halted, waiting for the founder.** Report: `docs/v2/build/reports/B08.md`; the options are in `docs/v2/build/status/B08.json`.
-  - ml4t-diagnostic 0.2.1 doesn't match the spec's DSR checks. Check 2 ("DSR at N = 1,000 equals DSR at N = 100") can't be reproduced: only the variance factor is capped at N = 100, and the expected-maximum threshold still grows with N.
-  - Checks 1 and 3 hold only with `autocorrelation=0.0`. Its default DSR multiplies the Sharpe variance by (1 + ρ)/(1 − ρ), a term not in BUILD_NOTES §2.
-- **Built and green:**
-  - a test-only `oracles` dependency group (arch 9.0.0, quantstats 0.0.86, ml4t-diagnostic 0.2.1), installed together on Python 3.14;
-  - arch's Newey–West equals ours at m = 0, 4, 12, within 3e-16 relative;
-  - the stationary bootstrap: ours and arch's agree with each other and with Lemma 1 within 0.21%;
-  - quantstats' Sharpe at `periods=365` equals ours exactly, with the 252-day default asserted as a trap.
-- **Not started:** the test-only import guard (step 3) and the docs rows (step 4).
-- **Checks:** 925 passed, ruff clean. Tick 1 of 2.
+- **What now exists.** Report: `docs/v2/build/reports/B08.md`.
+  - **A test-only `oracles` dependency group**: arch 9.0.0, quantstats 0.0.86 and ml4t-diagnostic 0.2.1, installed together on Python 3.14. `tests/test_oracles_are_test_only.py` fails if anything under `v2/src/` imports them.
+  - **Cross-checks against arch and quantstats**:
+    - arch's Newey–West equals ours at m = 0, 4, 12, within 3e-16 relative;
+    - the stationary bootstraps (ours, arch's, Lemma 1) agree within 0.21%;
+    - quantstats' Sharpe at `periods=365` equals ours exactly, and its 252-day default is pinned as a trap.
+  - **ml4t-diagnostic's DSR, four checks per the amended spec (#123, the founder's option (a) after tick 1's halt)**:
+    - it ignores skew and kurtosis against zero;
+    - only its shrink factor stops at N = 100;
+    - T, not T − 1;
+    - its default corrects for lag-1 autocorrelation.
+  - `BUILD_NOTES.md` §2 gains the autocorrelation trap and the arch mapping. The `COMPONENTS.md` §1 rows are updated.
+- **Checks:** 958 passed, ruff clean, guards clean. Tests are 261 strict lines (488 raw). 8 files plus the build's own 3. Tick 2 of 2. Status `needs_review`. `v2/pyproject.toml` is founder-owned, so the founder reviews this pull request.
 
 ---
 
