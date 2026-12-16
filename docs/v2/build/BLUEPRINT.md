@@ -568,6 +568,7 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05G | The continuous loop: each step dispatches the next, a 45-minute heartbeat, one build at a time, the founder notified | M | Opus | you+ (by hand: it changes .github/ and the handbook; added 15 Dec) | B05F |
 | B05H | The loop's merge end: an auto-merge switch (off by default), the record dispatches the next build, the record-merge fixes | M | Opus | you+ (by hand: it changes .github/, rule 6 and the handbook; added 15 Dec) | B05G |
 | B05I | v2-agent-build accepts the loop's own dispatch (allowed_bots: github-actions); the merge gate checks both paths of a rename | S | Opus | you+ (by hand: it changes .github/; added 16 Dec) | B05H |
+| B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05I |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
