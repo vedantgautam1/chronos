@@ -25,6 +25,11 @@ name: v2-agent-build
 # the `@codex review` comment. A build its builder halted ends green: v2-loop
 # notifies the founder.
 #
+# B05K: the model is the spec's `model:` field (haiku, sonnet or opus; anything
+# else runs on opus, with a notice): one gate output drives both the action's model flag
+# and the agent file. Before every round a plain step, "Bring the branch up to date",
+# merges v2-build into claude/<id> if it is behind (v2/tools/loop/branch_ops.py).
+#
 # Stop it: open an issue labelled `chronos-halt`. While one is open, every run
 # ends at the first step and does nothing. Close the issue to allow runs again.
 #
@@ -168,6 +173,16 @@ jobs:
             build|fix-review|fix-checks) ;;
             *) echo "Not a mode: '$MODE'. Expected build, fix-review or fix-checks." >&2; exit 1 ;;
           esac
+          # 5. The model (B05K): the `model:` line of the spec's front matter, the
+          #    YAML block at its top. Exactly haiku, sonnet or opus; anything else,
+          #    or no line, runs on opus, with a notice.
+          raw=$(grep -m1 -E '^model:' < <(sed -n '1,/^```$/p' "${specs[0]}") || true)
+          model=$(printf '%s' "${raw#model:}" | sed 's/#.*//' | tr -d "[:space:]\"'")
+          case "$model" in
+            haiku|sonnet|opus) ;;
+            *) echo "::notice::${specs[0]##*/} gives model '${model:-none}', not haiku, sonnet or opus: running on opus."
+               model=opus ;;
+          esac
           lower=$(printf '%s' "$BUILD" | tr '[:upper:]' '[:lower:]')
           {
             echo "run=true"
@@ -175,6 +190,7 @@ jobs:
             echo "mode=$MODE"
             echo "branch=claude/$lower"
             echo "spec=${specs[0]}"
+            echo "model=$model"
           } >> "$GITHUB_OUTPUT"
 
       # fix-review only: the pull request's unresolved review threads opened by
@@ -295,12 +311,48 @@ jobs:
         if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true' || steps.failing.outputs.go == 'true')
         uses: astral-sh/setup-uv@v5
 
+      # B05K: a plain step, not Claude, before every round. Brings claude/<id> up
+      # to date with v2-build (branch_ops.py, copied from this v2-build checkout
+      # before the working tree changes, run isolated). new: no branch yet.
+      # current: already contains v2-build. merged: a LOCAL merge commit (a
+      # CHANGELOG-only conflict is resolved, v2-build's lines first), not pushed:
+      # it goes out with the builder's first push, under the builder's lock, since
+      # a push with this workflow's token starts no check. halted: any other
+      # conflict -- a plain halt pushed under the lock; Build doesn't run. A lock
+      # held by a live session fails the run. Never changes ticks.
+      - name: Bring the branch up to date
+        id: sync
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true' || steps.failing.outputs.go == 'true')
+        env:
+          BUILD: ${{ steps.gate.outputs.build }}
+          MODE: ${{ steps.gate.outputs.mode }}
+          SESSION: agent-build-${{ github.run_id }}-${{ github.run_attempt }}-sync
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lib=$(mktemp -d "$RUNNER_TEMP/branch-ops.XXXXXX")
+          cp v2/tools/loop/branch_ops.py v2/tools/loop/lock.py "$lib/"
+          url="${PUSH_URL:-https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git}"
+          git remote add loop-push "$url"
+          trap 'git remote remove loop-push 2>/dev/null || true; rm -rf "$lib"' EXIT
+          state=$(python3 -I "$lib/branch_ops.py" sync --repo . --build "$BUILD" --mode "$MODE" \
+            --session "$SESSION" --push-remote loop-push | tail -n 1)
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          branch="claude/$(printf '%s' "$BUILD" | tr '[:upper:]' '[:lower:]')"
+          case "$state" in
+            new) echo "No $BUILD branch yet: nothing to bring up to date." ;;
+            current) echo "$branch already contains v2-build." ;;
+            merged) echo "$branch: v2-build merged locally; the builder's first push carries it." ;;
+            halted) echo "$branch conflicts with v2-build outside the CHANGELOG: halted, the builder doesn't run." ;;
+            *) echo "::error::branch_ops.py gave '$state'." >&2; exit 1 ;;
+          esac
+
       # The action sets safe.bareRepository=explicit in global git config for
       # the session (its docs/security.md). That protection is kept: the lock
       # tests that need a bare repository allow it in their own git env (B05E).
       - name: Build
         id: build
-        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true' || steps.failing.outputs.go == 'true')
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true' || steps.failing.outputs.go == 'true') && steps.sync.outputs.state != 'halted'
         timeout-minutes: 60
         uses: anthropics/claude-code-action@v1
         with:
@@ -312,11 +364,11 @@ jobs:
           # on a public repository that lets any GitHub App start the builder.
           allowed_bots: "github-actions"
           claude_args: >-
-            --model opus
+            --model ${{ steps.gate.outputs.model }}
             --permission-mode default
             --allowedTools "Bash(git:*),Bash(gh pr create:*),Bash(uv:*),Bash(pytest:*),Bash(ruff:*),Read,Write,Edit,Glob,Grep"
           prompt: |
-            Act as the Chronos builder defined in .claude/agents/chronos-builder-opus.md.
+            Act as the Chronos builder defined in .claude/agents/chronos-builder-${{ steps.gate.outputs.model }}.md.
             Read that file first and work under it.
 
             Build: ${{ steps.gate.outputs.build }}. Its spec: ${{ steps.gate.outputs.spec }},
@@ -325,6 +377,11 @@ jobs:
             exactly, except where this prompt says the workflow does a step for you.
 
             In every mode:
+            - The workflow has already brought ${{ steps.gate.outputs.branch }} up to date
+              with v2-build (sync: ${{ steps.sync.outputs.state }}). If the branch exists, it
+              is checked out locally, possibly at a merge commit that is not on origin
+              yet: carry on from it and never reset it to origin; your first push
+              carries the merge. Don't merge v2-build again yourself.
             - Work on the branch ${{ steps.gate.outputs.branch }}. Take the lock first
               and check it before every push. Your lock session name is exactly
               agent-build-${{ github.run_id }}-${{ github.run_attempt }}: take, check and
@@ -401,7 +458,7 @@ jobs:
       # Reads and the failure comment use the workflow's own token.
       - name: Review request
         id: review
-        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true' || steps.failing.outputs.go == 'true')
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true' || steps.failing.outputs.go == 'true') && steps.sync.outputs.state != 'halted'
         env:
           BUILD: ${{ steps.gate.outputs.build }}
           BRANCH: ${{ steps.gate.outputs.branch }}
