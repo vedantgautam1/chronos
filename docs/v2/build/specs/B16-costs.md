@@ -2,7 +2,7 @@
 id: B16
 title: Costs — venue fee schedules, cost components, 2x and adverse-funding stress
 size: M
-model: opus
+model: sonnet
 who: loop
 needs: [B11]
 ticks: 3

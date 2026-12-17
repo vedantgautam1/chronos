@@ -2,7 +2,7 @@
 id: B21
 title: Costs vs typical price moves by holding time (proposal P-12)
 size: S
-model: opus
+model: sonnet
 who: loop
 needs: [B15, B16]
 ticks: 2
