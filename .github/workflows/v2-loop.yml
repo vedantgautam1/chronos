@@ -206,7 +206,7 @@ jobs:
       - name: Act
         if: >-
           steps.gate.outputs.run == 'true'
-          && contains(fromJSON('["DISPATCH","LABEL","NOTIFY"]'), steps.decide.outputs.kind)
+          && contains(fromJSON('["DISPATCH","LABEL","NOTIFY","RECORD"]'), steps.decide.outputs.kind)
           && steps.decide.outputs.notice != 'ticks-exhausted'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -226,6 +226,15 @@ jobs:
             ticks-exhausted) what="$build on #$pr has used all its ticks: $reason. The loop has stopped working on it." ;;
             *) what="${text:-$reason}" ;;
           esac
+          if [ "$kind" = RECORD ]; then
+            # B05N: a merge whose record never happened. Retried once per merge
+            # commit (the marker); if it still fails, chain.py says record-failed.
+            gh workflow run v2-record-merge.yml --repo "$R" --ref v2-build -f pr="$pr"
+            gh pr comment "$pr" --repo "$R" --body "$(printf 'The merge record for %s did not happen; v2-loop has run v2-record-merge again (once).\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' \
+              "$build" "$run_url" "$notice" "$head")"
+            echo "Dispatched v2-record-merge for #$pr ($build)."
+            exit 0
+          fi
           if [ "$kind" = DISPATCH ] && [ "$mode" = amend-spec ]; then
             gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build \
               -f build="$build" -f mode=amend-spec -f answer="$letter"
