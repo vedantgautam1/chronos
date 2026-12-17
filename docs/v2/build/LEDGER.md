@@ -39,7 +39,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | 1–2 | 1 | | | | | 2026-12-16 22:20 |
 | B05K | v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round | M | 2–3 | 1 | | | | | 2026-12-17 00:16 |
 | B05M | A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one | M | 2–3 | 1 | | | | | 2026-12-17 01:00 |
-| B05N | The loop re-dispatches a merge record that never happened (Codex P2 on #95) | S | 1–2 | 1 | | | | | |
+| B05N | The loop re-dispatches a merge record that never happened (Codex P2 on #95) | S | 1–2 | 1 | | | | | 2026-12-17 17:21 |
 | B05L | Two builders on the ladder: a build is Claude's or Codex's, one in flight each, and the reviewer is always the other vendor | M | 2–3 | 1 | | | | | |
 | B05P | A Claude review mode for Codex-built pull requests: findings posted as a review with severity tags, read by the chain; the review's model follows the build's size | M | 2–3 | 1 | | | | | |
 | B05Q | Codex builds on the VPS: a plain runner does every git step, Codex (ChatGPT sign-in, no API key) only writes code, and never sees a GitHub credential | M | 2–3 | 1 | | | | | |
