@@ -5,7 +5,9 @@ name: v2-loop
 # thing it prints:
 #   DISPATCH        start v2-agent-build (build, fix-checks or fix-review);
 #   LABEL           label the pull request ready-to-merge and notify the founder;
-#   NOTIFY          notify the founder (halted, ticks-exhausted);
+#   NOTIFY          notify the founder (halted, in plain words with lettered
+#                   options, B05M); ticks-exhausted is written as a halt instead;
+#   CLEAR           the founder answered: clear the halt and run again (B05M);
 #   REQUEST_REVIEW  comment "@codex review" with the founder's trigger token;
 #   MERGE           squash-merge, dispatch v2-record-merge, notify (B05H);
 #   NONE            nothing.
@@ -32,7 +34,13 @@ name: v2-loop
 #   - issue_comment, created or edited, by Codex on a pull request. Codex posts
 #     its summary comment when a review starts and EDITS it to "Completed"
 #     when it ends, so the finished review arrives only as an edit.
-#   - workflow_dispatch: by hand, or by v2-record-merge (B05H).
+#   - workflow_dispatch: by hand, or by v2-record-merge (B05H), or by itself
+#     after writing a status (B05M).
+#   - issue_comment created, starting "/answer", on a pull request, by anyone
+#     (B05M): chain.py reads the answer from the pull request itself, acts only
+#     on the owner's (login and association OWNER), and logs the rest.
+#   - workflow_run: v2 finished on v2-build, so a merged spec change (B05M) is
+#     seen within minutes.
 # pull_request_review is deliberately not used: it runs the workflow file from
 # the pull request's merge ref, which a build branch could change.
 #
@@ -81,6 +89,13 @@ jobs:
       || (github.event_name == 'issue_comment'
           && github.event.issue.pull_request
           && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')
+      || (github.event_name == 'issue_comment'
+          && github.event.action == 'created'
+          && github.event.issue.pull_request
+          && startsWith(github.event.comment.body, '/answer'))
+      || (github.event_name == 'workflow_run'
+          && github.event.workflow_run.name == 'v2'
+          && github.event.workflow_run.head_branch == 'v2-build')
       || (github.event_name == 'workflow_run'
           && (startsWith(github.event.workflow_run.head_branch, 'claude/')
               || (github.event.workflow_run.name == 'v2-agent-build'
@@ -136,7 +151,7 @@ jobs:
           uv run -q --project v2 python v2/tools/loop/chain.py --ladder docs/v2/build/LADDER.yaml \
             --repo . --github-repo "$GITHUB_REPOSITORY" --owner "$FOUNDER" > "$STEP"
           cat "$STEP"
-          for key in kind build mode pr head notice; do
+          for key in kind build mode pr head notice letter; do
             echo "$key=$(jq -r ".$key // empty" "$STEP")" >> "$GITHUB_OUTPUT"
           done
 
@@ -150,8 +165,49 @@ jobs:
           PR: ${{ steps.decide.outputs.pr }}
         run: gh pr ready "$PR" --repo "$GITHUB_REPOSITORY"
 
+      # B05M: the founder answered (CLEAR), or a build ran out of ticks (chain.py
+      # still answers NOTIFY ticks-exhausted: B05G's frozen tests pin it). Either
+      # way the status file on claude/<id> is written by branch_ops.py, copied
+      # from this v2-build checkout and run isolated, with the builder trailer,
+      # under the lock, with this workflow's token; then the loop runs again, to
+      # resume the build or to post the halt notice.
+      - name: Write the status
+        if: >-
+          steps.gate.outputs.run == 'true'
+          && (steps.decide.outputs.kind == 'CLEAR'
+              || (steps.decide.outputs.kind == 'NOTIFY' && steps.decide.outputs.notice == 'ticks-exhausted'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEP: ${{ runner.temp }}/step.json
+          SESSION: v2-loop-${{ github.run_id }}-${{ github.run_attempt }}
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          field() { jq -r ".$1 // empty" "$STEP"; }
+          kind=$(field kind); build=$(field build); head=$(field head)
+          lib=$(mktemp -d "$RUNNER_TEMP/branch-ops.XXXXXX")
+          cp v2/tools/loop/branch_ops.py v2/tools/loop/lock.py "$lib/"
+          url="${PUSH_URL:-https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${R}.git}"
+          git remote add loop-push "$url"
+          trap 'git remote remove loop-push 2>/dev/null || true; rm -rf "$lib"' EXIT
+          common=(--repo . --build "$build" --session "$SESSION" --push-remote loop-push --head "$head")
+          if [ "$kind" = CLEAR ]; then
+            args=(clear "${common[@]}" --letter "$(field letter)")
+            spec_pr=$(field spec_pr)
+            if [ -n "$spec_pr" ]; then args+=(--spec-pr "$spec_pr"); fi
+          else
+            args=(halt "${common[@]}" --why "$(field why)" --ticks-allowed "$(field ticks_allowed)")
+          fi
+          python3 -I "$lib/branch_ops.py" "${args[@]}"
+          gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+          echo "Wrote $build's status ($kind) and ran the loop again."
+
       - name: Act
-        if: steps.gate.outputs.run == 'true' && contains(fromJSON('["DISPATCH","LABEL","NOTIFY"]'), steps.decide.outputs.kind)
+        if: >-
+          steps.gate.outputs.run == 'true'
+          && contains(fromJSON('["DISPATCH","LABEL","NOTIFY"]'), steps.decide.outputs.kind)
+          && steps.decide.outputs.notice != 'ticks-exhausted'
         env:
           GH_TOKEN: ${{ github.token }}
           STEP: ${{ runner.temp }}/step.json
@@ -162,13 +218,22 @@ jobs:
           field() { jq -r ".$1 // empty" "$STEP"; }
           kind=$(field kind); build=$(field build); mode=$(field mode); pr=$(field pr)
           head=$(field head); notice=$(field notice); reason=$(field reason)
+          letter=$(field letter); text=$(field text)
           case "$notice" in
             ready-to-merge) what="#$pr ($build) is ready to merge: required checks green, Codex found no P0/P1 on ${head:0:7}."
               case "$reason" in "not merged automatically"*) what="$what AUTO_MERGE is on, but it was $reason." ;; esac ;;
             halted) what="$build halted on #$pr (${head:0:7}). Its status file says why." ;;
             ticks-exhausted) what="$build on #$pr has used all its ticks: $reason. The loop has stopped working on it." ;;
-            *) what="$reason" ;;
+            *) what="${text:-$reason}" ;;
           esac
+          if [ "$kind" = DISPATCH ] && [ "$mode" = amend-spec ]; then
+            gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build \
+              -f build="$build" -f mode=amend-spec -f answer="$letter"
+            gh pr comment "$pr" --repo "$R" --body "$(printf 'Writing the spec change for option (%s) of the halt on %s.\n\n<!-- chronos-chain:%s:%s -->' \
+              "$letter" "${head:0:7}" "$notice" "$head")"
+            echo "Dispatched v2-agent-build: $build, amend-spec ($letter)."
+            exit 0
+          fi
           if [ "$kind" = DISPATCH ]; then
             gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode="$mode"
             echo "Dispatched v2-agent-build: $build, $mode ($reason)."
@@ -180,6 +245,10 @@ jobs:
           fi
           body=$(printf '@%s %s\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' \
             "$FOUNDER" "$what" "$run_url" "$notice" "$head")
+          if [ "$notice" = halted ] && [ -n "$text" ]; then
+            # B05M: chain.py's plain notice, which names the founder itself; no run link.
+            body=$(printf '%s\n\n<!-- chronos-chain:%s:%s -->' "$text" "$notice" "$head")
+          fi
           gh pr comment "$pr" --repo "$R" --body "$body"
           echo "Notified on #$pr: $notice."
 

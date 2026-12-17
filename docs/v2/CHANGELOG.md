@@ -4,6 +4,20 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 16–17 Dec 2026 — B05M: the plain halt notice; /answer by reply
+
+- **What now exists.** Report: `docs/v2/build/reports/B05M.md`.
+  - **A halt is a short plain notice on the build's pull request:** the reason, then the options lettered (a), (b), (c), then "Reply /answer a (or b, c)". It's cleaned of code, paths and links and stays under 150 words (`chain.halt_notice`).
+  - **`/answer <letter>` from the owner only** (login and association `OWNER`, after the halt, a real option) wakes and steers the loop. Everything else is ignored and logged.
+    - **No spec change:** the halt is cleared with the answer recorded first in `halt_options` (`branch_ops.py clear`), and the build resumes.
+    - **"Spec change:":** v2-agent-build's new `amend-spec` mode writes that one amendment, on Opus, and tells the founder. Merging it clears the halt.
+  - **Running out of ticks is written as a halt** (`branch_ops.py halt`) with two tick options. `chain.py` still answers `NOTIFY ticks-exhausted` (frozen B05G tests; spec #129).
+  - **v2-loop also wakes on `/answer` comments and when v2 finishes on v2-build.**
+  - **The HANDBOOK** says to reply `/answer a` on the pull request.
+- **Checks:** 991 passed and 15 skipped, ruff clean, guards clean, actionlint clean, dry-runs 8/8. Code 352 lines, tests 309. Tick 1 of 3. Status `needs_review`.
+
+---
+
 ## 16 Dec 2026 — B05K: the spec's model; build branches kept current
 
 - **What now exists.** Report: `docs/v2/build/reports/B05K.md`.

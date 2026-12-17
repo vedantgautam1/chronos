@@ -18,6 +18,11 @@ before the Build step, copied out of the v2-build checkout and run isolated
 
 A lock held by another live session stops everything (``BranchOpsError``).
 ``ticks`` is never changed.
+
+B05M adds two writes v2-loop makes, both pushed under the lock with the
+builder trailer: ``clear`` (the founder answered: the status goes back to
+``building``, the answer recorded first in ``halt_options``) and
+``halt_ticks`` (the build ran out of ticks: ``halted``, with two plain options).
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # lock.py, beside this file
@@ -36,6 +42,11 @@ from lock import LOOP_IDENTITY, GitPushRefs, Lock, LockError, ref_for
 BASE = "v2-build"
 CHANGELOG = "docs/v2/CHANGELOG.md"
 TRAILER = "Chronos-Role: builder"
+SPEC_CHANGE = "Spec change: "
+TICK_OPTIONS = (
+    "Spec change: give this build one more tick.",
+    "Spec change: give this build two more ticks.",
+)
 CONFLICT_OPTION = (
     "I resolve the conflict on the branch myself; the next round brings it up to "
     "date again and the build carries on."
@@ -44,6 +55,11 @@ CONFLICT_OPTION = (
 
 class BranchOpsError(RuntimeError):
     """Nothing was changed: the run must stop."""
+
+
+def lettered(options) -> list[str]:
+    """The options the founder chooses from: ``halt_options`` without ``RECORD`` entries."""
+    return [str(o) for o in options or () if not str(o).startswith("RECORD")]
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -94,32 +110,93 @@ def _held_elsewhere(lock: Lock) -> bool:
         raise BranchOpsError(f"the lock can't be read ({exc}): nothing runs") from exc
 
 
-def _halt(repo: Path, build: str, branch: str, others: int, session: str, remote: str) -> None:
-    path = repo / f"docs/v2/build/status/{build}.json"
-    status = json.loads(path.read_text())
-    status["state"] = "halted"
-    status["halt_reason"] = (
-        "This build's branch can't take in the latest v2-build: both changed the same "
-        f"lines in {others} file(s) besides the changelog. How should it go on?"
-    )
-    history = [o for o in status.get("halt_options") or [] if str(o).startswith("RECORD")]
-    status["halt_options"] = [CONFLICT_OPTION, *history]
+def _status_path(repo: Path, build: str) -> Path:
+    return repo / f"docs/v2/build/status/{build}.json"
+
+
+def _commit_status(repo: Path, build: str, status: dict, subject: str) -> None:
+    path = _status_path(repo, build)
     path.write_text(json.dumps(status, indent=2, ensure_ascii=False) + "\n")
     _git(repo, "add", str(path))
-    _git(repo, "commit", "-q", "-m",
-         f"{build}: halted before the round: v2-build conflicts with the branch\n\n{TRAILER}")
+    _git(repo, "commit", "-q", "-m", f"{subject}\n\n{TRAILER}")
+
+
+def _push_under_lock(repo: Path, build: str, branch: str, session: str, remote: str, action: str) -> None:
     lock = _lock(repo, build, session, remote)
     try:
-        if not (lock.acquire("sync") or lock.take_over("sync")):
+        if not (lock.acquire(action) or lock.take_over(action)):
             raise BranchOpsError("the lock is held: nothing runs")
         if not lock.still_mine():
             raise BranchOpsError("the lock moved before the push: nothing pushed")
         _git(repo, "push", "-q", remote, f"HEAD:refs/heads/{branch}")
     except LockError as exc:
-        raise BranchOpsError(f"the halt could not be pushed under the lock: {exc}") from exc
+        raise BranchOpsError(f"the status could not be pushed under the lock: {exc}") from exc
     finally:
         if lock.mine is not None and lock.still_mine():
             lock.release()
+
+
+def _history(status: dict) -> list[str]:
+    return [str(o) for o in status.get("halt_options") or [] if str(o).startswith("RECORD")]
+
+
+def _halt(repo: Path, build: str, branch: str, others: int, session: str, remote: str) -> None:
+    status = json.loads(_status_path(repo, build).read_text())
+    status["state"] = "halted"
+    status["halt_reason"] = (
+        "This build's branch can't take in the latest v2-build: both changed the same "
+        f"lines in {others} file(s) besides the changelog. How should it go on?"
+    )
+    status["halt_options"] = [CONFLICT_OPTION, *_history(status)]
+    _commit_status(repo, build, status, f"{build}: halted before the round: v2-build conflicts with the branch")
+    _push_under_lock(repo, build, branch, session, remote, "sync")
+
+
+def _at_head(repo: Path, build: str, head: str) -> tuple[str, dict]:
+    """Check out ``claude/<build>`` at origin's tip, which must be ``head``; its status."""
+    branch = f"claude/{build.lower()}"
+    _git(repo, "fetch", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
+    tip = _git(repo, "rev-parse", f"origin/{branch}").stdout.strip()
+    if tip != head:
+        raise BranchOpsError(f"{branch} moved: its tip is {tip[:7]}, not {head[:7]}. Nothing written")
+    _git(repo, "checkout", "-q", "-B", branch, tip)
+    return branch, json.loads(_status_path(repo, build).read_text())
+
+
+def clear(repo: Path, build: str, *, head: str, letter: str, session: str,
+          push_remote: str = "origin", spec_pr: int | None = None) -> None:
+    """The founder answered ``letter``: back to ``building``, the answer recorded first."""
+    repo = Path(repo)
+    branch, status = _at_head(repo, build, head)
+    if status.get("state") != "halted":
+        raise BranchOpsError(f"{build} is not halted (state {status.get('state')!r}). Nothing written")
+    choices = lettered(status.get("halt_options"))
+    index = ord(letter) - ord("a")
+    if not (len(letter) == 1 and 0 <= index < len(choices)):
+        raise BranchOpsError(f"{build} has no option ({letter}). Nothing written")
+    when = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    amended = f"; spec amended by #{spec_pr}." if spec_pr else ""
+    record = (f"RECORD of the halt and the founder's answer, {when}: option ({letter}), "
+              f"{choices[index]}{amended} The halt's reason was: {status.get('halt_reason')}")
+    status.update(state="building", halt_reason=None,
+                  halt_options=[record, *[str(o) for o in status.get("halt_options") or []]])
+    _commit_status(repo, build, status, f"{build}: halt cleared on the founder's answer ({letter}); status building")
+    _push_under_lock(repo, build, branch, session, push_remote, "clear")
+
+
+def halt_ticks(repo: Path, build: str, *, head: str, why: str, ticks_allowed: int, session: str,
+               push_remote: str = "origin") -> None:
+    """The build used all its ticks: ``halted``, with the two plain tick options."""
+    repo = Path(repo)
+    branch, status = _at_head(repo, build, head)
+    status.update(
+        state="halted",
+        halt_reason=(f"This build used all {ticks_allowed} of its ticks without finishing ({why}). "
+                     "Should it get more?"),
+        halt_options=[*TICK_OPTIONS, *_history(status)],
+    )
+    _commit_status(repo, build, status, f"{build}: halted, all {ticks_allowed} ticks used")
+    _push_under_lock(repo, build, branch, session, push_remote, "halt")
 
 
 def sync(repo: Path, build: str, mode: str, *, session: str, push_remote: str = "origin") -> str:
@@ -156,16 +233,35 @@ def sync(repo: Path, build: str, mode: str, *, session: str, push_remote: str = 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Bring a build branch up to date with v2-build.")
     sub = parser.add_subparsers(dest="command", required=True)
-    s = sub.add_parser("sync")
-    s.add_argument("--repo", default=".")
-    s.add_argument("--build", required=True)
-    s.add_argument("--mode", required=True)
-    s.add_argument("--session", required=True)
-    s.add_argument("--push-remote", default="origin")
+    for name in ("sync", "clear", "halt"):
+        s = sub.add_parser(name)
+        s.add_argument("--repo", default=".")
+        s.add_argument("--build", required=True)
+        s.add_argument("--session", required=True)
+        s.add_argument("--push-remote", default="origin")
+        if name == "sync":
+            s.add_argument("--mode", required=True)
+        else:
+            s.add_argument("--head", required=True)
+        if name == "clear":
+            s.add_argument("--letter", required=True)
+            s.add_argument("--spec-pr", type=int, default=None)
+        if name == "halt":
+            s.add_argument("--why", required=True)
+            s.add_argument("--ticks-allowed", type=int, required=True)
     args = parser.parse_args(argv)
+    common = {"session": args.session, "push_remote": args.push_remote}
     try:
-        state = sync(Path(args.repo), args.build, args.mode, session=args.session,
-                     push_remote=args.push_remote)
+        if args.command == "sync":
+            state = sync(Path(args.repo), args.build, args.mode, **common)
+        elif args.command == "clear":
+            clear(Path(args.repo), args.build, head=args.head, letter=args.letter,
+                  spec_pr=args.spec_pr, **common)
+            state = "cleared"
+        else:
+            halt_ticks(Path(args.repo), args.build, head=args.head, why=args.why,
+                       ticks_allowed=args.ticks_allowed, **common)
+            state = "halted"
     except BranchOpsError as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 1

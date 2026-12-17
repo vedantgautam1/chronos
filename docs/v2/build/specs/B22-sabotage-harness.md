@@ -2,7 +2,7 @@
 id: B22
 title: Sabotage harness — break the code on purpose and count what the tests miss
 size: S
-model: opus
+model: sonnet
 who: loop
 needs: [B08]
 ticks: 2

@@ -2,7 +2,7 @@
 id: B20
 title: Touchstones as pre-registered fixtures (written down, not run)
 size: M
-model: opus
+model: sonnet
 who: loop             # merges only with the founder's approval: it creates founder-owned files
 needs: [B19, B06]
 ticks: 3
