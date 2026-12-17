@@ -39,6 +39,18 @@ Otherwise it is labelled, and the notice names the condition that failed.
 
 Every notice is sent at most once per kind and head commit: it carries the
 hidden marker ``marker(kind, head)``, and ``decide`` skips a kind already sent.
+
+The halt notice and the answer (B05M). A halted build's notice is
+``halt_notice``: one sentence, the question, the options lettered (a), (b),
+(c), and "Reply /answer a (or b, c)", cleaned of code, paths and links and
+capped under 150 words. ``answer_of`` reads the answer from the pull request's
+comments on every run: ``/answer <letter>`` alone, by the owner (login AND
+association OWNER), after the head commit, naming an option; anything else is
+ignored and logged. An option with no spec change -> CLEAR; one that begins
+"Spec change:" -> DISPATCH amend-spec once, then wait for the spec pull request
+``spec/<id>-answer-<letter>-<head7>``: merged -> CLEAR, closed -> a notice.
+Running out of ticks still answers NOTIFY ticks-exhausted (B05G's frozen tests);
+v2-loop turns that notice into a halt written to the status file.
 """
 
 from __future__ import annotations
@@ -56,6 +68,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import branch_ops
 import facts as facts_mod
 import ladder as ladder_mod
 import next_action
@@ -75,7 +88,7 @@ REQUIRED_CHECKS = (
 )
 CODEX = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
 NOTICE_AUTHOR = "github-actions[bot]"
-STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE")
+STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR")
 MERGEABLE_SIZES = ("S", "M")
 REVIEW_READY = ("needs_review",)
 MAX_THREAD_PAGES = 20
@@ -83,6 +96,11 @@ PASS = {"success", "neutral", "skipped"}
 STATE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->", re.DOTALL)
 MARK = re.compile(r"<!-- chronos-chain:([a-z-]+):([0-9a-f]{40}) -->")
 BADGE = re.compile(r"!\[(P[01]) Badge\]")
+ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
+SPEC_CHANGE = branch_ops.SPEC_CHANGE
+REASON_WORDS, OPTION_WORDS = 50, 25
+LINK = re.compile(r"https?://\S+?(?=[,.;:!?)]*(?:\s|$))")
+PATHLIKE = re.compile(r"[\w.~-]*/[\w./~-]*\.\w+|\b[\w-]+(?:\.[\w-]+)*\.(?:py|md|json|yaml|yml|toml)\b")
 
 
 class ChainError(RuntimeError):
@@ -105,6 +123,13 @@ class Pull:
     size: str = ""                     # the build's ladder size (B05H)
     codex_comments: int = 0            # Codex inline comments on the head commit, any severity
     files: tuple[str, ...] | None = None  # changed paths; None: not read, or unreadable
+    reason: str = ""                   # halt_reason at the head (B05M)
+    options: tuple[str, ...] = ()      # halt_options at the head, RECORD entries included
+    answers: tuple[dict, ...] = ()     # "/answer" comments: login, association, body, created_at
+    head_date: str = ""                # the head commit's date, ISO 8601
+    url: str = ""                      # the pull request's link
+    spec_pr: int | None = None         # the answer's spec pull request, if one exists
+    spec_pr_state: str | None = None   # open | merged | closed
 
 
 @dataclass(frozen=True)
@@ -117,6 +142,7 @@ class Facts:
     next_reason: str = ""
     auto_merge: bool = False
     codeowners: str | None = None      # v2-build's CODEOWNERS; None: unreadable
+    owner: str = "vedantgautam1"       # the only account whose /answer counts (B05M)
 
 
 @dataclass(frozen=True)
@@ -128,6 +154,9 @@ class Step:
     head: str | None = None
     notice: str | None = None
     reason: str = ""
+    letter: str | None = None          # the founder's answer (B05M)
+    spec_pr: int | None = None         # the merged spec pull request a CLEAR names
+    text: str | None = None            # the notice's text, when chain.py writes it
 
     def as_dict(self) -> dict:
         return dataclasses.asdict(self)
@@ -137,10 +166,81 @@ def marker(kind: str, head: str) -> str:
     return f"<!-- chronos-chain:{kind}:{head} -->"
 
 
-def _notice(p: Pull, kind: str, reason: str, step: str = "NOTIFY") -> Step | None:
+def _notice(p: Pull, kind: str, reason: str, step: str = "NOTIFY", text: str | None = None) -> Step | None:
     if f"{kind}:{p.head}" in p.notices:
         return None
-    return Step(step, build=p.build, pr=p.number, head=p.head, notice=kind, reason=reason)
+    return Step(step, build=p.build, pr=p.number, head=p.head, notice=kind, reason=reason, text=text)
+
+
+def _clean(text: str, cap: int) -> str:
+    """No backticks, paths or links; at most ``cap`` words, cut with an ellipsis."""
+    text = LINK.sub("a link", text.replace("`", ""))
+    text = PATHLIKE.sub("a file", text)
+    words = text.split()
+    return " ".join(words[:cap]) + "…" if len(words) > cap else " ".join(words)
+
+
+def halt_notice(build: str, reason: str, options, pr_url: str, owner: str = "vedantgautam1") -> str:
+    """The halt notice, in plain words, under 150 words with three options."""
+    lettered = branch_ops.lettered(options)
+    lines = [f"@{owner} {build} halted. {_clean(reason or '', REASON_WORDS)}".rstrip(), ""]
+    if not lettered:
+        lines += ["No options were given: reply on this pull request.", ""]
+    else:
+        letters = [chr(ord("a") + i) for i in range(len(lettered))]
+        lines += [f"({x}) {_clean(o, OPTION_WORDS)}" for x, o in zip(letters, lettered, strict=True)]
+        rest = f" (or {', '.join(letters[1:])})" if len(letters) > 1 else ""
+        lines += ["", f"Reply /answer {letters[0]}{rest}.", ""]
+    return "\n".join([*lines, pr_url])
+
+
+def answer_of(p: Pull, owner: str) -> tuple[str | None, list[str]]:
+    """(the founder's latest valid answer, or None; every ignored /answer, as a log line)."""
+    letter, ignored = None, []
+    lettered = branch_ops.lettered(p.options)
+    for c in sorted(p.answers, key=lambda c: c.get("created_at") or ""):
+        found = ANSWER.fullmatch((c.get("body") or "").strip())
+        why = None
+        if found is None:
+            why = "not '/answer <letter>' alone"
+        elif c.get("login") != owner or c.get("association") != "OWNER":
+            why = "not the owner"
+        elif p.state != "halted":
+            why = f"{p.build} is not halted"
+        elif (c.get("created_at") or "") <= p.head_date:
+            why = "written before the halt's head commit"
+        elif ord(found.group(1).lower()) - ord("a") >= len(lettered):
+            why = f"there is no option ({found.group(1).lower()})"
+        if why:
+            ignored.append(f"ignored /answer from {c.get('login')} ({c.get('association')}) on #{p.number}: {why}")
+        else:
+            letter = found.group(1).lower()
+    return letter, ignored
+
+
+def _halted(p: Pull, facts: Facts) -> Step | None:
+    letter, _ = answer_of(p, facts.owner)
+    if letter is None:
+        text = halt_notice(p.build, p.reason, p.options, p.url, facts.owner)
+        return _notice(p, "halted", f"{p.build} halted", text=text)
+    option = branch_ops.lettered(p.options)[ord(letter) - ord("a")]
+    step = {"build": p.build, "pr": p.number, "head": p.head, "letter": letter}
+    if not option.startswith(SPEC_CHANGE):
+        return Step("CLEAR", **step, reason=f"the founder answered ({letter}), which needs no spec change")
+    if p.spec_pr_state == "merged":
+        return Step("CLEAR", **step, spec_pr=p.spec_pr,
+                    reason=f"the spec change #{p.spec_pr} for ({letter}) is merged")
+    if p.spec_pr_state == "open":
+        return None
+    if p.spec_pr_state == "closed":
+        return _notice(p, "spec-amend-closed", f"spec change #{p.spec_pr} closed unmerged",
+                       text=f"The spec change #{p.spec_pr} for option ({letter}) was closed without "
+                            f"merging; {p.build} stays halted.")
+    if f"spec-amend-{letter}:{p.head}" not in p.notices:
+        return Step("DISPATCH", **step, mode="amend-spec", notice=f"spec-amend-{letter}",
+                    reason=f"the founder answered ({letter}), which needs a spec change")
+    return _notice(p, "spec-amend-missing", f"no spec pull request for ({letter})",
+                   text=f"The spec change for option ({letter}) wasn't opened. The run is linked.")
 
 
 def _fix(p: Pull, mode: str, why: str) -> Step | None:
@@ -185,7 +285,7 @@ def _ready(p: Pull, facts: Facts) -> Step | None:
 def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
     """(the step for this pull request or None, whether it is only waiting)."""
     if p.state == "halted":
-        return _notice(p, "halted", f"{p.build} halted"), False
+        return _halted(p, facts), False
     if p.state not in REVIEW_READY:
         about_this = facts.next_id == p.build
         if about_this and facts.next_kind in ("RESUME_BUILD", "START_BUILD"):
@@ -340,7 +440,17 @@ def changed_files(repo: str, number: int) -> tuple[str, ...] | None:
     return names if len(records) == total else None
 
 
-def _pull(repo: str, pr: dict, entry, auto_merge: bool = False) -> Pull:
+def spec_pull(repo: str, build: str, letter: str, head: str) -> tuple[int | None, str | None]:
+    """The answer's spec pull request, from ``spec/<id>-answer-<letter>-<head7>``: (number, state)."""
+    branch = f"spec/{build.lower()}-answer-{letter}-{head[:7]}"
+    prs = _items(repo, f"pulls?state=all&head={repo.split('/')[0]}:{branch}&per_page=100")
+    if not prs:
+        return None, None
+    pr = max(prs, key=lambda x: x["number"])
+    return pr["number"], "merged" if pr.get("merged_at") else pr["state"]
+
+
+def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "vedantgautam1") -> Pull:
     number, head = pr["number"], pr["head"]["sha"]
     raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
               f"repos/{repo}/contents/docs/v2/build/status/{entry.id}.json?ref={head}")
@@ -350,7 +460,11 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False) -> Pull:
     comments = _items(repo, f"issues/{number}/comments?per_page=100")
     by = {c: [x for x in comments if x["user"]["login"] in c] for c in (CODEX, (NOTICE_AUTHOR,))}
     nodes = review_threads(repo, number)
-    return Pull(
+    answers = tuple(
+        {"login": c["user"]["login"], "association": c.get("author_association"),
+         "body": c["body"], "created_at": c["created_at"]}
+        for c in comments if (c.get("body") or "").lstrip().lower().startswith("/answer"))
+    pull = Pull(
         number=number, build=entry.id, head=head, state=status.get("state"),
         ticks=int(status.get("ticks") or 0), ticks_allowed=int(entry.ticks or 0),
         checks=check_states(runs),
@@ -363,7 +477,15 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False) -> Pull:
         codex_comments=codex_comments_on(_items(repo, f"pulls/{number}/comments?per_page=100"), head)
         if auto_merge else 0,
         files=changed_files(repo, number) if auto_merge else None,
+        reason=status.get("halt_reason") or "",
+        options=tuple(str(o) for o in status.get("halt_options") or ()),
+        answers=answers, head_date=when, url=pr.get("html_url", ""),
     )
+    letter, _ = answer_of(pull, owner)
+    if letter and pull.state == "halted":
+        number_, state_ = spec_pull(repo, entry.id, letter, head)
+        pull = dataclasses.replace(pull, spec_pr=number_, spec_pr_state=state_)
+    return pull
 
 
 def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", auto_merge: bool = False) -> Facts:
@@ -379,7 +501,7 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
         ref = pr["head"]["ref"]
         entry = next((e for e in ladder if not e.gate and ladder.branch_for(e.id) == ref), None)
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
-            pulls.append(_pull(repo, pr, entry, auto_merge))
+            pulls.append(_pull(repo, pr, entry, auto_merge, owner))
     nxt: dict = {}
     if not pulls or any(p.state not in (*REVIEW_READY, "halted") for p in pulls):
         nxt = next_action.decide(ladder, facts_mod.gather(ladder, repo_dir, repo, owner),
@@ -402,8 +524,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     ladder = ladder_mod.load(args.ladder, spec_root=Path(args.ladder).parent)
-    step = decide(gather(ladder, Path(args.repo), args.github_repo, args.owner, args.ignore_run,
-                         switch_on(args.auto_merge)))
+    facts = dataclasses.replace(
+        gather(ladder, Path(args.repo), args.github_repo, args.owner, args.ignore_run,
+               switch_on(args.auto_merge)),
+        owner=args.owner)
+    for p in facts.pulls:  # B05M: every ignored /answer is logged, never acted on
+        for line in answer_of(p, args.owner)[1]:
+            print(line, file=sys.stderr)
+    step = decide(facts)
     print(json.dumps(step.as_dict(), indent=2))
     return 0
 
