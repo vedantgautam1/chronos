@@ -85,8 +85,12 @@ def test_the_autocommit_check_comes_before_the_folder_is_read(empty_dsn, tmp_pat
 
 def test_the_default_folder_in_a_source_checkout_applies_0001(empty_dsn):
     # Behaviour that must not change: green before and after this build.
+    # The default folder applies 0001 first, then every later real migration in
+    # number order (later builds add files: B10, option (a)).
+    real = sorted(p.name for p in MIGRATIONS.glob("*.sql"))
+    assert real[0] == "0001_foundation.sql"
     with psycopg.connect(empty_dsn, autocommit=True) as conn:
-        assert apply_migrations(conn) == ["0001_foundation.sql"]
+        assert apply_migrations(conn) == real
 
 
 # ---------------------------------------------------------------- packaging
