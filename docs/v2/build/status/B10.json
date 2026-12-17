@@ -1,8 +1,12 @@
 {
   "build": "B10",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "B10's new database file makes six of B09's existing tests fail, because they assume B09's file is the only one, and B10 may not edit them. How should this be cleared?",
+  "halt_options": [
+    "Spec change: let B10 edit B09's two migration test files so they stop assuming theirs is the only file, without weakening any check.",
+    "Spec change: a small fix build first makes B09's tests independent of later database files; then B10 resumes unchanged.",
+    "Pause B10 and leave its branch as it is for a later session."
+  ]
 }
