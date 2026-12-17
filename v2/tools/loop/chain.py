@@ -157,6 +157,8 @@ class Step:
     letter: str | None = None          # the founder's answer (B05M)
     spec_pr: int | None = None         # the merged spec pull request a CLEAR names
     text: str | None = None            # the notice's text, when chain.py writes it
+    why: str | None = None             # ticks-exhausted: what the last round left undone
+    ticks_allowed: int | None = None   # ticks-exhausted: the spec's ticks, for the halt write
 
     def as_dict(self) -> dict:
         return dataclasses.asdict(self)
@@ -166,10 +168,12 @@ def marker(kind: str, head: str) -> str:
     return f"<!-- chronos-chain:{kind}:{head} -->"
 
 
-def _notice(p: Pull, kind: str, reason: str, step: str = "NOTIFY", text: str | None = None) -> Step | None:
+def _notice(p: Pull, kind: str, reason: str, step: str = "NOTIFY", text: str | None = None,
+            **extra) -> Step | None:
     if f"{kind}:{p.head}" in p.notices:
         return None
-    return Step(step, build=p.build, pr=p.number, head=p.head, notice=kind, reason=reason, text=text)
+    return Step(step, build=p.build, pr=p.number, head=p.head, notice=kind, reason=reason, text=text,
+                **extra)
 
 
 def _clean(text: str, cap: int) -> str:
@@ -245,7 +249,8 @@ def _halted(p: Pull, facts: Facts) -> Step | None:
 
 def _fix(p: Pull, mode: str, why: str) -> Step | None:
     if p.ticks >= p.ticks_allowed:
-        return _notice(p, "ticks-exhausted", f"{why}, and all {p.ticks_allowed} ticks are used")
+        return _notice(p, "ticks-exhausted", f"{why}, and all {p.ticks_allowed} ticks are used",
+                       why=why, ticks_allowed=p.ticks_allowed)
     return Step("DISPATCH", build=p.build, mode=mode, pr=p.number, head=p.head, reason=why)
 
 
@@ -292,7 +297,8 @@ def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
             return Step("DISPATCH", build=p.build, mode="build", pr=p.number, head=p.head,
                         reason=f"status {p.state}, no run active: {facts.next_reason}"), False
         if about_this and facts.next_kind == "HALT":
-            return _notice(p, "ticks-exhausted", facts.next_reason), False
+            return _notice(p, "ticks-exhausted", facts.next_reason,
+                           why="its last round left it unfinished", ticks_allowed=p.ticks_allowed), False
         return None, True
     states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
     if "pending" in states:

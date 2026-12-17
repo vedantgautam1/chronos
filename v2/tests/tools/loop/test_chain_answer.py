@@ -240,3 +240,13 @@ def test_running_out_of_ticks_still_answers_notify_ticks_exhausted():
     p = pull(state="needs_review", checks={**GREEN, "lint": "fail"}, ticks=3)
     step = decide(facts(p))
     assert (step.kind, step.notice) == ("NOTIFY", "ticks-exhausted")
+
+
+def test_the_ticks_exhausted_step_carries_what_the_halt_write_needs():
+    p = pull(state="needs_review", checks={**GREEN, "lint": "fail"}, ticks=3)
+    step = decide(facts(p))
+    assert (step.why, step.ticks_allowed) == ("required checks failed: lint", 3)
+    building = pull(state="building", ticks=3)
+    step = decide(facts(building, next_kind="HALT", next_id="B10", next_reason="overrun"))
+    assert (step.notice, step.ticks_allowed) == ("ticks-exhausted", 3)
+    assert step.why == "its last round left it unfinished"
