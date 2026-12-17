@@ -12,11 +12,14 @@ touches:
   - v2/tools/loop/chain.py
   - v2/tools/loop/review_post.py                     # new
   - v2/tests/tools/loop/test_claude_review.py        # new
-may_modify_tests: []
+may_modify_tests:
+  - v2/tests/tools/loop/test_two_builders.py      # three tests that pin "until B05P" (amendment, 17 Dec)
 adds_dependencies: []
 ```
 
 # B05P — the Claude review mode
+
+*Amended 17 Dec 2026, raised by the builder at step 1 (builder rule 9). Three of B05L's merged tests pin what a Codex-built pull request does **until B05P**: a green one only waits, and none is ever dispatched or labelled. Those are exactly the answers this build changes. `v2/tests/tools/loop/test_two_builders.py` is now frozen, so B05P may edit it, but only as "Editing B05L's three tests" below says.*
 
 *Founder decision, 16 Dec 2026 (B05L approved). Codex-built pull requests are reviewed by Claude, Claude-built ones by Codex. The review's model tier follows the build's size: an S build is reviewed by Sonnet, an M build by Opus.*
 
@@ -54,6 +57,24 @@ adds_dependencies: []
      - a completed review with blocking findings → `NONE` ("waits: B05Q's runner fixes Codex-built pull requests");
      - clean → LABEL or MERGE, as for any build (B05H's conditions, with "Codex completed a review of the head" read as "the other vendor completed a review of the head").
 5. **v2-loop** dispatches `review` like any other mode.
+
+## Editing B05L's three tests (amendment)
+
+In `test_two_builders.py`, and nowhere else:
+
+- **`test_a_green_codex_pull_is_not_sent_to_codex`:**
+  - **now asserts:** `DISPATCH` with mode `review`;
+  - **still asserts:** never `REQUEST_REVIEW`.
+- **`test_the_reviewer_is_always_the_other_vendor`:**
+  - **Codex-built:** never `REQUEST_REVIEW`; a `DISPATCH` only with mode `review`; `LABEL` or `MERGE` only when the Claude review of the head is completed with no blocking finding, never on Codex's review alone.
+  - **Claude-built:** never mode `review`, as before.
+  - **The walk:** gains the Claude review states.
+- **`test_an_open_codex_pull_does_not_stop_the_claude_start`:** its Codex-built pull request is one already waiting, with its Claude review asked for. The assertion is unchanged: an open Codex-built pull request doesn't stop the Claude start.
+
+**Kept:**
+- **No weakening:** no other test there changes, and no assertion is removed or loosened beyond what's written here.
+- **Nothing hidden:** nothing is skipped or xfailed.
+- **Anything else is outside this amendment:** halt.
 
 ## Steps
 
