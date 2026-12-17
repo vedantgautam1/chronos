@@ -4,6 +4,25 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 17 Dec 2026 — B05P: the Claude review of Codex-built pull requests
+
+- **What now exists.** Report: `docs/v2/build/reports/B05P.md`.
+  - **v2-agent-build mode `review`,** for `builder: codex` builds only.
+    - **Model:** sonnet for size S, opus for M.
+    - **What the reviewer has:** no `gh` and no push. It checks out the head, runs everything itself and writes `.chronos-review.json`.
+  - **`review_post.py`,** a plain step copied from v2-build before the head is checked out. It checks that file and posts one review with `**[P0]**`…`**[P3]**` comments and a summary marker, all as github-actions[bot].
+  - **`chain.py`, for Codex-built pull requests:**
+    - green and unreviewed → `DISPATCH review`, once per head;
+    - blocking → a wait for B05Q's runner;
+    - clean → `LABEL`, or `MERGE` under B05H's conditions.
+
+    Only the bot's markers and threads count.
+  - **v2-loop** dispatches the review and marks the pull request.
+- **Spec amendment #141** lets B05P edit B05L's three "until B05P" tests. It was raised at step 1.
+- **Checks:** 1045 passed and 15 skipped, ruff clean, actionlint clean, guards clean with #141, dry-runs 7/7. Code 156 strict lines of Python plus 141 workflow lines; tests 161. Tick 1 of 3. Status `needs_review`.
+
+---
+
 ## 17 Dec 2026 — B05L: two builders on the ladder
 
 - **What now exists.** Report: `docs/v2/build/reports/B05L.md`.
