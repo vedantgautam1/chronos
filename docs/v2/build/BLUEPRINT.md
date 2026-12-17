@@ -592,14 +592,14 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B12 | Data I: bar schema, Parquet store, snapshot hash | M | Opus | loop | G1 |
 | B13 | Data II: validate and clean | M | Opus | loop | B12 |
 | B14 | Data III: the data door, seal guard, footprints | M | Opus | loop | B11, B13 |
-| B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | Opus | loop | B14 |
-| B16 | Costs: venue fee schedules, cost components, 2× and adverse-funding stress | M | Opus | loop | B11 |
+| B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | Sonnet | loop | B14 |
+| B16 | Costs: venue fee schedules, cost components, 2× and adverse-funding stress | M | Sonnet | loop | B11 |
 | B17 | Slippage and spread measurement method | S | Opus | loop | B16 |
 | B18 | Search-fragmentation warning | M | Opus | loop | B06, B11 |
 | B19 | Synthetic world generator | S | Opus | loop | B12 |
-| B20 | Touchstones as pre-registered fixtures (written down, not run) | M | Opus | loop (you approve its pull request) | B06, B19 |
-| B21 | Costs vs typical price moves by holding time (P-12) | S | Opus | loop | B15, B16 |
-| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | Opus | loop | B08 |
+| B20 | Touchstones as pre-registered fixtures (written down, not run) | M | Sonnet | loop (you approve its pull request) | B06, B19 |
+| B21 | Costs vs typical price moves by holding time (P-12) | S | Sonnet | loop | B15, B16 |
+| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | Sonnet | loop | B08 |
 | **G2** | **Foundations audit.** v1-vs-v2 parity table, sabotage run, blind re-derivation, doc sync, re-size | — | Opus | gate | B06–B22 |
 
 Three chains start independently here (statistics B06→B08, trial store B09→B11, data B12→B13), so a halt in one doesn't block the others. They join at the data door (B14).
@@ -608,38 +608,38 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | Opus | loop | G2 |
+| B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | Sonnet | loop | G2 |
 | B24 | Criterion (a): match v1's engine; five fill tests on two engines | M | Opus | loop | B23 |
-| B25 | Criterion (b): our cost model plugged into the engine | S | Opus | loop | B24 |
-| B26 | IBKR paper hookup on the Mac; find the nano contract | S | Opus | you+ (your accounts, your Mac) | B23 |
-| B27 | Criterion (e): paper-trade nano both ways; funding, fees, nano contract bars | M | Opus | you+ | B26 |
+| B25 | Criterion (b): our cost model plugged into the engine | S | Sonnet | loop | B24 |
+| B26 | IBKR paper hookup on the Mac; find the nano contract | S | Sonnet | you+ (your accounts, your Mac) | B23 |
+| B27 | Criterion (e): paper-trade nano both ways; funding, fees, nano contract bars | M | Sonnet | you+ | B26 |
 | B28 | Criterion (f): broker refuses an oversize order; a second connection can flatten | S | Opus | you+ | B27 |
-| B29 | Criterion (d): two strategies, two venues, one node | S | Opus | you+ | B27 |
-| B30 | Criterion (c): several days unattended, across a Monday re-login | S | Opus | you+ (calendar time) | B28, B29 |
-| B31 | Spike report | S | Opus | loop | B24, B25, B30 |
+| B29 | Criterion (d): two strategies, two venues, one node | S | Sonnet | you+ | B27 |
+| B30 | Criterion (c): several days unattended, across a Monday re-login | S | Sonnet | you+ (calendar time) | B28, B29 |
+| B31 | Spike report | S | Sonnet | loop | B24, B25, B30 |
 | **G3** | **Engine decision** (V2-D04 becomes final, or is re-argued) | — | Opus | gate | B31 |
 
 ### Phase 3 — Always-on collection (step 4) · cards in `BUILD_CARDS.md`
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B32 | Server up: hardening, Postgres, backups, UTC | M | Opus | you+ (you pay and click; Claude drives) | G3 |
+| B32 | Server up: hardening, Postgres, backups, UTC | M | Sonnet | you+ (you pay and click; Claude drives) | G3 |
 | B33 | Budget guard for paid APIs (V2-D41) | M | Opus | loop | G3 |
-| B34 | Collector frame: schedule, raw files and hashes, gap rows, alerts | M | Opus | loop | B32 |
-| B35 | Kraken trade recorder (V2-D26) | M | Opus | loop | B34 |
-| B36 | Kraken bulk trade files; side check against the recorder | M | Opus | you+ (one real file from you) | B35 |
-| B37 | News catalog import (AGPL licence), headline recorder | M | Opus | loop | B34 |
-| B38 | GDELT collector | S | Opus | loop | B34 |
-| B39 | Grok/X collector, both scorers logged | M | Opus | you+ (API keys) | B33, B37 |
-| B40 | Macro actuals with release times | S | Opus | loop | B34 |
-| B41 | IBKR spread snapshots (IB Gateway on the server) | M | Opus | you+ | B34 |
+| B34 | Collector frame: schedule, raw files and hashes, gap rows, alerts | M | Sonnet | loop | B32 |
+| B35 | Kraken trade recorder (V2-D26) | M | Sonnet | loop | B34 |
+| B36 | Kraken bulk trade files; side check against the recorder | M | Sonnet | you+ (one real file from you) | B35 |
+| B37 | News catalog import (AGPL licence), headline recorder | M | Sonnet | loop | B34 |
+| B38 | GDELT collector | S | Haiku | loop | B34 |
+| B39 | Grok/X collector, both scorers logged | M | Sonnet | you+ (API keys) | B33, B37 |
+| B40 | Macro actuals with release times | S | Sonnet | loop | B34 |
+| B41 | IBKR spread snapshots (IB Gateway on the server) | M | Sonnet | you+ | B34 |
 | **G4** | **Collection audit:** a week unattended, gap report, spend report | — | Opus | gate | B35–B41 |
 
 ### Phase 4 — The validation acceptance test (step 5) · cards in `BUILD_CARDS.md`
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | Opus | you+ (you download the files) | G2 |
+| B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | Haiku | you+ (you download the files) | G2 |
 | B43 | Screening wrapper: five fixes, every variant a counted trial | M | Opus | loop | G2 |
 | B44 | Look-ahead test kit: slice, warm-up, nudge | M | Opus | loop | B43 |
 | B45 | Null benchmark (V2-D21) with its four known-answer tests | M | Opus | loop | B43 |
@@ -648,10 +648,10 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 | B48 | Edge check II: neighbourhood, sealed-look confirm, warnings, one fixture per test | M | Opus | loop | B45, B47 |
 | B49 | Change check with its fixtures (V2-D32) | M | Opus | loop | B47 |
 | B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check | M | Opus | loop | G2 |
-| B51 | Run the touchstones against their pre-registered verdicts | M | Opus | loop | G3, B44, B48, B50 |
+| B51 | Run the touchstones against their pre-registered verdicts | M | Sonnet | loop | G3, B44, B48, B50 |
 | B52 | Planted-edge calibration: write the criteria (before running) | S | Opus | you+ (you approve the criteria) | B48 |
 | B53 | Planted-edge calibration: run it, pick the rule by the written criteria | M | Opus | loop (long compute) | B51, B52 |
-| B54 | Acceptance report | S | Opus | loop | B49, B53 |
+| B54 | Acceptance report | S | Sonnet | loop | B49, B53 |
 | **G5** | **Acceptance test passed** → V2-D08 stops being conditional. Blind re-derivation required | — | Opus | gate (protected) | B42, B54 |
 
 **Sequencing rule (V2-D50).** Phase 2 needs you and a week of calendar time. So the loop doesn't sit idle, builds B43–B50 don't depend on the engine and may run while phases 2–3 wait on you. B51–B54 wait for G3. Nothing from phase 4 is *trusted* until G5.

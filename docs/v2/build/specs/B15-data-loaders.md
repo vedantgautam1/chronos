@@ -2,7 +2,7 @@
 id: B15
 title: Data IV — file loaders (Kraken candles, Bitstamp minute set)
 size: S
-model: opus
+model: sonnet
 who: loop
 needs: [B14]
 ticks: 2
