@@ -22,6 +22,8 @@ adds_dependencies: []
 
 *Founder priority, 16 Dec 2026, items 2 and 3 of the founder's B05K request (split off: see B05K). The halt format below is builder rule 9, amended by the same spec pull request.*
 
+*Amended 16 Dec, during the build (the builder's halt point, raised early). Deliver 2 and known answer 2 asked `chain.py` to print a new step, `HALT`, where it prints `NOTIFY ticks-exhausted` today. Three tests in B05G's frozen `test_chain.py` pin `NOTIFY ticks-exhausted`. So the chain's answer stays as it is, and v2-loop's Act step turns that notice into the halt write. For the founder the result is unchanged: a real halt with the two tick options, then the plain notice.*
+
 ## Why
 
 1. **The halt notice says nothing useful.** Today it reads "B08 halted on #121 (b9353fe). Its status file says why." The reason and options sit in a JSON file, written for a reviewer. B08's ran to about 250 words of library internals [Certain — `status/B08.json` at `b9353fe`].
@@ -52,7 +54,7 @@ adds_dependencies: []
    - **It's cleaned:** text in backticks loses the backticks; anything shaped like a path (a `/` and a file extension, or a known extension such as `.py`, `.md`, `.json`, `.yaml`, `.yml`, `.toml`) becomes "a file"; no other link.
    - **It's capped:** the reason at 50 words and each option at 25, cut at a word with "…". With three options, the whole notice stays under 150 words.
    - **With no options:** it says "No options were given: reply on this pull request." and offers no `/answer`.
-2. **Running out of ticks becomes a halt.** Where the chain now posts "ticks-exhausted" (a fix round with all ticks used, or next_action's HALT), it prints a new step, `HALT`. v2-loop runs `branch_ops.py halt` for it.
+2. **Running out of ticks becomes a halt.** `chain.py` still answers `NOTIFY ticks-exhausted` where it does today: a fix round with all ticks used, or next_action's HALT. B05G's frozen tests pin that answer. v2-loop's Act step no longer posts that notice: it runs `branch_ops.py halt` for it instead.
    - **What's written:** the status on `claude/<id>` becomes `halted`, with:
      - the reason: "This build used all N of its ticks without finishing (<why>). Should it get more?";
      - the options: "Spec change: give this build one more tick." and "Spec change: give this build two more ticks.".
@@ -111,7 +113,7 @@ adds_dependencies: []
      - **an unknown letter;**
      - **an answer older than the head;**
      - **an answer on a build that isn't halted.**
-   - A fix round with no ticks left → `HALT`, not `NOTIFY`.
+   - A fix round with no ticks left still gives `NOTIFY ticks-exhausted` (B05G's frozen tests). The dry-run below shows v2-loop turning it into the halt.
 3. **`test_branch_ops_clear.py`,** on a real temporary repository with a bare origin:
    - `clear` gives `building`, null reason, the RECORD first, the old options kept, `ticks` unchanged, the trailer, and the lock released;
    - `halt` (ticks) gives the stated reason and the two options.
