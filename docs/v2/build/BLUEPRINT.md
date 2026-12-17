@@ -578,6 +578,7 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05I |
 | B05K | v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round | M | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05J |
 | B05M | A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one | M | Opus | you+ (by hand: it changes .github/, v2/tools/loop and the handbook; added 16 Dec) | B05K |
+| B05N | The loop re-dispatches a merge record that never happened (Codex P2 on #95) | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05M |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
