@@ -51,6 +51,15 @@ ignored and logged. An option with no spec change -> CLEAR; one that begins
 ``spec/<id>-answer-<letter>-<head7>``: merged -> CLEAR, closed -> a notice.
 Running out of ticks still answers NOTIFY ticks-exhausted (B05G's frozen tests);
 v2-loop turns that notice into a halt written to the status file.
+
+A merge that was never recorded (B05N, Codex's P2 on #95). A v2-record-merge
+run that is cancelled, times out or fails leaves the build ``needs_review`` on
+v2-build. ``merged_unrecorded`` reads every ``claude/*`` pull request of this
+repository merged into v2-build in the last ``RECORD_DAYS`` days. One whose
+status still says ``needs_review``, with no ``doc/<id>-merged`` pull request
+open and no record run active, is unrecorded. For the oldest, right after the
+emergency stop: RECORD once per merge commit (v2-loop dispatches the record),
+then, if it is still unrecorded, the notice ``record-failed`` once.
 """
 
 from __future__ import annotations
@@ -88,13 +97,15 @@ REQUIRED_CHECKS = (
 )
 CODEX = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
 NOTICE_AUTHOR = "github-actions[bot]"
-STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR")
+STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR", "RECORD")
 MERGEABLE_SIZES = ("S", "M")
 REVIEW_READY = ("needs_review",)
 MAX_THREAD_PAGES = 20
 PASS = {"success", "neutral", "skipped"}
 STATE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->", re.DOTALL)
 MARK = re.compile(r"<!-- chronos-chain:([a-z-]+):([0-9a-f]{40}) -->")
+RECORD_DAYS = 7
+BUILD_REF = re.compile(r"claude/(b\d+[a-z]?)")
 BADGE = re.compile(r"!\[(P[01]) Badge\]")
 ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
 SPEC_CHANGE = branch_ops.SPEC_CHANGE
@@ -133,6 +144,19 @@ class Pull:
 
 
 @dataclass(frozen=True)
+class Merged:
+    """A build pull request merged into v2-build lately, and whether it was recorded (B05N)."""
+
+    number: int
+    build: str
+    merge_sha: str
+    merged_at: str                     # ISO 8601, UTC
+    status: str | None                 # status/<id>.json's state on v2-build
+    record_pr_open: bool = False       # doc/<id>-merged is open
+    notices: frozenset[str] = frozenset()  # "kind:sha" markers by this workflow on that pull request
+
+
+@dataclass(frozen=True)
 class Facts:
     halt_open: bool
     agent_build_active: bool
@@ -143,6 +167,8 @@ class Facts:
     auto_merge: bool = False
     codeowners: str | None = None      # v2-build's CODEOWNERS; None: unreadable
     owner: str = "vedantgautam1"       # the only account whose /answer counts (B05M)
+    merged: tuple[Merged, ...] = ()    # recent merges, recorded or not (B05N)
+    record_run_active: bool = False    # a v2-record-merge run queued or in progress
 
 
 @dataclass(frozen=True)
@@ -316,10 +342,31 @@ def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
     return None, True
 
 
+def _record(facts: Facts) -> Step | None:
+    """B05N: the oldest merge never recorded: RECORD once, then record-failed once."""
+    if facts.record_run_active:
+        return None
+    for m in sorted(facts.merged, key=lambda m: (m.merged_at, m.number)):
+        if m.status != "needs_review" or m.record_pr_open:
+            continue
+        if f"record-asked:{m.merge_sha}" not in m.notices:
+            return Step("RECORD", build=m.build, pr=m.number, head=m.merge_sha, notice="record-asked",
+                        reason=f"#{m.number} ({m.build}) merged at {m.merged_at} and is not recorded")
+        if f"record-failed:{m.merge_sha}" not in m.notices:
+            return Step("NOTIFY", build=m.build, pr=m.number, head=m.merge_sha, notice="record-failed",
+                        reason="the record was retried once and is still missing",
+                        text=f"The merge record for {m.build} (#{m.number}) didn't happen after a retry. "
+                             "Record it by hand (rule 6).")
+    return None
+
+
 def decide(facts: Facts) -> Step:
     """The chain's next step, and why, in one line of plain words."""
     if facts.halt_open:
         return Step("NONE", reason="an issue labelled chronos-halt is open")
+    record = _record(facts)
+    if record is not None:
+        return record
     if facts.agent_build_active:
         return Step("NONE", reason="a v2-agent-build run is in progress or queued")
     waiting = []
@@ -494,16 +541,50 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     return pull
 
 
+def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: datetime) -> tuple[Merged, ...]:
+    """Every claude/* pull request of this repository merged into v2-build in the
+    last RECORD_DAYS days, with its status on this checkout (B05N)."""
+    since = now.timestamp() - RECORD_DAYS * 86400
+    open_refs = {p["head"]["ref"] for p in open_pulls if (p["head"].get("repo") or {}).get("full_name") == repo}
+    out = []
+    for pr in _items(repo, "pulls?state=closed&base=v2-build&sort=updated&direction=desc&per_page=100"):
+        when, head = pr.get("merged_at"), pr["head"]
+        ref = BUILD_REF.fullmatch(head.get("ref") or "")
+        if not when or ref is None or (head.get("repo") or {}).get("full_name") != repo:
+            continue
+        if datetime.fromisoformat(when).timestamp() < since:
+            continue
+        build = ref.group(1).upper()
+        path = Path(repo_dir) / f"docs/v2/build/status/{build}.json"
+        status = json.loads(path.read_text()).get("state") if path.is_file() else None
+        notices: frozenset[str] = frozenset()
+        if status == "needs_review":
+            comments = _items(repo, f"issues/{pr['number']}/comments?per_page=100")
+            notices = notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR])
+        out.append(Merged(number=pr["number"], build=build, merge_sha=pr["merge_commit_sha"], merged_at=when,
+                          status=status, record_pr_open=f"doc/{ref.group(1)}-merged" in open_refs,
+                          notices=notices))
+    return tuple(out)
+
+
+def _runs_active(repo: str, workflow: str, ignore_run: str = "") -> bool:
+    active = False
+    for status in ("queued", "in_progress", "waiting", "pending", "requested"):
+        runs = json.loads(_gh("api", f"repos/{repo}/actions/workflows/{workflow}/runs"
+                                      f"?status={status}&per_page=100"))["workflow_runs"]
+        active = active or any(str(r["id"]) != str(ignore_run) for r in runs)
+    return active
+
+
 def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", auto_merge: bool = False) -> Facts:
     if halt_from_timelines(repo, owner):
         return Facts(halt_open=True, agent_build_active=False, pulls=())
-    active = False
-    for status in ("queued", "in_progress", "waiting", "pending", "requested"):
-        runs = json.loads(_gh("api", f"repos/{repo}/actions/workflows/v2-agent-build.yml/runs"
-                                      f"?status={status}&per_page=100"))["workflow_runs"]
-        active = active or any(str(r["id"]) != str(ignore_run) for r in runs)
+    active = _runs_active(repo, "v2-agent-build.yml", ignore_run)
+    open_pulls = _items(repo, "pulls?state=open&base=v2-build&per_page=100")
+    merged = merged_unrecorded(repo, repo_dir, open_pulls, datetime.now(UTC))
+    record_active = any(m.status == "needs_review" for m in merged) and _runs_active(repo, "v2-record-merge.yml")
     pulls = []
-    for pr in sorted(_items(repo, "pulls?state=open&base=v2-build&per_page=100"), key=lambda p: p["number"]):
+    for pr in sorted(open_pulls, key=lambda p: p["number"]):
         ref = pr["head"]["ref"]
         entry = next((e for e in ladder if not e.gate and ladder.branch_for(e.id) == ref), None)
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
@@ -515,7 +596,8 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
     owners = Path(repo_dir) / ".github/CODEOWNERS"
     return Facts(halt_open=False, agent_build_active=active, pulls=tuple(pulls),
                  next_kind=nxt.get("kind"), next_id=nxt.get("id"), next_reason=nxt.get("reason", ""),
-                 auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None)
+                 auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None,
+                 merged=merged, record_run_active=record_active)
 
 
 def main(argv: list[str] | None = None) -> int:
