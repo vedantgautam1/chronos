@@ -4,7 +4,7 @@ title: "Two builders on the ladder: a build is Claude's or Codex's, one in fligh
 size: M
 model: opus
 who: founder          # run by hand: it changes v2/tools/loop (16 Dec)
-needs: [B05M]          # built after B05N (#131), which also changes chain.py
+needs: [B05N]
 ticks: 3
 touches:
   - v2/tools/loop/ladder.py

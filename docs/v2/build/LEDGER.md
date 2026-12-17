@@ -39,13 +39,14 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | 1–2 | 1 | | | | | 2026-12-16 22:20 |
 | B05K | v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round | M | 2–3 | 1 | | | | | 2026-12-17 00:16 |
 | B05M | A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one | M | 2–3 | 1 | | | | | 2026-12-17 01:00 |
+| B05N | The loop re-dispatches a merge record that never happened (Codex P2 on #95) | S | 1–2 | 1 | | | | | |
 | B05L | Two builders on the ladder: a build is Claude's or Codex's, one in flight each, and the reviewer is always the other vendor | M | 2–3 | 1 | | | | | |
 | B05P | A Claude review mode for Codex-built pull requests: findings posted as a review with severity tags, read by the chain; the review's model follows the build's size | M | 2–3 | 1 | | | | | |
 | B05Q | Codex builds on the VPS: a plain runner does every git step, Codex (ChatGPT sign-in, no API key) only writes code, and never sees a GitHub credential | M | 2–3 | 1 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | | | | | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | | | | | 2026-12-16 20:15 |
-| B08 | Statistics III: cross-checks against three outside libraries | S | 1–2 | 1 | | | | | |
+| B08 | Statistics III: cross-checks against three outside libraries | S | 1–2 | 1 | | | | | 2026-12-16 23:09 |
 | B09 | Trial store I: Postgres harness, migrations, append-only, audit | M | 2–3 | 1 | 1 | 2 — r1 **PASS**; r2 **PASS** (docs-only sync before merging v2-build) | 220 / 363 (strict; raw 330 / 536) ✦ | none | 2026-12-15 14:58 ✦ |
 | B09A | The migration runner refuses a missing or empty folder, ships its SQL in the package, and requires autocommit | S | 1–2 | 1 | | | | | 2026-12-15 18:11 |
 | B10 | Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N | M | 2–3 | 1 | | | | | |
