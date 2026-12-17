@@ -4,6 +4,19 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 17 Dec 2026 — B05L: two builders on the ladder
+
+- **What now exists.** Report: `docs/v2/build/reports/B05L.md`.
+  - **A ladder field, `builder: claude | codex`.** It defaults to claude, and no entry carries it yet. The loaded ladder also holds each spec's `touches`.
+  - **`next_action.decide(..., builder=)`:**
+    - one build in flight per builder;
+    - a start waits while the other builder's build in flight shares a path with it, not counting the CHANGELOG, LEDGER, status files or reports;
+    - the answers for today's all-Claude ladder are unchanged.
+  - **`chain.py` routes by builder.** Codex-built pull requests only wait: no build or fix round from the chain, and never a Codex review, because the reviewer is always the other vendor. The Claude review is B05P. Only Claude-built pull requests stop the fallback start.
+- **Checks:** 1023 passed and 15 skipped, ruff clean, guards clean. The other-vendor walk covers 288 cases. Code 66 strict lines, tests 153. Tick 1 of 3. Status `needs_review`.
+
+---
+
 ## 17 Dec 2026 — B05N: a merge record that never happened is retried
 
 - **What now exists.** Report: `docs/v2/build/reports/B05N.md`.
