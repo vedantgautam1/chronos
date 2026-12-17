@@ -11,10 +11,14 @@ touches:
   - v2/src/chronos2/mnemosyne/**
   - v2/tests/mnemosyne/**
   - docs/v2/COMPONENTS.md
-may_modify_tests: []
+may_modify_tests:
+  - v2/tests/mnemosyne/test_store_migrate.py
+  - v2/tests/mnemosyne/test_store_migrate_b09a.py
 ```
 
 # B10 — Trial store II
+
+*Amended 17 Dec 2026 — the founder's answer to B10's halt, option (a): "Spec change: let B10 edit B09's two migration test files so they stop assuming theirs is the only file, without weakening any check." B10 may now edit `v2/tests/mnemosyne/test_store_migrate.py` and `v2/tests/mnemosyne/test_store_migrate_b09a.py`, and only so that they stop assuming `0001_foundation.sql` is the only file in `v2/migrations/` (see "Editing B09's two migration tests" below).*
 
 ## Why
 The single most valuable number v1 produced was a count: the same strategy scored 0.563 when treated as one try and 0.054 once its 280 tries were counted [Certain — v1 fixture]. This build makes that count impossible to get wrong by accident: a result can't be stored without a hypothesis written first, every try says whether it was a search or a check, and the same try filed twice counts once.
@@ -36,6 +40,9 @@ The single most valuable number v1 produced was a count: the same strategy score
   - `trial_id = content_hash({hypothesis_id, trial_key})`.
   - A trial's free-text `note` is in none of the trial ids. Registering the same trial twice returns the first record and doesn't change N.
 - v1's JSONL records are never imported.
+
+## Editing B09's two migration tests (amendment, option (a))
+`test_store_migrate.py` and `test_store_migrate_b09a.py` may be edited only so that they stop assuming B09's `0001_foundation.sql` is the only file in `v2/migrations/`. No check is weakened: every test keeps checking the same behaviour at least as strictly; no test or assertion is removed, nothing is skipped or xfailed. Any other change to them is outside this amendment: halt.
 
 ## Deliver
 1. `0002_ontology.sql`: tables `mnemosyne.hypothesis`, `mnemosyne.trial`, `mnemosyne.trial_event`, all append-only with row hashes and journal lines (B09's machinery); `trial.kind` a Postgres enum; `trial.hypothesis_id` a foreign key (no orphan trials); `trial_id` the primary key; `trial_key` stored and indexed; `trial_event.state` in `started|completed|pruned|errored|partial`, at most one terminal event per trial (a unique index), and `started` written in the same transaction as the trial row.

@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +34,9 @@ ACTIONS = (
 )
 
 DEFAULT_LADDER = "docs/v2/build/LADDER.yaml"
+# B05L: what two builders' builds may both touch: the records every build writes.
+RECORD_FILES = ("docs/v2/CHANGELOG.md", "docs/v2/build/LEDGER.md", "docs/v2/build/status/**",
+                "docs/v2/build/reports/**")
 
 
 class LoopError(RuntimeError):
@@ -52,8 +56,13 @@ class Action:
         return {**dataclasses.asdict(self), "waiting_on_founder": list(self.waiting_on_founder)}
 
 
-def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime) -> Action:
-    """The first thing the loop should do, and why, in one line of plain words."""
+def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime, builder: str = "claude") -> Action:
+    """The first thing the loop should do, and why, in one line of plain words.
+
+    B05L: for one builder. Only its builds are started, resumed, reviewed or
+    counted in flight (gates and the founder's builds are Claude's); every
+    build counts for ``needs``. A start waits while the other builder's build
+    in flight touches a path this one touches."""
     if facts.halted:
         return Action(
             "NONE",
@@ -74,11 +83,15 @@ def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime) -> Action:
     waiting: list[str] = []
     in_flight: list = []
     actionable: Action | None = None
+    others = [e for e in ladder if not e.gate and e.builder != builder and not e.needs_the_founder
+              and not _is_done(e, facts) and _in_flight(e, facts)]
 
     for entry in ladder:
         if _is_done(entry, facts):
             continue
         if not all(_is_done_id(need, ladder, facts) for need in entry.needs):
+            continue
+        if (entry.builder if not entry.gate else "claude") != builder:
             continue
 
         if entry.gate:
@@ -94,6 +107,8 @@ def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime) -> Action:
             continue
         else:
             action = _for_parked_or_start(entry, ladder, facts, now)
+            if action.kind == "START_BUILD":
+                action = _shares_paths(entry, others) or action
 
         if action.kind == "WAIT_FOUNDER":
             waiting.append(entry.id)
@@ -122,6 +137,32 @@ def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime) -> Action:
 
 
 # --------------------------------------------------------------------------
+
+
+def _glob(pattern: str) -> re.Pattern:
+    """``**`` crosses folders, ``*`` and ``?`` don't (as in the spec's touches)."""
+    parts = re.split(r"(\*\*|\*|\?)", pattern)
+    table = {"**": ".*", "*": "[^/]*", "?": "[^/]"}
+    return re.compile("".join(table.get(p, re.escape(p)) for p in parts))
+
+
+def _overlap(a: str, b: str) -> bool:
+    return a == b or bool(_glob(a).fullmatch(b)) or bool(_glob(b).fullmatch(a))
+
+
+def _shared(mine: tuple[str, ...], theirs: tuple[str, ...]) -> bool:
+    def own(paths):
+        return [p for p in paths if not any(_overlap(r, p) for r in RECORD_FILES)]
+    return any(_overlap(a, b) for a in own(mine) for b in own(theirs))
+
+
+def _shares_paths(entry, others) -> Action | None:
+    """B05L: a start waits while the other builder's build in flight touches what it touches."""
+    for other in others:
+        if _shared(entry.touches, other.touches):
+            return Action("NONE", entry.id,
+                          reason=f"{entry.id} waits: it touches what {other.id} ({other.builder}) touches.")
+    return None
 
 
 def _with_waiting(action: Action, waiting: list[str]) -> Action:
@@ -327,6 +368,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=".")
     parser.add_argument("--github-repo", default="vedantgautam1/chronos")
     parser.add_argument("--owner", default="vedantgautam1")
+    parser.add_argument("--builder", default="claude", choices=ladder_mod.BUILDERS)
     args = parser.parse_args(argv)
 
     import facts as facts_mod
@@ -334,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
     repo_dir = Path(args.repo)
     ladder = ladder_mod.load(args.ladder, spec_root=Path(args.ladder).parent)
     gathered = facts_mod.gather(ladder, repo_dir, args.github_repo, args.owner)
-    action = decide(ladder, gathered, datetime.now(UTC))
+    action = decide(ladder, gathered, datetime.now(UTC), builder=args.builder)
     payload = action.as_dict()
     if gathered.unknown:
         payload["notes"] = [
