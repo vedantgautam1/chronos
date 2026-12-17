@@ -12,6 +12,7 @@ touches:
   - v2/tools/loop/chain.py
   - v2/tools/loop/review_post.py                     # new
   - v2/tests/tools/loop/test_claude_review.py        # new
+  - v2/tests/tools/loop/test_two_builders.py        # the three tests below (amendment, 17 Dec)
 may_modify_tests:
   - v2/tests/tools/loop/test_two_builders.py      # three tests that pin "until B05P" (amendment, 17 Dec)
 adds_dependencies: []
