@@ -119,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--head", required=True)
     parser.add_argument("--file", required=True)
-    parser.add_argument("--model", required=True)
+    parser.add_argument("--tier", required=True, help="the reviewer's model")
     parser.add_argument("--size", required=True)
     args = parser.parse_args(argv)
     base = f"repos/{args.repo}"
@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     for comment in loose:
         _gh("api", "-X", "POST", f"{base}/pulls/{args.pr}/comments", "--input", "-", input=json.dumps(comment))
     _gh("api", "-X", "POST", f"{base}/issues/{args.pr}/comments", "--input", "-",
-        input=json.dumps({"body": summary(findings, args.head, args.model, args.size)}))
+        input=json.dumps({"body": summary(findings, args.head, args.tier, args.size)}))
     print(f"Posted the Claude review of {args.head[:7]} on #{args.pr}: {len(findings)} finding(s).")
     return 0
 

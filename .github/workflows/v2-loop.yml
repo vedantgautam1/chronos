@@ -220,7 +220,7 @@ jobs:
           head=$(field head); notice=$(field notice); reason=$(field reason)
           letter=$(field letter); text=$(field text)
           case "$notice" in
-            ready-to-merge) what="#$pr ($build) is ready to merge: required checks green, Codex found no P0/P1 on ${head:0:7}."
+            ready-to-merge) what="${text:-#$pr ($build) is ready to merge: required checks green, Codex found no P0/P1 on ${head:0:7}.}"
               case "$reason" in "not merged automatically"*) what="$what AUTO_MERGE is on, but it was $reason." ;; esac ;;
             halted) what="$build halted on #$pr (${head:0:7}). Its status file says why." ;;
             ticks-exhausted) what="$build on #$pr has used all its ticks: $reason. The loop has stopped working on it." ;;
@@ -241,6 +241,14 @@ jobs:
             gh pr comment "$pr" --repo "$R" --body "$(printf 'Writing the spec change for option (%s) of the halt on %s.\n\n<!-- chronos-chain:%s:%s -->' \
               "$letter" "${head:0:7}" "$notice" "$head")"
             echo "Dispatched v2-agent-build: $build, amend-spec ($letter)."
+            exit 0
+          fi
+          if [ "$kind" = DISPATCH ] && [ "$mode" = review ]; then
+            # B05P: the Claude review of a Codex-built pull request, once per head (the marker).
+            gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode=review
+            gh pr comment "$pr" --repo "$R" --body "$(printf 'Asked for the Claude review of %s (%s is Codex-built; the reviewer is always the other vendor).\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' \
+              "${head:0:7}" "$build" "$run_url" "$notice" "$head")"
+            echo "Dispatched v2-agent-build: $build, review."
             exit 0
           fi
           if [ "$kind" = DISPATCH ]; then

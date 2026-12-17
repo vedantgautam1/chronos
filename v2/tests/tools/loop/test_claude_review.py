@@ -54,7 +54,7 @@ def run_post(tmp_path, monkeypatch, data, gh=None):
     f = tmp_path / "review.json"
     f.write_text(json.dumps(data))
     code = review_post.main(["--repo", "o/r", "--pr", "9", "--head", HEAD, "--file", str(f),
-                             "--model", "sonnet", "--size", "S"])
+                             "--tier", "sonnet", "--size", "S"])
     return code, gh
 
 
@@ -107,7 +107,7 @@ def test_an_unreadable_file_posts_nothing(tmp_path, monkeypatch):
     gh = FakeGh()
     monkeypatch.setattr(review_post, "_gh", gh)
     code = review_post.main(["--repo", "o/r", "--pr", "9", "--head", HEAD, "--file", str(tmp_path / "none.json"),
-                             "--model", "opus", "--size", "M"])
+                             "--tier", "opus", "--size", "M"])
     assert code != 0 and gh.posts == []
 
 
