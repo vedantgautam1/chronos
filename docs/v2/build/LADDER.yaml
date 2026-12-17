@@ -12,10 +12,6 @@
 #   needs     ids that must be done first; every one appears earlier in this file
 #   spec      path to the full spec, or `card` when only a card exists yet (BUILD_CARDS.md)
 #   ticks     build ticks allowed before the loop halts for an overrun (S: 2, M: 3)
-#   builder   claude | codex   optional; missing means claude (B05L). Who writes the code: Claude through
-#             v2-agent-build, or Codex through the runner on the VPS (B05Q). The reviewer is always the
-#             other vendor. One build in flight per builder, and two builders' builds in flight never
-#             share a path in their specs' touches (the CHANGELOG, LEDGER, status files and reports aside).
 #
 # Rules the script enforces (specs/B03-loop-core.md has the full decision table)
 #   - A build is done when its status file with state `merged` is on the build branch.
@@ -27,7 +23,7 @@
 #     doesn't block loop builds whose needs are met.
 #   - who: founder entries are never started by the loop; they are listed as "waiting on you".
 #   - a build with spec: card can't start; the loop halts once and asks for its spec to be written.
-#   - one active build at a time per builder: while a build is open and not halted, the loop finishes it first.
+#   - one active build at a time: while a build is open and not halted, the loop finishes it first.
 #     A halted build is parked and blocks only the builds that need it.
 #   - branch for a build is exactly <branch_prefix><id in lower case>, e.g. claude/b06.
 #   - every action first takes the lock branch lock/<id>; a lock older than claim_hours is stale.

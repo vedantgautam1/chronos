@@ -13,6 +13,7 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
     - a start waits while the other builder's build in flight shares a path with it, not counting the CHANGELOG, LEDGER, status files or reports;
     - the answers for today's all-Claude ladder are unchanged.
   - **`chain.py` routes by builder.** Codex-built pull requests only wait: no build or fix round from the chain, and never a Codex review, because the reviewer is always the other vendor. The Claude review is B05P. Only Claude-built pull requests stop the fallback start.
+- **Not here:** the LADDER header's line for the field. The guards refuse the ladder from a build branch, so it's in spec PR `spec/b05l-ladder-header`.
 - **Checks:** 1023 passed and 15 skipped, ruff clean, guards clean. The other-vendor walk covers 288 cases. Code 66 strict lines, tests 153. Tick 1 of 3. Status `needs_review`.
 
 ---
