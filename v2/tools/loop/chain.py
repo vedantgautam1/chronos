@@ -60,6 +60,15 @@ status still says ``needs_review``, with no ``doc/<id>-merged`` pull request
 open and no record run active, is unrecorded. For the oldest, right after the
 emergency stop: RECORD once per merge commit (v2-loop dispatches the record),
 then, if it is still unrecorded, the notice ``record-failed`` once.
+
+Two builders (B05L). A pull request is Claude's or Codex's, as its ladder
+entry's ``builder`` says. Claude-built ones go through the order above. For a
+Codex-built one the chain never dispatches a build or fix round (Codex's
+runner on the VPS does those, B05Q) and never asks Codex to review it: the
+reviewer is always the other vendor, and the Claude review mode is B05P. Until
+then it only waits. Halted, it is answered like any other. Only Claude-built
+pull requests stop the fallback start, and the start asks next_action for
+Claude's builds.
 """
 
 from __future__ import annotations
@@ -141,6 +150,7 @@ class Pull:
     url: str = ""                      # the pull request's link
     spec_pr: int | None = None         # the answer's spec pull request, if one exists
     spec_pr_state: str | None = None   # open | merged | closed
+    builder: str = "claude"            # the ladder entry's builder (B05L)
 
 
 @dataclass(frozen=True)
@@ -360,6 +370,18 @@ def _record(facts: Facts) -> Step | None:
     return None
 
 
+def _other_vendor_wait(p: Pull) -> str:
+    """B05L: why a Codex-built pull request is only waiting."""
+    if p.state not in REVIEW_READY:
+        return "Codex's runner works on it (B05Q)"
+    states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
+    if "fail" in states:
+        return "a check failed; Codex's runner fixes it (B05Q)"
+    if "pending" in states:
+        return "checks"
+    return "waits: the Claude review mode is B05P"
+
+
 def decide(facts: Facts) -> Step:
     """The chain's next step, and why, in one line of plain words."""
     if facts.halt_open:
@@ -369,20 +391,28 @@ def decide(facts: Facts) -> Step:
         return record
     if facts.agent_build_active:
         return Step("NONE", reason="a v2-agent-build run is in progress or queued")
-    waiting = []
+    waiting, others = [], []
     for p in facts.pulls:
+        if p.builder != "claude":  # B05L: Codex-built
+            step = _halted(p, facts) if p.state == "halted" else None
+            if step is not None:
+                return step
+            others.append(f"#{p.number} ({_other_vendor_wait(p)})")
+            continue
         step, wait = _for_pull(p, facts)
         if step is not None:
             return step
         if wait:
             waiting.append(f"#{p.number}")
+    also = f"; Codex-built: {', '.join(others)}" if others else ""
     if waiting:
-        return Step("NONE", reason=f"waiting on {', '.join(waiting)} (checks or Codex)")
-    if facts.pulls:
-        return Step("NONE", reason="every open build pull request has been dealt with")
-    if facts.next_kind in ("START_BUILD", "RESUME_BUILD") and facts.next_id:
+        return Step("NONE", reason=f"waiting on {', '.join(waiting)} (checks or Codex){also}")
+    if len(others) < len(facts.pulls):
+        return Step("NONE", reason=f"every open build pull request has been dealt with{also}")
+    if (facts.next_kind in ("START_BUILD", "RESUME_BUILD") and facts.next_id
+            and facts.next_id not in {p.build for p in facts.pulls}):
         return Step("DISPATCH", build=facts.next_id, mode="build", reason=facts.next_reason)
-    return Step("NONE", reason=f"next_action: {facts.next_kind} {facts.next_reason}".strip())
+    return Step("NONE", reason=f"next_action: {facts.next_kind} {facts.next_reason}".strip() + also)
 
 
 # ------------------------------------------------------------------- reading
@@ -533,6 +563,7 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
         reason=status.get("halt_reason") or "",
         options=tuple(str(o) for o in status.get("halt_options") or ()),
         answers=answers, head_date=when, url=pr.get("html_url", ""),
+        builder=getattr(entry, "builder", "claude"),
     )
     letter, _ = answer_of(pull, owner)
     if letter and pull.state == "halted":
@@ -590,7 +621,8 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
             pulls.append(_pull(repo, pr, entry, auto_merge, owner))
     nxt: dict = {}
-    if not pulls or any(p.state not in (*REVIEW_READY, "halted") for p in pulls):
+    own = [p for p in pulls if p.builder == "claude"]  # B05L: Claude's start, Claude's pull requests
+    if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
         nxt = next_action.decide(ladder, facts_mod.gather(ladder, repo_dir, repo, owner),
                                  datetime.now(UTC)).as_dict()
     owners = Path(repo_dir) / ".github/CODEOWNERS"
