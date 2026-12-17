@@ -9,6 +9,9 @@ import itertools
 
 import psycopg
 import pytest
+from ontology_cases import GRID, HYPOTHESIS, trial_inputs
+
+from chronos2.mnemosyne.audit import audit
 from chronos2.mnemosyne.ids import hypothesis_id, trial_id, trial_key
 from chronos2.mnemosyne.ontology import (
     UnknownHypothesis,
@@ -20,9 +23,6 @@ from chronos2.mnemosyne.ontology import (
     state_of,
     trials_for,
 )
-from ontology_cases import GRID, HYPOTHESIS, trial_inputs
-
-from chronos2.mnemosyne.audit import audit
 from chronos2.stats.core import dsr
 
 COUNTS = (

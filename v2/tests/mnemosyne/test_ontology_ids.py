@@ -22,6 +22,8 @@ import sys
 from pathlib import Path
 
 import pytest
+from ontology_cases import FAKE_COORDINATE, HYPOTHESIS, trial_inputs
+
 from chronos2.mnemosyne.ids import (
     UncommittedCode,
     code_coordinate,
@@ -30,7 +32,6 @@ from chronos2.mnemosyne.ids import (
     trial_key,
     version_id,
 )
-from ontology_cases import FAKE_COORDINATE, HYPOTHESIS, trial_inputs
 
 V2 = Path(__file__).resolve().parents[2]
 REPO = V2.parent
