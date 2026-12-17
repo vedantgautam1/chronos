@@ -78,7 +78,7 @@ Build 5 needs about 45 minutes of you clicking in GitHub and Claude settings; th
 - Start a build first thing, or before bed. Check once. You don't need to watch.
 - One build per chat. Long chats get slow and forget.
 - Don't chat with Claude about other things on a day you want a build to finish: chats and builds share one allowance on Pro [Certain].
-- When a build halts with a question, answer in one sentence in a new chat ("For B03: take option b"). That is the whole job.
+- When a build halts with a question, reply `/answer a` (or b, c) on its pull request, under the halt notice. That is the whole job (B05M). If the option you chose changes the spec, a spec pull request comes back for you to merge, and merging it lets the build carry on.
 
 ---
 
@@ -239,7 +239,14 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
 
 ## 3. When it halts
 
-A halt is the system working. You get one notification with the reason and the options. At any point `/chronos-status` tells you what is halted and what is waiting on you, in three sentences; the reason and the options are written into the build's own status file, so nothing is lost if you come back days later.
+A halt is the system working. You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M).
+
+**To answer, reply `/answer a` (or b, c) on that pull request.** Only your own reply counts, and only one written after the halt. Anything else is ignored and logged.
+- **An option that needs no spec change:** the halt clears, and the build carries on with its remaining ticks.
+- **An option that begins "Spec change:":** a spec pull request for exactly that option comes back to you. Merge it, and the halt clears by itself.
+- **Running out of ticks** is a halt like any other, with two options: one more tick or two.
+
+At any point `/chronos-status` tells you what is halted and what is waiting on you, in three sentences; the reason and the options are written into the build's own status file, so nothing is lost if you come back days later.
 
 | It says | It means | You do |
 |---|---|---|
