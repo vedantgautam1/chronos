@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 16 Dec 2026 — B05K: the spec's model; build branches kept current
+
+- **What now exists.** Report: `docs/v2/build/reports/B05K.md`.
+  - **v2-agent-build runs the model the spec names:** `haiku`, `sonnet` or `opus`; anything else runs on opus, with a notice. One gate output drives the action's model and the builder agent file, in every mode. `ladder.MODELS` gains haiku, and `.claude/agents/chronos-builder-haiku.md` is added.
+  - **A plain step, "Bring the branch up to date",** runs before every round (`v2/tools/loop/branch_ops.py`). It merges v2-build into `claude/<id>` when the branch is behind. The merge commit is made locally and goes out with the builder's first push. A conflict only in the CHANGELOG keeps both sides, v2-build's first. Any other conflict is a plain halt, pushed under the lock. Ticks never change.
+- **Checks:** 963 passed and 15 skipped, ruff clean, guards clean, actionlint clean, dry-runs 6/6. Code 174 strict lines, tests 260. Tick 1 of 3. Status `needs_review`.
+
+---
+
 ## 16 Dec 2026 — B08: Statistics III (outside-library cross-checks)
 
 - **What now exists.** Report: `docs/v2/build/reports/B08.md`.

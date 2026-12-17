@@ -14,7 +14,7 @@ from pathlib import Path
 import yaml
 
 TICKS_FOR_SIZE = {"S": 2, "M": 3}  # BLUEPRINT 2.7; there is no L
-MODELS = ("opus", "sonnet")  # BLUEPRINT 2.8; never fable, never a local model
+MODELS = ("opus", "sonnet", "haiku")  # BLUEPRINT 2.8 (tier rule, B05K); never fable, never a local model
 WHO = ("loop", "founder")
 CARD = "card"
 
