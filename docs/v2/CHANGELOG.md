@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 17 Dec 2026 — B05N: a merge record that never happened is retried
+
+- **What now exists.** Report: `docs/v2/build/reports/B05N.md`.
+  - **The chain finds unrecorded merges:** `chain.py` looks for `claude/*` pull requests merged into v2-build in the last 7 days whose status still says `needs_review`, with no record pull request open and no record run active. This is Codex's P2 on #95.
+  - **A new step, `RECORD`,** right after the emergency stop. v2-loop dispatches v2-record-merge for the pull request once per merge commit (the marker `record-asked`). If that retry also fails, the founder gets one `record-failed` notice to record it by hand (rule 6).
+- **Checks:** 1003 passed and 15 skipped, ruff clean, guards clean, actionlint clean (no new finding), dry-runs 5/5. Code 70 strict lines, tests 101. Tick 1 of 2. Status `needs_review`.
+
+---
+
 ## 16–17 Dec 2026 — B05M: the plain halt notice; /answer by reply
 
 - **What now exists.** Report: `docs/v2/build/reports/B05M.md`.
