@@ -1,13 +1,12 @@
 {
   "build": "B20",
-  "state": "building",
+  "state": "halted",
   "ticks": 2,
   "head": null,
-  "halt_reason": null,
+  "halt_reason": "The final-tree check cannot go green on this runner, and nothing in B20's touches can make it so. TZ=UTC uv run pytest -q (after uv sync --group oracles) gives 17 failed, 1197 passed; ruff is clean. All 17 failures are in tests/tools/loop/ (test_branch_ops.py, test_branch_ops_clear.py, test_codex_runner.py, test_codex_runner_fixes.py) and all fail with git's 'cannot use bare repository' error: this runner's ~/.gitconfig sets safe.bareRepository=explicit. B20 touches none of them. The earlier-tests check that halted round 2 was answered with option (a) (a guard fix), which is not in B20's touches either. Overriding the git setting for a run (GIT_CONFIG_GLOBAL) was refused for approval, so I could not show the suite green without it. No B20 code changed this session.",
   "halt_options": [
-    "RECORD of the halt and the founder's answer, 2026-12-21 05:29 UTC: option (a), (a) the founder or a guard build makes the earlier-tests job give the exported copy a git repository; then re-run the check The halt's reason was: fix-checks: the only failing check, earlier-tests, fails on B10's test_code_coordinate_of_this_repository (git status exits 128). The guard runs the base's tests in an exported copy with no .git, so the test's git calls cannot work there. It passes in the real checkout. The cause is the guard and B10's test, not B20; fixing it needs a guard or earlier-test change, outside B20's touches.",
-    "(a) the founder or a guard build makes the earlier-tests job give the exported copy a git repository; then re-run the check",
-    "(b) the founder confirms this is a known guard issue and merges with the check waived",
-    "(c) the spec is amended to allow a change to B10's test (may_modify_tests)"
+    "(a) the founder lets the pull request go to review with the 17 runner-git failures disclosed (the previous round did the same with 12), since none is in B20's files",
+    "(b) the founder or a guard build fixes the runner's git setting (safe.bareRepository) or makes those tests set it themselves; then re-run the check",
+    "(c) the founder approves running the final-tree check with GIT_CONFIG_GLOBAL=/dev/null so the evidence can be pasted"
   ]
 }
