@@ -419,6 +419,8 @@ The past problem (a plan of 5 sessions taking 12–13) has two causes this bluep
 | Build ticks allowed | 2 | 3 |
 | Ideas | one | one |
 
+A build that runs out of ticks halts. The founder may grant more through a spec change: `extra_ticks` on its ladder row (B05W). The size's default stays as above, and the LEDGER records what was used.
+
 These numbers are my estimates of what fits in one unhurried session with room to test [Guessing — to be measured]. That is why:
 
 - **`LEDGER.md` records estimate vs actual for every build** (ticks, lines, review rounds).
@@ -586,7 +588,9 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05S | The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository | S | Opus | you+ (by hand: it changes v2/tools/guards; added 20 Dec) | B05L |
 | B05T | The Codex runner runs Codex's code only as a third user with no token, no ChatGPT sign-in and no access to the repository: tests, ruff and dependency installs, in a throwaway copy | M | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 21 Dec) | B05Q |
 | B05U | A commit-msg hook in v2-agent-build keeps the session's Chronos-Role line in the commit's final trailer block, so a halt commit with a co-author line passes the roles guard | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 21 Dec) | B05K |
+| B05W | A 'Review:' halt answer sends the build to review without a tick, the first round after any answer is never stopped by the tick limit, a ticks halt's 'one more tick' answer can be written, and every halt's options carry the prefix the loop acts on | M | Opus | you+ (by hand: it changes v2/tools/loop and .github/; added 21 Dec) | B05M |
 | B05V | The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit | S | Opus | you+ (by hand: the loop's own tests; added 21 Dec) | B05R |
+| B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | Opus | you+ (by hand: it changes v2/tools/loop/vps and the VPS setup; added 21 Dec) | B05T |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
