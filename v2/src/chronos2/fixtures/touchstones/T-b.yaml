@@ -1,0 +1,61 @@
+# T-b: the winner of a search over pure noise. Must die at the overfitting checks.
+# Pre-registered in B20. Nothing was run to write this file.
+id: T-b
+world:
+  generator: generate_frame
+  arguments:
+    target_sharpe: 0.0
+    n_bars: 18552
+    seed: 20260202
+    start: "2019-12-11T00:00:00+00:00"
+  seed: 20260202
+  frame_window:
+    start: "2019-12-11T00:00:00+00:00"
+    end: "2022-01-22T00:00:00+00:00"
+strategy:
+  class: MACrossover
+  parameters:
+    fast: 40
+    slow: 120
+    fraction: "0.95"
+search:
+  grid:
+    fast: [10, 20, 30, 40]
+    slow: [80, 120]
+  cells:
+    - {fast: 10, slow: 80}
+    - {fast: 20, slow: 80}
+    - {fast: 30, slow: 80}
+    - {fast: 40, slow: 80}
+    - {fast: 10, slow: 120}
+    - {fast: 20, slow: 120}
+    - {fast: 30, slow: 120}
+    - {fast: 40, slow: 120}
+  honest_n: 8
+  pinned_winner: {fast: 40, slow: 120}
+run_window:
+  start: "2020-01-01T00:00:00+00:00"
+  end: "2022-01-01T00:00:00+00:00"
+v1_outcome: >-
+  FAIL, with the cause in the overfitting gates: 4.2 plateau and/or 4.3
+  deflated Sharpe at the honest search size of 8. Downstream gates also failed
+  in full evaluation; 4.8 was deliberately not asserted.
+v2_expectation:
+  verdict: FAIL
+  must_fail_at:
+    - dsr_at_honest_n_8
+    - neighbourhood_test
+  rationale: >-
+    FAIL the edge check. The world has no edge at all (target Sharpe 0), so any
+    in-sample profit in the winning cell is selection. The whole 8-cell grid is
+    recorded as SEARCH runs under one hypothesis, so the honest count is
+    N = 8, not 1, and the deflated Sharpe at N = 8 and/or the neighbourhood
+    test must stop it. At least one of the two must fail. The winner (40, 120)
+    was fixed by v1 before v2 existed; if the v2 search picks a different cell
+    that is a finding to surface, never a reason to re-pin.
+pinned_on: "2026-12-21 (B20); v1 values read 2026-11-16"
+source: >-
+  v1 src/chronos/moirai/calibration/touchstones.py: _TB_FRAME_SEED,
+  _TB_TARGET_SHARPE, _TB_GRID_FAST, _TB_GRID_SLOW, _TB_GRID_CELLS, _TB_FRACTION,
+  TB_WINNER, TB_EXPECTED_N, TB_VERDICT, TB_OVERFIT_CAUSE_GATES, and the window
+  in _tb_frame_window.
