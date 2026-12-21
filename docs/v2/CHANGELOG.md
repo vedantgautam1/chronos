@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05T: Codex's code never runs where the push token is
+
+- **What now exists.** Report: `docs/v2/build/reports/B05T.md`.
+  - **The Codex runner** runs nothing from a Codex branch as `chronos-runner`. Step 1's tests, ruff, the suite and the dependency install all run as a third user, `chronos-tester` (no token, no ChatGPT sign-in, no repository access). They get a `git archive` piped to the root-installed `/usr/local/bin/chronos-test`, which works in a throwaway copy. All of the runner's git calls run with hooks off.
+  - **HANDBOOK §2A** creates the user, installs the script and adds the second sudo line. The service lets the tester write its home.
+- **Why:** Codex P1 on #152. A process under the runner's uid can read the push token from `/proc`, so isolation had to be a different user.
+- **Checks:** full suite 1192 passed and 15 skipped, ruff clean, shellcheck clean. Guards clean except the one file amendment #164 allows. Tick 1 of 3. Status `needs_review`.
 ## 21 Dec 2026 — B05U: the role trailer stays in the trailer block
 
 - **What now exists.** Report: `docs/v2/build/reports/B05U.md`.
