@@ -10,7 +10,7 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
   - **`codex_runner.py`,** run every 20 minutes by a systemd timer as `chronos-runner`. For `builder: codex` rungs it fixes checks, fixes Claude review findings, resumes or starts builds. It refuses to run with an API key, without a ChatGPT sign-in, or under the emergency stop.
   - **How Codex runs:** as `chronos-agent` through `sudo -n`, with no token, no network and a read-only `.git`. It only writes files and a step list; the runner commits each step with the trailer, and refuses a list that doesn't match what changed.
   - **`AGENTS.md`, the units, and HANDBOOK §2A** with the founder's exact VPS commands.
-- **Spec amendment #151 (open):** Codex can't commit in its sandbox, so the runner commits from Codex's step list.
+- **Spec amendment #151 (merged):** Codex can't commit in its sandbox, so the runner commits from Codex's step list.
 - **Checks:** full suite 1129 passed and 15 skipped, ruff clean, guards clean. `systemd-analyze verify` is the founder's step on the VPS. Code 264 strict lines plus 30 unit lines; tests 187. Tick 1 of 3. Status `needs_review`.
 
 ---
