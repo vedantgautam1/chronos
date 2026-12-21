@@ -1,6 +1,6 @@
 ```yaml
 id: B05W
-title: "A 'Review:' halt answer sends the build to review without a tick, the first round after any answer is never stopped by the tick limit, and every halt's options carry the prefix the loop acts on"
+title: "A 'Review:' halt answer sends the build to review without a tick, the first round after any answer is never stopped by the tick limit, a ticks halt's 'one more tick' answer can be written, and every halt's options carry the prefix the loop acts on"
 size: M
 model: opus
 who: founder          # run by hand: it changes v2/tools/loop and .github/ (21 Dec)
@@ -11,6 +11,8 @@ touches:
   - v2/tools/loop/chain.py
   - v2/tools/loop/next_action.py
   - v2/tools/loop/facts.py
+  - v2/tools/loop/ladder.py                          # extra_ticks (amendment, 21 Dec)
+  - v2/tools/loop/codex_runner.py                    # work_for reads the same allowance (amendment, 21 Dec)
   - .github/workflows/v2-agent-build.yml
   - v2/tests/tools/loop/test_halt_answers.py         # new
 may_modify_tests: []
@@ -37,6 +39,10 @@ adds_dependencies: []
   - **Clearing a halt never spent a tick,** and neither did a resume round after one. Only fix rounds cost a tick (the prompt: "This is a review round, and costs one tick").
   - **The bug:** `branch_ops.clear` always sets `building`, and `next_action` stops any `building` build at `ticks >= allowed`. So at tick 3 of 3, an answer that meant "go to review" could only produce the ticks halt. Option (a) was a "go to review" answer; nothing could act on it.
 - **Codex P1 on #146** [Certain — read]: B20's option (c), "Founder re-sizes B20 in the ladder and blueprint… (spec amendment via amend-spec)", lacked the `Spec change: ` prefix. `chain._halted` checks that prefix, so choosing (c) would have cleared the halt without the amendment. The option also began with its own letter, `(c) `. The loop letters options itself, so even `(c) Spec change: …` would fail `startswith`.
+- **A ticks halt can't be answered as offered** [Certain — run, 21 Dec]: `branch_ops.TICK_OPTIONS` offers `Spec change: give this build one more tick.` But `ladder.py` requires `ticks` to equal the size's default (`TICKS_FOR_SIZE = {"S": 2, "M": 3}`), so `ticks: 4` on an M build fails `LadderError: B20 is size M and so must allow 3 ticks, not 4`.
+  - The founder's `/answer a` on B20's ticks halt dispatched amend-spec (run 50857082244). It ended without a branch or a pull request, and "Amend-spec: tell the founder" failed.
+  - Opened by hand, the change fails three ladder tests. Merged, it would make the loop's ladder loader raise for every build.
+  - So every ticks halt's spec-change answer is broken. Other `Spec change:` answers work (B10's #139).
 - **Why a "Review:" answer can't skip the round:** the status must read `needs_review` on the branch head. `v2-record-merge` accepts only `needs_review` → `merged`, and GitHub's required checks must pass on the head commit.
   - A loop push uses the workflow token. On #146 its pull-request runs were held as "action required" and ran nothing (a853aa3, 21 Dec).
   - So a status commit pushed by the loop would leave a head no check runs on.
@@ -79,10 +85,17 @@ adds_dependencies: []
    - **A plain step after "Build"** ("Check the halt's options"), same condition as Build: if the branch head's status reads `halted`, it runs `check-halt` and fails the run with the problems.
 6. **The reader refuses a bad halt too:** in `chain._halted`, a halt whose options fail `halt_option_problems` gets a notice listing the problems, not the lettered choice, and no answer to it is acted on. Founder's fix: answer nothing, and rewrite the options on the branch by hand. That's what this build ends the need for.
 
+7. **Extra ticks a spec change can grant** (`ladder.py`, `next_action.py`, `branch_ops`; amendment, 21 Dec):
+   - a ladder row may carry `extra_ticks: <n>`, an integer ≥ 1. Absent means 0. `ticks` still equals the size's default, so BLUEPRINT §2.7's table and `test_rejects_ticks_that_do_not_match_the_size` stand;
+   - `Entry` gains `extra_ticks`. Everywhere the loop reads a build's allowance (`next_action`'s tick halt, `codex_runner.work_for`, the fix-round prompt's comparison), it uses `ticks + extra_ticks`;
+   - `TICK_OPTIONS` say what to write: `Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).` and the same with two;
+   - the amend-spec prompt says a ticks answer is written as `extra_ticks` on the ladder row, never as a change to `ticks`;
+   - the LEDGER's "Actual build ticks" still records what was used. The record of the grant is the spec pull request and the status's RECORD.
+
 ## Steps
 
 1. Red: `test_halt_answers.py`, the known answers below. Commit.
-2. `branch_ops`: `REVIEW`, `halt_option_problems`, `check-halt`, `clear(review=…)`, and `halt_ticks` checking itself. Commit.
+2. `branch_ops`: `REVIEW`, `halt_option_problems`, `check-halt`, `clear(review=…)`, `halt_ticks` checking itself, and the new `TICK_OPTIONS`. `ladder.py`: `extra_ticks`. Commit.
 3. `chain` (review clears, refusing a bad halt) and `next_action` (the free first round), with `facts` reading what it needs. Commit.
 4. The workflow: the prompt and the check step. Commit.
 5. Report, CHANGELOG, status. Commit.
@@ -106,7 +119,14 @@ adds_dependencies: []
 6. **`check-halt`** exits 1 and prints the problems for B20's status as written; exits 0 for a fixed one and for a non-halted status.
 7. **The reader:** a halted pull request with B20's options as written → a notice listing the problems, and `/answer c` is not acted on (no `CLEAR`, no `DISPATCH`).
 8. **The workflow:** the check step comes right after "Build" with Build's condition and runs `branch_ops.py check-halt`. The prompt names the three kinds and forbids letter labels.
-9. **Guards:** all seven pass. **Full suite and ruff:** green. **actionlint:** clean.
+9. **Extra ticks:**
+   - a ladder with `{id: B20, …, size: M, ticks: 3, extra_ticks: 1, …}` loads, and its entry allows 4;
+   - `extra_ticks: 0`, `-1`, `"1"` and `true` each raise `LadderError`;
+   - a `building` build at `ticks == 3` with `extra_ticks: 1` → `RESUME_BUILD`; at 4 → the ticks halt;
+   - `codex_runner.work_for` uses the same allowance;
+   - `TICK_OPTIONS` pass `halt_option_problems`;
+   - `test_rejects_ticks_that_do_not_match_the_size` stays green, unchanged.
+10. **Guards:** all seven pass. **Full suite and ruff:** green. **actionlint:** clean.
 
 ## Not in this build
 
