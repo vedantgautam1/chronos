@@ -12,6 +12,7 @@ touches:
   - v2/tools/loop/review_post.py                     # amendment, 21 Dec
   - .github/workflows/v2-agent-build.yml             # amendment, 21 Dec
   - v2/tests/tools/loop/test_review_mutation.py      # new; amendment, 21 Dec
+  - v2/tests/tools/loop/test_claude_review.py        # its reviews gain the mutation field (amendment, 21 Dec)
 may_modify_tests:
   - v2/tests/tools/loop/test_claude_review.py        # amendment, 21 Dec: its reviews gain the mutation field
 adds_dependencies: []
