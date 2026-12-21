@@ -13,6 +13,8 @@ touches:
   - .github/workflows/v2-agent-build.yml             # amendment, 21 Dec
   - v2/tests/tools/loop/test_review_mutation.py      # new; amendment, 21 Dec
   - v2/tests/tools/loop/test_claude_review.py        # its reviews gain the mutation field (amendment, 21 Dec)
+  - v2/tools/loop/codex_runner.py                    # two fixes from Codex's review of #152 (amendment, 21 Dec)
+  - v2/tests/tools/loop/test_codex_runner_fixes.py   # new; amendment, 21 Dec
 may_modify_tests:
   - v2/tests/tools/loop/test_claude_review.py        # amendment, 21 Dec: its reviews gain the mutation field
 adds_dependencies: []
@@ -50,16 +52,19 @@ adds_dependencies: []
    - **`review_post.py`:**
      - checks it: missing, not an object, or an empty `broke` → `ReviewError`, and nothing is posted;
      - writes it into the summary comment, in one line: `Broke on purpose: <broke>. Caught by: <caught_by>.`;
-     - when `caught_by` is null or empty, writes `Caught by: no test.` and counts it as one blocking finding in the marker's `blocking`, whatever the findings say. A mutation that no test caught blocks even if the reviewer forgot the P1.
-   - **v2-agent-build.yml, review mode:** the prompt asks for the `mutation` object and no longer asks for a P3 finding. If no test went red, it says to set `caught_by` to null and also add a P1 finding.
+     - when `caught_by` is null or empty, writes `Caught by: no test.`, counts it as one blocking finding in the marker's `blocking`, **and posts one file-level comment itself** on the first changed file: `**[P1] A mutation no test caught**`, with what was broken. The chain blocks on unresolved bot [P0]/[P1] threads, not on the marker (Codex P2 on #150). That thread is what blocks, and what the founder can resolve, as for any finding.
+   - **v2-agent-build.yml, review mode:** the prompt asks for the `mutation` object and no longer asks for a P3 finding. If no test went red, it says to set `caught_by` to null; the poster then adds the P1 itself.
    - **Unchanged:** findings, severities, the review comments, `claude_comments` and `merge_blocker`.
-4. **Unchanged:** nothing else in B05N, including its markers, notice and order.
+4. **Two fixes to B05Q's runner (amendment; Codex's review of #152):**
+   - **The repository path is resolved first.** `run_round` makes `repo` absolute before anything else. With the service's `--repo .`, step 1's test run used the relative `v2/.venv/bin/python` from inside a temporary checkout, where it doesn't exist, and the round crashed.
+   - **A stale-lock resume obeys the tick limit.** A `building` pull request with a stale lock and no ticks left → the ticks halt, never another round.
+5. **Unchanged:** nothing else in B05N, including its markers, notice and order.
 
 ## Steps
 
 1. The test file, committed red.
 2. `chain.py` (green; every existing test green).
-3. The mutation evidence (amendment): `test_review_mutation.py` red, then `review_post.py`, the workflow prompt and the `mutation` field in `test_claude_review.py`'s reviews (green).
+3. The mutation evidence and the runner fixes (amendment): `test_review_mutation.py` red, then `review_post.py`, the workflow prompt and the `mutation` field in `test_claude_review.py`'s reviews (green).
 4. Report, CHANGELOG and status. Then the full suite, ruff and guards; status `needs_review`.
 
 ## Known answers and checks
@@ -76,6 +81,10 @@ adds_dependencies: []
    - the same with `caught_by: null` → the summary says `Caught by: no test.`; marker `blocking: 1`;
    - `mutation` missing, or `broke` empty → nothing posted (`ReviewError`);
    - the review-mode prompt in v2-agent-build.yml asks for `mutation` and no longer contains "Add one P3 finding";
+   - `caught_by: null` also posts exactly one comment, file-level, starting `**[P1] A mutation no test caught**`. A Codex-built pull request with that thread unresolved is never labelled or merged (`decide` with `claude_blocking=1`, `claude_comments=1`);
    - `test_claude_review.py`'s cases are unchanged except that their reviews carry a `mutation` object.
-4. **B05N's tests** stay green unchanged. Their merges are older than an hour against their facts' `now`, or `now` defaults to a time that keeps them so.
-5. **Guards:** all seven pass. **Full suite and ruff:** green.
+4. **The runner fixes (amendment):**
+   - `run_round` given a relative `repo` (`.`, from inside that folder) completes a build round, and step 1's message carries its test result;
+   - a stale-lock `building` pull request with `ticks == ticks_allowed` → `HALT_TICKS`.
+5. **B05N's tests** stay green unchanged. Their merges are older than an hour against their facts' `now`, or `now` defaults to a time that keeps them so.
+6. **Guards:** all seven pass. **Full suite and ruff:** green.
