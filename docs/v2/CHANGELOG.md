@@ -4,6 +4,12 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05U: the role trailer stays in the trailer block
+
+- **What now exists.** Report: `docs/v2/build/reports/B05U.md`.
+  - **A `commit-msg` hook** that v2-agent-build installs before every Build step. When a session's `Chronos-Role` line sits in an earlier paragraph than its other trailers, the hook joins them into one block. It never adds a role and never blocks a commit.
+  - **Why:** on #146, B20's halt commits (791b041, then 63db16d) had the role and a `Co-Authored-By` line as two paragraphs. Git reads only the last as trailers, so the roles guard failed and the founder had the messages rewritten by hand.
+- **Checks:** red first on 791b041's exact message, through the function, real git and the roles guard. Full suite 1171 passed and 15 skipped, ruff clean, guards clean, actionlint clean. Tick 1 of 2. Status `needs_review`.
 ## 21 Dec 2026 — B05Q: Codex builds on the VPS
 
 - **What now exists.** Report: `docs/v2/build/reports/B05Q.md`.
