@@ -182,9 +182,9 @@ def world(tmp_path, monkeypatch):
         calls["order"].append("pr" if args[:2] == ("pr", "create") else "gh")
         return "https://github.com/o/r/pull/7\n"
 
-    def sh(argv, cwd, env=None):
+    def sh(argv, cwd, env=None, stdin=None):  # B05T: the tester gets an archive on stdin
         calls["sh"].append(list(argv))
-        return (1, "1 failed") if "pytest" in argv and "tests/test_x.py" in argv else (0, "ok")
+        return (1, "1 failed") if "tests" in argv and "tests/test_x.py" in argv else (0, "ok")
 
     def run(mode="ok", work_item=None):
         item = work_item or cr.Work("ROUND", "next", BUILD, "build", new=True, ticks_allowed=3)
