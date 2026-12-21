@@ -75,3 +75,36 @@ def test_the_review_prompt_asks_for_the_mutation_and_no_p3_finding():
     text = WORKFLOW.read_text()
     assert '"mutation"' in text
     assert "Add one P3 finding" not in text
+
+
+def test_an_uncaught_mutation_posts_its_own_p1_thread(tmp_path, monkeypatch):
+    """Codex P2 on #150: the chain blocks on unresolved bot [P0]/[P1] threads, not on the
+    marker, so the poster opens the thread itself."""
+    code, gh = post(tmp_path, monkeypatch,
+                    {"head": HEAD, "findings": [], "mutation": {"broke": "x", "caught_by": None}})
+    assert code == 0
+    files = [body for path, body in gh.posts if path.endswith("/pulls/9/comments")]
+    assert len(files) == 1
+    assert files[0]["subject_type"] == "file" and files[0]["path"] == "v2/src/x.py"
+    assert files[0]["commit_id"] == HEAD
+    assert files[0]["body"].startswith("**[P1] A mutation no test caught**")
+
+
+def test_a_caught_mutation_opens_no_thread(tmp_path, monkeypatch):
+    code, gh = post(tmp_path, monkeypatch,
+                    {"head": HEAD, "findings": [], "mutation": {"broke": "x", "caught_by": "t::a"}})
+    assert code == 0
+    assert not [p for p, _ in gh.posts if p.endswith("/pulls/9/comments")]
+
+
+def test_that_thread_unresolved_stops_label_and_merge():
+    import chain
+
+    green = dict.fromkeys(chain.REQUIRED_CHECKS, "pass")
+    p = chain.Pull(number=9, build="B91", head=HEAD, state="needs_review", ticks=1, ticks_allowed=2,
+                   checks=green, codex="none", blocking=0, asked_since_head=False, notices=frozenset(),
+                   builder="codex", size="S", files=("v2/src/x.py",), claude_review="blocking=1",
+                   claude_blocking=1, claude_comments=1)
+    step = chain.decide(chain.Facts(halt_open=False, agent_build_active=False, pulls=(p,),
+                                    auto_merge=True, codeowners=""))
+    assert step.kind not in ("LABEL", "MERGE")

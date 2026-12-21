@@ -655,8 +655,8 @@ jobs:
               the pull request changes. line: the line in the new file, or null. body: what is
               wrong, what the spec says, the evidence. mutation: what you broke on purpose and
               where (broke), and the id of the test that went red (caught_by). It goes in the
-              summary, not in findings. If no test went red, set caught_by to null and also add a
-              P1 finding.
+              summary, not in findings. If no test went red, set caught_by to null; the plain
+              step then posts the P1 for it.
             - A plain step posts the file as a review on the pull request; a file naming another
               head, a path outside the diff or another severity posts nothing. Never push, never
               comment, never change a status file or a tick, and edit no file except to break one

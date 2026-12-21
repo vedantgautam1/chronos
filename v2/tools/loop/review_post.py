@@ -9,7 +9,8 @@ file: ``{"head": <sha>, "findings": [{"severity", "path", "line", "title",
 - a file-level comment, with the same start, for a finding whose line isn't;
 - a summary comment carrying ``<!-- chronos-claude-review:v1 {"head": <sha>,
   "blocking": <n>} -->``, where n counts the P0 and P1 findings, plus one when
-  the mutation the reviewer made on purpose was caught by no test.
+  the mutation the reviewer made on purpose was caught by no test; then a
+  file-level ``**[P1] A mutation no test caught**`` comment is posted too.
 
 B05R (Codex P2 on #143): the mutation is reported in the summary, never as a
 finding. Every finding becomes a comment, and ``merge_blocker`` refuses
@@ -102,6 +103,14 @@ def mutation_of(data: dict) -> dict:
     return {"broke": m["broke"].strip(), "caught_by": (caught or "").strip() or None}
 
 
+def uncaught_comment(mutation: dict, files: dict[str, set[int]], head: str) -> dict:
+    """B05R (Codex P2 on #150): the P1 thread for a mutation no test caught. The chain blocks
+    on unresolved bot [P0]/[P1] threads, not on the marker, so the poster opens it itself."""
+    return {"commit_id": head, "path": next(iter(files)), "subject_type": "file",
+            "body": f"**[P1] A mutation no test caught**\n\nBroke on purpose: {mutation['broke']}. "
+                    "No test went red. Add the test that catches it."}
+
+
 def _text(f: dict) -> str:
     return f"**[{f['severity']}] {f['title'].strip()}**\n\n{f['body'].strip()}"
 
@@ -161,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
         findings = validate(data, args.head, pr_head, files)
         mutation = mutation_of(data)
         review, loose = plan(findings, files, args.head)
+        if not mutation["caught_by"]:
+            loose.append(uncaught_comment(mutation, files, args.head))
     except ReviewError as exc:
         print(f"Nothing posted: {exc}", file=sys.stderr)
         return 1
