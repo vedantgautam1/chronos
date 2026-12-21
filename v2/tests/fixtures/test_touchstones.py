@@ -23,6 +23,7 @@ from chronos2.fixtures.touchstone_schema import (
     TouchstoneSchemaError,
     validate_touchstone,
 )
+
 ORACLE_CASES = Path(__file__).resolve().parents[2] / "tools" / "v1_oracle" / "oracle_generator_cases.py"
 
 
