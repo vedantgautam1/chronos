@@ -4,6 +4,20 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 17 Dec 2026 — B10: trial store II: hypotheses, SEARCH/VERIFICATION, honest N (halted on size)
+
+- **What now exists.** Report: `docs/v2/build/reports/B10.md`.
+  - **Migration `0002_ontology`:** three append-only tables, `hypothesis`, `trial` and `trial_event`, with row hashes and journal lines. `kind` and `state` are enums. No orphan trials. `started` is written with the trial row, and the database refuses a second terminal event.
+  - **`chronos2.mnemosyne.ids`:** content ids `hypothesis_id`, `trial_key`, `trial_id`, `version_id`, and `code_coordinate()`, which refuses uncommitted code under `v2/src/`.
+  - **`chronos2.mnemosyne.ontology`:** `register_hypothesis`, `start_trial` (`kind` required), `finish_trial`, `state_of`, `trials_for`, and `search_n`, the honest N: distinct SEARCH trials, whatever happened to them.
+  - **The laundering pair end to end:** DSR 0.0542 at the store's N = 280, and 0.5630 at N ≈ 1.
+  - **B09's two migration tests** no longer assume `0001` is the only file (the founder's answer (a), #139).
+- **One deviation, for the reviewer:** as the owner, a plain `TRUNCATE` of the two tables that others reference is refused by Postgres (`0A000`) before B09's trigger runs. It is asserted as such; `TRUNCATE … CASCADE` shows the trigger still refuses (`P0001`).
+- **Halted:** code is 417 strict lines against the M cap of 400 (17 over). Only the founder clears it; options are in the report.
+- **Checks:** ruff clean, guards clean, 86 store tests pass. Full suite on this runner: 12 failed, 1080 passed. The 12 are loop tests that this runner's `~/.gitconfig` (`safe.bareRepository=explicit`) breaks, and they fail the same way on untouched `v2-build`. Tests 477 strict lines. Tick 2 of 3.
+
+---
+
 ## 17 Dec 2026 — B05L: two builders on the ladder
 
 - **What now exists.** Report: `docs/v2/build/reports/B05L.md`.
