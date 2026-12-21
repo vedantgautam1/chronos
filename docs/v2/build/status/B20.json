@@ -1,10 +1,11 @@
 {
   "build": "B20",
-  "state": "halted",
+  "state": "building",
   "ticks": 2,
   "head": null,
-  "halt_reason": "fix-checks: the only failing check, earlier-tests, fails on B10's test_code_coordinate_of_this_repository (git status exits 128). The guard runs the base's tests in an exported copy with no .git, so the test's git calls cannot work there. It passes in the real checkout. The cause is the guard and B10's test, not B20; fixing it needs a guard or earlier-test change, outside B20's touches.",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-21 05:29 UTC: option (a), (a) the founder or a guard build makes the earlier-tests job give the exported copy a git repository; then re-run the check The halt's reason was: fix-checks: the only failing check, earlier-tests, fails on B10's test_code_coordinate_of_this_repository (git status exits 128). The guard runs the base's tests in an exported copy with no .git, so the test's git calls cannot work there. It passes in the real checkout. The cause is the guard and B10's test, not B20; fixing it needs a guard or earlier-test change, outside B20's touches.",
     "(a) the founder or a guard build makes the earlier-tests job give the exported copy a git repository; then re-run the check",
     "(b) the founder confirms this is a known guard issue and merges with the check waived",
     "(c) the spec is amended to allow a change to B10's test (may_modify_tests)"
