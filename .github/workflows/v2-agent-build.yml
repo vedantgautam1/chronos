@@ -498,6 +498,15 @@ jobs:
             halted) echo "$branch conflicts with v2-build outside the CHANGELOG: halted, the builder doesn't run." ;;
             *) echo "::error::branch_ops.py gave '$state'." >&2; exit 1 ;;
           esac
+          # B05W (Codex P1 on #171): read the founder's Review: answer here, skipping the
+          # sync's own merge commit, and hand the session the letter; the halt check
+          # step holds such a round to the status and the report, from "before" on.
+          if [ "$MODE" = build ] && { [ "$state" = current ] || [ "$state" = merged ]; }; then
+            echo "before=$(git rev-parse "origin/$branch")" >> "$GITHUB_OUTPUT"
+            review=$(python3 -I "$lib/branch_ops.py" review-resume --repo . --build "$BUILD")
+            echo "review=$review" >> "$GITHUB_OUTPUT"
+            [ -z "$review" ] || echo "$BUILD: a review-only round, on the founder's answer ($review)."
+          fi
 
       # B05U: a plain step, not Claude. Installs a commit-msg hook for the session
       # (core.hooksPath, this checkout only) that keeps a Chronos-Role line the
@@ -595,12 +604,12 @@ jobs:
             - Create the branch from v2-build, and open a draft pull request into
               v2-build when you claim the build (builder rule 1).
             - Finish as builder rule 7 says, with the status needs_review.
-            - B05W: if the branch's newest commit is the loop's "halt cleared on the
-              founder's answer" and the first entry in halt_options is a RECORD whose
-              chosen option starts with `Review: `, do only this: set the status
-              needs_review, add "Sent to review on the founder's answer (<letter>)" to
-              the report, commit and push. No code, test or other file changes, and no
-              tick is used. If anything else needs doing, halt instead.
+            - B05W: review-only round: "${{ steps.sync.outputs.review }}" (empty: no).
+              If that names a letter, the founder answered a `Review: ` option, and you
+              do only this: set the status needs_review, add "Sent to review on the
+              founder's answer (<letter>)" to the report, commit and push. No code, test
+              or other file changes, and no tick is used; a plain step fails the run if
+              anything else changed. If anything else needs doing, halt instead.
 
             If the mode is fix-review:
             - The pull request from that branch exists. Check out the existing
@@ -708,6 +717,8 @@ jobs:
           MODE: ${{ steps.gate.outputs.mode }}
           BUILD: ${{ steps.gate.outputs.build }}
           BRANCH: ${{ steps.gate.outputs.branch }}
+          REVIEW: ${{ steps.sync.outputs.review }}
+          BEFORE: ${{ steps.sync.outputs.before }}
         run: |
           set -euo pipefail
           case "$MODE" in amend-spec | review) echo "No build status written in $MODE mode."; exit 0 ;; esac
@@ -722,6 +733,10 @@ jobs:
             echo "No status file on $BRANCH: nothing to check."; exit 0
           fi
           python3 -I "$lib/branch_ops.py" check-halt "$lib/status.json"
+          if [ -n "$REVIEW" ] && [ -n "$BEFORE" ]; then  # B05W, Codex P1 on #171
+            python3 -I "$lib/branch_ops.py" review-round --repo . --build "$BUILD" \
+              --before "$BEFORE" --after "origin/$BRANCH"
+          fi
 
       # Plain shell, not Claude. The only step with the trigger token: it marks
       # the pull request ready and asks Codex, and only after every check passed.

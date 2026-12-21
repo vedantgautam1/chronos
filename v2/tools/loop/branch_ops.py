@@ -132,7 +132,7 @@ def lettered(options) -> list[str]:
 
 LETTER_LABEL = re.compile(r"^\s*(?:\([A-Za-z]\)|[A-Za-z][.)])\s")
 SPEC_WORDS = re.compile(
-    r"\b(?:specs?|specification|amend\w*|ladder|blueprint|touches|may_modify_tests|ticks?|re-?si[sz]\w*)\b",
+    r"\b(?:specs?|specification|amend\w*|ladder|blueprint|touches|may_modify_tests|ticks?|re-?si[sz](?:e|es|ed|ing))\b",
     re.IGNORECASE)
 REVIEW_WORDS = re.compile(r"\b(?:to|for) review\b", re.IGNORECASE)
 
@@ -157,6 +157,39 @@ def halt_option_problems(options) -> list[str]:
         if found:
             problems.append(f"({chr(ord('a') + index)}) {text[:60]!r} {'; '.join(found)}")
     return problems
+
+
+SYNC_MERGE = re.compile(rf"^Merge {BASE} \([0-9a-f]{{7}}\) into claude/\S+ before the \S+ round$")
+REVIEW_RECORD = re.compile(r"^RECORD of the halt and the founder's answer, \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC: option \(([a-z])\), Review: ")
+
+
+def review_resume(repo: Path, build: str, ref: str = "HEAD") -> str | None:
+    """B05W (Codex P1 on #171): the letter of a ``Review:`` answer this round must act on, or None.
+
+    True when the newest commit at ``ref`` that isn't the pre-round sync's own merge
+    is the loop's clear, and the status's first entry records a ``Review:`` option.
+    The sync merge is skipped, so the signal is the same before and after it."""
+    log = _git(Path(repo), "log", "--first-parent", "-n", "20", "--format=%s", ref, check=False).stdout
+    subject = next((s for s in log.splitlines() if not SYNC_MERGE.match(s)), "")
+    if not subject.startswith(f"{build}: halt cleared on the founder's answer ("):
+        return None
+    shown = _git(Path(repo), "show", f"{ref}:docs/v2/build/status/{build}.json", check=False)
+    try:
+        options = json.loads(shown.stdout).get("halt_options") or [] if shown.returncode == 0 else []
+    except ValueError:
+        return None
+    found = REVIEW_RECORD.match(str(options[0])) if options else None
+    return found.group(1) if found else None
+
+
+def review_round_problems(repo: Path, build: str, before: str, after: str) -> list[str]:
+    """B05W: files a review-only round changed beyond the status and the report.
+
+    Only the round's own commits count (``--first-parent --no-merges``): the sync
+    merge, and the v2-build commits behind it, bring files that are not the round's."""
+    allowed = {f"docs/v2/build/status/{build}.json", f"docs/v2/build/reports/{build}.md"}
+    names = _git(Path(repo), "log", "--first-parent", "--no-merges", "--name-only", "--format=", f"{before}..{after}").stdout
+    return sorted({n for n in names.splitlines() if n and n not in allowed})
 
 
 def check_halt(path: Path) -> list[str]:
@@ -363,6 +396,21 @@ def main(argv: list[str] | None = None) -> int:
         for problem in problems:
             print(f"::error::halt option {problem}")
         return 1 if problems else 0
+    if argv[:1] in (["review-resume"], ["review-round"]):  # B05W, Codex P1 on #171
+        p = argparse.ArgumentParser(prog=f"branch_ops.py {argv[0]}")
+        p.add_argument("--repo", default=".")
+        p.add_argument("--build", required=True)
+        if argv[0] == "review-round":
+            p.add_argument("--before", required=True)
+            p.add_argument("--after", default="HEAD")
+        a = p.parse_args(argv[1:])
+        if argv[0] == "review-resume":
+            print(review_resume(Path(a.repo), a.build) or "")
+            return 0
+        extra = review_round_problems(Path(a.repo), a.build, a.before, a.after)
+        for name in extra:
+            print(f"::error::a review-only round changed {name}; it may change only the status and the report")
+        return 1 if extra else 0
     parser = argparse.ArgumentParser(description="Bring a build branch up to date with v2-build.")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("sync", "clear", "halt"):
