@@ -51,7 +51,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B08 | Statistics III: cross-checks against three outside libraries | S | 1–2 | 1 | | | | | 2026-12-16 23:09 |
 | B09 | Trial store I: Postgres harness, migrations, append-only, audit | M | 2–3 | 1 | 1 | 2 — r1 **PASS**; r2 **PASS** (docs-only sync before merging v2-build) | 220 / 363 (strict; raw 330 / 536) ✦ | none | 2026-12-15 14:58 ✦ |
 | B09A | The migration runner refuses a missing or empty folder, ships its SQL in the package, and requires autocommit | S | 1–2 | 1 | | | | | 2026-12-15 18:11 |
-| B10 | Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N | M | 2–3 | 1 | | | | | |
+| B10 | Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N | M | 2–3 | 1 | 2 | | 417 / 477 (strict) | 2 — step 1: B09's two migration tests assumed one migration file; the founder answered (a), spec amended by #139 · finish: code 417 strict lines against the M cap of 400; the founder cleared the overrun after the merge (21 Dec) | 2026-12-17 17:01 |
 | B11 | Trial store III: returns, trades, data footprint, compare guard, seal audit | M | 2–3 | 1 | | | | | |
 | B12 | Data I: bar schema, Parquet store, snapshot hash | M | 2–3 | 1 | 1 | 1 — r1 **PASS** (no blocking finding; 7 non-blocking, 2 for the founder) ¶ | 630 / 811 (raw; strict 393 / 542) | none | 2026-12-01 ¶ |
 | B13 | Data II: validate and clean | M | 2–3 | 1 | 2 | 1 — r1 by hand (CI showed `lint` red: two test files' import order, sorted before `clean.py` existed; fixed with `ruff --fix`, no logic change); then Codex, on the founder's request: no findings | 466 / 510 (raw; strict 300 / 311) | none | 2026-12-15 01:48 |
