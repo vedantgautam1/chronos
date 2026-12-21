@@ -261,17 +261,18 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    sudo groupadd --system chronos-codex
    sudo useradd --system --create-home --home-dir /var/lib/chronos-codex --shell /usr/sbin/nologin --gid chronos-codex chronos-runner
    sudo useradd --create-home --shell /bin/bash -G chronos-codex chronos-agent
-   sudo chmod 2775 /var/lib/chronos-codex
+   sudo chmod 2770 /var/lib/chronos-codex
    sudo -u chronos-runner git clone -q -b v2-build https://github.com/vedantgautam1/chronos.git /var/lib/chronos-codex/repo
    sudo -u chronos-runner git -C /var/lib/chronos-codex/repo config core.sharedRepository group
    sudo -u chronos-runner git -C /var/lib/chronos-codex/repo config credential.helper '!gh auth git-credential'
    sudo chmod -R g+rwX /var/lib/chronos-codex/repo
+   sudo chmod -R o-rwx /var/lib/chronos-codex/repo
    sudo find /var/lib/chronos-codex/repo -type d -exec chmod g+s {} +
    sudo -u chronos-agent git config --global --add safe.directory /var/lib/chronos-codex/repo
    sudo useradd --system --create-home --home-dir /var/lib/chronos-tester --shell /usr/sbin/nologin chronos-tester
    sudo chmod 700 /var/lib/chronos-tester
    ```
-   `chronos-tester` is not in `chronos-codex`, so it can't read or write the repository.
+   `chronos-tester` is not in `chronos-codex`, and other users get no access to the folder (B05X), so it can't read or write the repository.
 3. **The sudo rule and the test script.** `chronos-runner` may run only `codex` as `chronos-agent`, and only `/usr/local/bin/chronos-test` as `chronos-tester`, each with a clean environment. The script is installed root-owned from v2-build, so a Codex branch can't change it:
    ```
    sudo install -o root -g root -m 755 /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-test.sh /usr/local/bin/chronos-test
@@ -280,6 +281,17 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    sudo visudo -cf /etc/sudoers.d/chronos-codex
    ```
    If a later build changes `chronos-test.sh`, run the `install` line again.
+
+   **Check that the tester can reach nothing of the runner's or Codex's** (B05X). Each of these three lines must fail with "Permission denied":
+   ```
+   sudo -u chronos-tester ls /var/lib/chronos-codex
+   sudo -u chronos-tester cat /var/lib/chronos-codex/repo/.git/config
+   sudo -u chronos-tester ls /home/chronos-agent/.codex
+   ```
+   If the third one lists files, run `sudo chmod 700 /home/chronos-agent` and try again. This last line must print nothing, which shows no token is stored in the runner's git config (`gh` hands it to git at push time):
+   ```
+   sudo grep -nE 'github_pat_|ghp_|x-access-token' /var/lib/chronos-codex/repo/.git/config
+   ```
 4. **Sign Codex in with your ChatGPT account:** open the link it prints, on any device.
    ```
    sudo -u chronos-agent -i codex login --device-auth
