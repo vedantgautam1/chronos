@@ -582,6 +582,7 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05L | Two builders on the ladder: a build is Claude's or Codex's, one in flight each, and the reviewer is always the other vendor | M | Opus | you+ (by hand: it changes v2/tools/loop; added 16 Dec) | B05N |
 | B05P | A Claude review mode for Codex-built pull requests: findings posted as a review with severity tags, read by the chain; the review's model follows the build's size | M | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05L |
 | B05Q | Codex builds on the VPS: a plain runner does every git step, Codex (ChatGPT sign-in, no API key) only writes code, and never sees a GitHub credential | M | Opus | you+ (by hand: it adds AGENTS.md and v2/tools/loop files, and needs you on the VPS; added 16 Dec) | B05P |
+| B05R | The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed | S | Opus | you+ (by hand: it changes v2/tools/loop; added 17 Dec) | B05N |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |

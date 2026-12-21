@@ -1,0 +1,13 @@
+{
+  "build": "B10",
+  "state": "halted",
+  "ticks": 2,
+  "head": null,
+  "halt_reason": "B10 is finished and all its own tests pass, but its code came out at 417 lines against the limit of 400 for a build this size, an overrun only you can clear. How should it go on?",
+  "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-17 17:58 UTC: option (a), Spec change: let B10 edit B09's two migration test files so they stop assuming theirs is the only file, without weakening any check.; spec amended by #139. The halt's reason was: B10's new database file makes six of B09's existing tests fail, because they assume B09's file is the only one, and B10 may not edit them. How should this be cleared?",
+    "Clear the 17-line overrun, so the next session sends B10 to review exactly as it is, with no code change.",
+    "Have the next session trim the code to 400 lines by removing some defensive input checks, then send it to review.",
+    "Spec change: split B10 into two smaller builds and renumber the ladder."
+  ]
+}
