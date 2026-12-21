@@ -60,6 +60,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
   - **v2-loop** dispatches the review and marks the pull request.
 - **Spec amendment #141** lets B05P edit B05L's three "until B05P" tests. It was raised at step 1.
 - **Checks:** 1045 passed and 15 skipped, ruff clean, actionlint clean, guards clean with #141, dry-runs 7/7. Code 156 strict lines of Python plus 141 workflow lines; tests 161. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B20: touchstones as pre-registered fixtures
+
+- **What now exists.** Report: `docs/v2/build/reports/B20.md`.
+  - **Six definitions written down before any check exists:** `v2/src/chronos2/fixtures/touchstones/T-a1.yaml` … `T-e.yaml`, each with its world, strategy, v1's outcome, v2's expected verdict, and the reason. Nothing was run to write them.
+  - **T-a1's call: PASS, with the breadth and subperiod warnings expected.** The full reasoning, and what would count as a finding, are in the file and the report. The founder approves it.
+  - **v1's T-e returns** (4,344 values) copied byte for byte, SHA-256 `43472f…9518`, plus a `MANIFEST.json` of every file's hash.
+  - **A schema** (`touchstone_schema.py`) that rejects an expectation with an empty reason, a bare-date or non-UTC time, or a world that is not one of B19's oracle cases.
+  - **T-e is asserted now:** DSR 0.563048882547666 as one try and 0.05423064441493044 at N = 280, each to 1e-12.
+- **Checks:** ruff clean, guards clean, 51 new tests pass. The full suite on this runner has the same 12 loop-test failures as before (`safe.bareRepository=explicit`). Tick 1 of 3.
 
 ---
 

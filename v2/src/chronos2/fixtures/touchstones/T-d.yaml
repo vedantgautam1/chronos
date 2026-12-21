@@ -1,0 +1,44 @@
+# T-d: a random trader on a world with no edge. Must fail the edge check.
+# Pre-registered in B20. Nothing was run to write this file.
+id: T-d
+world:
+  generator: generate_frame
+  arguments:
+    target_sharpe: 0.0
+    n_bars: 18552
+    seed: 20260404
+    start: "2019-12-11T00:00:00+00:00"
+  seed: 20260404
+  frame_window:
+    start: "2019-12-11T00:00:00+00:00"
+    end: "2022-01-22T00:00:00+00:00"
+strategy:
+  class: RandomEntries
+  parameters:
+    strategy_seed: 4040
+    n_entries: 45
+    hold_hours: [24, 48, 72]
+    fraction: "0.95"
+run_window:
+  start: "2020-01-01T00:00:00+00:00"
+  end: "2022-01-01T00:00:00+00:00"
+v1_outcome: >-
+  FAIL, and its own rank in v1's null distribution was asserted to lie between
+  20% and 80%.
+v2_expectation:
+  verdict: FAIL
+  must_fail_at:
+    - null_benchmark_top_5_percent
+  rationale: >-
+    FAIL the edge check: the candidate is not in the top 5% of the null
+    benchmark. The rank itself is reported, not pinned to a band: a
+    random-entry strategy's rank against a fresh random-entry null is close to
+    uniform, so a [20, 80] band would fail a correct implementation about 4
+    times in 10. The same logic leaves a 1-in-20 chance that this fixed seed
+    lands in the top 5% when it is run in B51. If it does, that is a halt for
+    the founder, never a reason to pick another seed.
+pinned_on: "2026-12-21 (B20); v1 values read 2026-11-16"
+source: >-
+  v1 src/chronos/moirai/calibration/touchstones.py: _TD_FRAME_SEED,
+  _TD_STRATEGY_SEED, _TD_N_ENTRIES, _TD_DURATIONS, _TD_FRACTION, TD_VERDICT,
+  TD_SELF_PERCENTILE_BAND (retired in v2), and the window in build_t_d.
