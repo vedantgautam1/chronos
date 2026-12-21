@@ -23,6 +23,13 @@ B05M adds two writes v2-loop makes, both pushed under the lock with the
 builder trailer: ``clear`` (the founder answered: the status goes back to
 ``building``, the answer recorded first in ``halt_options``) and
 ``halt_ticks`` (the build ran out of ticks: ``halted``, with two plain options).
+
+B05U adds ``commit-msg <file>``, which v2-agent-build installs as the session's
+git ``commit-msg`` hook (``core.hooksPath``). It keeps a ``Chronos-Role`` line the
+session wrote in the commit's final trailer block (``fix_role_trailer``). On
+#146, halt commit 791b041 had the role and a ``Co-Authored-By`` line as two
+paragraphs. Git reads only the last paragraph as trailers, so the roles guard
+found no role. The hook never adds a role and never blocks a commit.
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -51,6 +59,57 @@ CONFLICT_OPTION = (
     "I resolve the conflict on the branch myself; the next round brings it up to "
     "date again and the build carries on."
 )
+
+
+ROLE_KEY = "Chronos-Role:"
+TRAILER_LINE = re.compile(r"^[A-Za-z][A-Za-z0-9-]*: \S")
+
+
+def fix_role_trailer(message: str) -> str:
+    """Join the trailer paragraphs at the end of ``message`` into one, when a
+    ``Chronos-Role:`` line is among them but not in the last (B05U).
+
+    A trailer paragraph is one whose every line looks like ``Key: value``; the
+    first paragraph (the subject) never counts. Git's ``#`` comment lines are
+    set aside and put back after the trailers. In every other case the message
+    comes back unchanged, byte for byte. A role is moved, never added.
+    """
+    lines = message.split("\n")
+    cut = len(lines)
+    while cut and (lines[cut - 1].startswith("#") or lines[cut - 1] == ""):
+        cut -= 1
+    body, tail = lines[:cut], lines[cut:]
+    paragraphs: list[list[str]] = []
+    for line in body:
+        if line.strip() == "":
+            if paragraphs and paragraphs[-1]:
+                paragraphs.append([])
+        elif paragraphs:
+            paragraphs[-1].append(line)
+        else:
+            paragraphs.append([line])
+    paragraphs = [p for p in paragraphs if p]
+    start = len(paragraphs)
+    while start > 1 and all(TRAILER_LINE.match(ln) for ln in paragraphs[start - 1]):
+        start -= 1
+    run = paragraphs[start:]
+    if len(run) < 2 or any(ln.startswith(ROLE_KEY) for ln in run[-1]):
+        return message
+    if not any(ln.startswith(ROLE_KEY) for p in run for ln in p):
+        return message
+    kept = ["\n".join(p) for p in paragraphs[:start]]
+    joined = "\n".join(ln for p in run for ln in p)
+    comments = [ln for ln in tail if ln.startswith("#")]
+    out = "\n\n".join([*kept, joined]) + "\n"
+    return out + ("\n" + "\n".join(comments) + "\n" if comments else "")
+
+
+def commit_msg(path: Path) -> None:
+    """The ``commit-msg`` hook: rewrite the message file through ``fix_role_trailer``."""
+    text = path.read_text()
+    fixed = fix_role_trailer(text)
+    if fixed != text:
+        path.write_text(fixed)
 
 
 class BranchOpsError(RuntimeError):
@@ -231,6 +290,13 @@ def sync(repo: Path, build: str, mode: str, *, session: str, push_remote: str = 
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["commit-msg"]:  # B05U: the hook. Never blocks a commit.
+        try:
+            commit_msg(Path(argv[1]))
+        except (IndexError, OSError, UnicodeDecodeError) as exc:
+            print(f"commit-msg: left the message as it was ({exc})", file=sys.stderr)
+        return 0
     parser = argparse.ArgumentParser(description="Bring a build branch up to date with v2-build.")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("sync", "clear", "halt"):
