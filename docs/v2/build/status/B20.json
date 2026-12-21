@@ -1,10 +1,11 @@
 {
   "build": "B20",
-  "state": "halted",
+  "state": "needs_review",
   "ticks": 3,
   "head": null,
-  "halt_reason": "This build used all 3 of its ticks without finishing (its last round left it unfinished). Should it get more?",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-21 18:02 UTC: option (a), Spec change: give this build one more tick. It could not be written: the ladder fixes ticks per size (M = 3), so the loop's amend-spec run opened nothing (B05W adds extra_ticks). The founder instead had the status set to needs_review by hand, as their earlier answer (a), 'build goes to review as is', meant. No code changed. The halt's reason was: This build used all 3 of its ticks without finishing (its last round left it unfinished). Should it get more?",
     "Spec change: give this build one more tick.",
     "Spec change: give this build two more ticks.",
     "RECORD of the halt and the founder's answer, 2026-12-21 17:17 UTC: option (a), (a) Founder accepts the 15-file count as within the build's intent (the 3 record files are not counted against the cap); build goes to review as is. The halt's reason was: Size overrun: the pull request changes 15 files against the size-M cap of 14 (BLUEPRINT 2.7). 12 are the spec's own touches paths; 3 are the record files every build adds (report, CHANGELOG, status). The cap does not exclude them, and the founder's earlier answer (a) covered only the runner-git test failures, not this overrun. Codex raised it as P1 (PR 146, review round 3). Ticks are now 3 of 3."
