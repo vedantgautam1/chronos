@@ -15,7 +15,8 @@ Wants=network-online.target
 Type=oneshot
 User=chronos-runner
 Group=chronos-codex
-UMask=0002
+# B05X: 0007, not 0002, so nothing the runner or Codex makes is readable by other users.
+UMask=0007
 EnvironmentFile=/etc/chronos-codex.env
 Environment=HOME=/var/lib/chronos-codex TZ=UTC
 WorkingDirectory=/var/lib/chronos-codex/repo
