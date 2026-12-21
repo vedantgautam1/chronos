@@ -237,6 +237,79 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
 
 ---
 
+## 2A. Codex on the VPS (B05Q)
+
+Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed in with your ChatGPT plan. There is no API key and no paid credits. A plain runner (`v2/tools/loop/codex_runner.py`) does every git step as the user `chronos-runner`, which holds the push token. Codex runs as `chronos-agent` with no token, no network and a read-only `.git`, and it only writes files. Claude reviews every Codex-built pull request (B05P).
+
+**Set it up once, in this order.** Run these yourself on the VPS. Nothing here asks you for the token, prints it or reads the file back.
+
+1. **Install Node, git, the Codex CLI, uv and the GitHub CLI:**
+   ```
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+   sudo apt-get install -y nodejs git
+   sudo npm install -g @openai/codex
+   curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
+   sudo mkdir -p -m 755 /etc/apt/keyrings
+   wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
+   sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+   sudo apt-get update && sudo apt-get install -y gh
+   codex --version && uv --version && gh --version
+   ```
+2. **Create the two users, their shared group and the working folder:**
+   ```
+   sudo groupadd --system chronos-codex
+   sudo useradd --system --create-home --home-dir /var/lib/chronos-codex --shell /usr/sbin/nologin --gid chronos-codex chronos-runner
+   sudo useradd --create-home --shell /bin/bash -G chronos-codex chronos-agent
+   sudo chmod 2775 /var/lib/chronos-codex
+   sudo -u chronos-runner git clone -q -b v2-build https://github.com/vedantgautam1/chronos.git /var/lib/chronos-codex/repo
+   sudo -u chronos-runner git -C /var/lib/chronos-codex/repo config core.sharedRepository group
+   sudo -u chronos-runner git -C /var/lib/chronos-codex/repo config credential.helper '!gh auth git-credential'
+   sudo chmod -R g+rwX /var/lib/chronos-codex/repo
+   sudo find /var/lib/chronos-codex/repo -type d -exec chmod g+s {} +
+   sudo -u chronos-agent git config --global --add safe.directory /var/lib/chronos-codex/repo
+   ```
+3. **The sudo rule.** `chronos-runner` may run only `codex`, only as `chronos-agent`, with a clean environment:
+   ```
+   printf 'Defaults:chronos-runner env_reset\nchronos-runner ALL=(chronos-agent) NOPASSWD: %s\n' "$(command -v codex)" | sudo tee /etc/sudoers.d/chronos-codex > /dev/null
+   sudo chmod 440 /etc/sudoers.d/chronos-codex
+   sudo visudo -cf /etc/sudoers.d/chronos-codex
+   ```
+4. **Sign Codex in with your ChatGPT account:** open the link it prints, on any device.
+   ```
+   sudo -u chronos-agent -i codex login --device-auth
+   sudo -u chronos-agent -i codex login status
+   ```
+   The second line must say `Logged in using ChatGPT`. If it mentions an API key, the runner refuses to work.
+5. **The push token.** On GitHub go to Settings → Developer settings → Fine-grained tokens → Generate new token.
+   - **Repository access:** only `vedantgautam1/chronos`.
+   - **Permissions:** Contents read and write, Pull requests read and write, Issues read-only. Metadata read-only is added by itself. Nothing else.
+
+   Then create the file and paste the token into it yourself, in place of `REPLACE_ME`:
+   ```
+   sudo install -m 600 -o root -g root /dev/null /etc/chronos-codex.env
+   echo 'GH_TOKEN=REPLACE_ME' | sudo tee /etc/chronos-codex.env > /dev/null
+   sudo nano /etc/chronos-codex.env
+   ```
+6. **Install the units, check them, and make one test run:**
+   ```
+   sudo cp /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.service /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.timer /etc/systemd/system/
+   sudo systemd-analyze verify /etc/systemd/system/chronos-codex.service /etc/systemd/system/chronos-codex.timer
+   sudo systemctl daemon-reload
+   sudo systemctl start chronos-codex.service
+   journalctl -u chronos-codex -n 40 --no-pager
+   ```
+   With no `builder: codex` rung ready, the log ends `NONE: …`, and nothing else happens.
+7. **Turn the timer on** (a round every 20 minutes, never two at once):
+   ```
+   sudo systemctl enable --now chronos-codex.timer
+   systemctl list-timers chronos-codex.timer
+   ```
+
+**Stopping it.** Open a `chronos-halt` issue (stops Claude's loop too), or stop Codex alone with `sudo systemctl disable --now chronos-codex.timer`. **Watching it:** `journalctl -u chronos-codex -f`.
+
+**Why Codex never commits.** Its sandbox keeps `.git` read-only, and that's kept on purpose. A Codex that could write `.git` could plant a hook that then runs as `chronos-runner`, which holds the token. So Codex lists its steps in `.codex-steps.json`, and the runner commits them. The runner refuses the round if the list doesn't match what changed.
+
 ## 3. When it halts
 
 A halt is the system working. You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M).

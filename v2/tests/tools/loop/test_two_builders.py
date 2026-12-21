@@ -77,9 +77,14 @@ def test_touches_are_read_from_the_spec_only_with_a_spec_root(tmp_path):
 
 
 def test_the_real_ladder_is_all_claude_for_now():
+    # B05Q (spec amendment #151): "for now" ended with Codex's runner. The name stays, so the
+    # earlier-tests job still collects it. Every build is Claude's or Codex's, and a Codex
+    # build always runs unattended: the founder's builds stay Claude's.
     root = Path(__file__).parents[4] / "docs/v2/build"
     lad = ladder_mod.load(root / "LADDER.yaml", spec_root=root)
-    assert {e.builder for e in lad if not e.gate} == {"claude"}
+    builds = [e for e in lad if not e.gate]
+    assert {e.builder for e in builds} <= {"claude", "codex"}
+    assert all(e.who == "loop" for e in builds if e.builder == "codex")
 
 
 # ------------------------------------------------------------------ next_action
