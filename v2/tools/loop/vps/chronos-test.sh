@@ -10,8 +10,10 @@
 #                                                                       ... suite
 #                                                                       ... tests <path>...
 #
-# It unpacks the archive into a fresh folder under its own home, installs the
-# commit's dependencies there (uv sync), runs the one command, prints its output,
+# It unpacks the archive into a fresh folder under its own home, makes that copy a
+# one-commit git repository of its own (B05X: tests that read their checkout, like
+# B10's, need one; it has no remote and nothing of the runner's repository), installs
+# the commit's dependencies there (uv sync), runs the one command, prints its output,
 # exits with its code, and always deletes the folder. It never reads the environment
 # it was given: every command runs under `env -i` with the values below.
 set -euo pipefail
@@ -46,12 +48,28 @@ esac
 
 work=$(mktemp -d "$BASE/work.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-tar -x -C "$work" -f -
-cd "$work/v2"
+tree="$work/tree"
+mkdir "$tree"
 
 clean() {
   env -i PATH="$SAFE_PATH" HOME="$BASE" UV_CACHE_DIR="$BASE/.cache/uv" TZ=UTC LANG=C.UTF-8 "$@"
 }
+
+# The archive sits beside the copy, not in it, so it is never committed.
+cat > "$work/archive.tar"
+commit=$(clean git get-tar-commit-id < "$work/archive.tar" || true)
+tar -x -C "$tree" -f "$work/archive.tar"
+rm -f "$work/archive.tar"
+
+# B05X: the copy as a one-commit repository of its own. No hook runs.
+tester_git() {
+  clean git -C "$tree" -c user.name=chronos-tester -c user.email=chronos-tester@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
+}
+tester_git init -q
+tester_git add -A
+tester_git commit -q --no-verify --allow-empty -m "chronos-test: archive of ${commit:-an unknown commit}"
+cd "$tree/v2"
 
 clean uv sync -q --frozen --all-groups
 status=0

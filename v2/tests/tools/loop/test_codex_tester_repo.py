@@ -34,7 +34,7 @@ FAKE_UV = """#!/bin/sh
   printf 'status=[%s]\\n' "$(git status --porcelain 2>&1)"
   printf 'subject=%s\\n' "$(git log -1 --format=%s 2>&1)"
   printf 'remotes=[%s]\\n' "$(git remote 2>&1)"
-  printf 'files=%s\\n' "$(git ls-files | tr '\\n' ' ')"
+  printf 'files=%s\\n' "$(git ls-files --full-name | tr '\\n' ' ')"
   printf 'toplevel=%s\\n' "$(git rev-parse --show-toplevel 2>&1)"; }} >> "{log}"
 exit 0
 """
