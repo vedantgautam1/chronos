@@ -11,6 +11,10 @@ two ways of switching an earlier test off without editing it. So:
   the tests, every ``conftest.py``, any ``pytest.ini``, ``tox.ini`` or
   ``setup.cfg``, anything else beside the package -- is the base's copy, so
   nothing the pull request added there is present at all;
+* one exception (B05S): when the base spec lists a test under
+  ``v2/tests/tools/loop/``, ``v2/tools/loop/**`` is taken from the pull request
+  too, because the loop's tests import that folder the way every other test
+  imports the package. ``v2/tools/guards/**`` is never taken from it;
 
   The spec describes this tree as the base commit's ``v2/`` folder. It is the
   whole base checkout instead, which is the spec's own standard for the
@@ -45,6 +49,16 @@ from pathlib import Path
 # The only paths taken from the pull request.
 FROM_HEAD_DIRS = ("v2/src/chronos2", "v2/migrations")
 FROM_HEAD_FILES = ("v2/pyproject.toml", "v2/uv.lock")
+# B05S: taken too, only when the base spec lets the pull request edit a test in
+# LOOP_TESTS_DIR. A constant, never a pattern the spec supplies; v2/tools/guards
+# is never taken.
+LOOP_DIR = "v2/tools/loop"
+LOOP_TESTS_DIR = "v2/tests/tools/loop/"
+
+
+def takes_loop_dir(may_modify_tests: list[str]) -> bool:
+    """Whether the hybrid tree takes ``v2/tools/loop/`` from the pull request."""
+    return any(path.startswith(LOOP_TESTS_DIR) for path in may_modify_tests)
 
 
 @dataclass
@@ -209,7 +223,8 @@ def _build_hybrid(
     head = workdir / "head"
     _export(repo, head_sha, head)
 
-    for rel in FROM_HEAD_DIRS:
+    dirs = FROM_HEAD_DIRS + ((LOOP_DIR,) if takes_loop_dir(may_modify_tests) else ())
+    for rel in dirs:
         target = hybrid_root / rel
         if target.exists():
             shutil.rmtree(target)
