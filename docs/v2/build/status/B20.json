@@ -1,8 +1,12 @@
 {
   "build": "B20",
-  "state": "needs_review",
-  "ticks": 2,
+  "state": "halted",
+  "ticks": 3,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "Size overrun: the pull request changes 15 files against the size-M cap of 14 (BLUEPRINT 2.7). 12 are the spec's own touches paths; 3 are the record files every build adds (report, CHANGELOG, status). The cap does not exclude them, and the founder's earlier answer (a) covered only the runner-git test failures, not this overrun. Codex raised it as P1 (PR 146, review round 3). Ticks are now 3 of 3.",
+  "halt_options": [
+    "(a) Founder accepts the 15-file count as within the build's intent (the 3 record files are not counted against the cap); build goes to review as is.",
+    "(b) Builder merges the two new test files (test_touchstone_te.py into test_touchstones.py) so the pull request changes 14 files; needs one more tick, which the build does not have, so the founder must grant it.",
+    "(c) Founder re-sizes B20 in the ladder and blueprint to allow 15 files (spec amendment via amend-spec)."
+  ]
 }
