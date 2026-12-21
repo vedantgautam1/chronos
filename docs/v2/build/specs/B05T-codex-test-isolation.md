@@ -13,8 +13,10 @@ touches:
   - docs/v2/build/HANDBOOK.md                         # §2A: the third user, its sudo rule, the script
   - v2/tests/tools/loop/test_codex_test_isolation.py  # new
   - v2/tests/tools/loop/test_codex_runner.py          # its fake sh sees the new command shapes
+  - v2/tests/tools/loop/test_codex_runner_fixes.py    # B05R's relative-repo case; same (amendment, 21 Dec)
 may_modify_tests:
   - v2/tests/tools/loop/test_codex_runner.py
+  - v2/tests/tools/loop/test_codex_runner_fixes.py
 adds_dependencies: []
 ```
 
@@ -84,7 +86,7 @@ adds_dependencies: []
    - `tests ../x`, `tests /etc/passwd`, `tests` with no path and `bogus` → exit 2, no `uv` call;
    - the copy is gone afterwards, both when `uv` exits 0 and when it exits 1;
    - `GH_TOKEN` set in the caller's environment is not visible to `uv`.
-6. **B05Q's and B05R's tests** stay green. `test_codex_runner.py` changes only where its fake `sh` matches command shapes.
+6. **B05Q's and B05R's tests** stay green. `test_codex_runner.py` and `test_codex_runner_fixes.py` change only where their fake `sh` matches command shapes. B05R's relative-repo case keeps its meaning: from inside the clone, `run_round(Path("."), …)` completes a build round, step 1's message carries its result, and the tester gets an archive of step 1's commit. Its check that the interpreter path is absolute becomes a check that no interpreter path is passed at all (amendment, 21 Dec: B05T removes that path, and the case's fake `sh` takes no standard input).
 7. **The shipped files:** `systemd-analyze verify` can't run in CI. A test reads the service file and checks that `ReadWritePaths` names `/var/lib/chronos-tester`. HANDBOOK §2A contains the `useradd` for `chronos-tester`, the second sudo line and the `install -o root -g root -m 755` of the script.
 8. **Guards:** all seven pass. **Full suite and ruff:** green.
 
