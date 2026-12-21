@@ -13,6 +13,7 @@ touches:
   - AGENTS.md                                        # new
   - docs/v2/build/HANDBOOK.md
   - v2/tests/tools/loop/test_codex_runner.py         # new
+  - v2/tests/tools/loop/test_two_builders.py         # its "all claude for now" (amendment #151)
 may_modify_tests:
   - v2/tests/tools/loop/test_two_builders.py         # amendment #151: its "all claude for now" ends here
 adds_dependencies: []
