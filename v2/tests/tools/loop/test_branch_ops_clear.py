@@ -122,8 +122,8 @@ def test_halt_when_ticks_run_out(tmp_path):
         "This build used all 2 of its ticks without finishing (required checks failed: lint). "
         "Should it get more?")
     assert status["halt_options"] == [
-        "Spec change: give this build one more tick.",
-        "Spec change: give this build two more ticks.",
+        "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).",
+        "Spec change: give this build two more ticks (extra_ticks: 2 on its ladder row).",
         "RECORD of an earlier halt.",
     ]
     assert "Chronos-Role: builder" in git(origin, "log", "-1", "--format=%B", tip(origin))
