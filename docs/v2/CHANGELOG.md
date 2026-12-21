@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05S: earlier-tests takes the loop's code with a loop test, and runs in a git repository
+
+- **What now exists.** Report: `docs/v2/build/reports/B05S.md`.
+  - **The loop rule:** when the base spec lists a test under `v2/tests/tools/loop/`, the hybrid tree takes `v2/tools/loop/**` from the pull request too. `v2/tools/guards/**` never comes from it. Found on #143, where B05P's edited `test_two_builders.py` met the base's `chain.py`.
+  - **A git repository:** the hybrid tree is committed once, so B10's checkout test passes. Since #134 it had failed every pull request's earlier-tests.
+- **Spec amendment, before merge:** #145 gained the second fix while it was open.
+- **Checks:** guards tests 130 passed, full suite 1082 passed and 15 skipped, ruff clean. #143's head, run locally with this code: 0 failed. Tick 1 of 2. Status `needs_review`.
+
+---
+
 ## 17 Dec 2026 — B05P: the Claude review of Codex-built pull requests
 
 - **What now exists.** Report: `docs/v2/build/reports/B05P.md`.
