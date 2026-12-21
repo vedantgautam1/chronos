@@ -125,6 +125,10 @@ BOT_LOGINS = ("github-actions", NOTICE_AUTHOR)  # GraphQL drops "[bot]"
 STATE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->", re.DOTALL)
 MARK = re.compile(r"<!-- chronos-chain:([a-z-]+):([0-9a-f]{40}) -->")
 RECORD_DAYS = 7
+# B05R: a merge younger than this is never recorded or reported. The record run is
+# limited to 45 minutes, so a merge an hour old whose status still says needs_review
+# really was not recorded.
+RECORD_GRACE_MINUTES = 60
 BUILD_REF = re.compile(r"claude/(b\d+[a-z]?)")
 BADGE = re.compile(r"!\[(P[01]) Badge\]")
 ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
@@ -193,6 +197,7 @@ class Facts:
     owner: str = "vedantgautam1"       # the only account whose /answer counts (B05M)
     merged: tuple[Merged, ...] = ()    # recent merges, recorded or not (B05N)
     record_run_active: bool = False    # a v2-record-merge run queued or in progress
+    now: datetime | None = None        # when the facts were read (B05R); None: no grace applied
 
 
 @dataclass(frozen=True)
@@ -379,6 +384,9 @@ def _record(facts: Facts) -> Step | None:
     for m in sorted(facts.merged, key=lambda m: (m.merged_at, m.number)):
         if m.status != "needs_review" or m.record_pr_open:
             continue
+        age = facts.now - datetime.fromisoformat(m.merged_at) if facts.now else None
+        if age is not None and age.total_seconds() < RECORD_GRACE_MINUTES * 60:
+            continue  # B05R: too young to judge; the record run may still be landing
         if f"record-asked:{m.merge_sha}" not in m.notices:
             return Step("RECORD", build=m.build, pr=m.number, head=m.merge_sha, notice="record-asked",
                         reason=f"#{m.number} ({m.build}) merged at {m.merged_at} and is not recorded")
@@ -636,9 +644,12 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     return pull
 
 
-def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: datetime) -> tuple[Merged, ...]:
+def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: datetime,
+                      read_status=None) -> tuple[Merged, ...]:
     """Every claude/* pull request of this repository merged into v2-build in the
-    last RECORD_DAYS days, with its status on this checkout (B05N)."""
+    last RECORD_DAYS days, with its status on this checkout (B05N). B05R: where the
+    checkout says needs_review, ``read_status(repo, build)`` reads the live status
+    instead (``gather`` passes ``live_status``); a read that fails raises."""
     since = now.timestamp() - RECORD_DAYS * 86400
     open_refs = {p["head"]["ref"] for p in open_pulls if (p["head"].get("repo") or {}).get("full_name") == repo}
     out = []
@@ -652,6 +663,8 @@ def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: da
         build = ref.group(1).upper()
         path = Path(repo_dir) / f"docs/v2/build/status/{build}.json"
         status = json.loads(path.read_text()).get("state") if path.is_file() else None
+        if status == "needs_review" and read_status is not None:
+            status = read_status(repo, build)
         notices: frozenset[str] = frozenset()
         if status == "needs_review":
             comments = _items(repo, f"issues/{pr['number']}/comments?per_page=100")
@@ -660,6 +673,16 @@ def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: da
                           status=status, record_pr_open=f"doc/{ref.group(1)}-merged" in open_refs,
                           notices=notices))
     return tuple(out)
+
+
+def live_status(repo: str, build: str) -> str | None:
+    """B05R: the build's status on v2-build at this moment, through the API, never the checkout."""
+    raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
+              f"repos/{repo}/contents/docs/v2/build/status/{build}.json?ref=v2-build")
+    try:
+        return json.loads(raw).get("state")
+    except (json.JSONDecodeError, AttributeError) as exc:
+        raise ChainError(f"the live status of {build} can't be read: {exc}") from exc
 
 
 def _runs_active(repo: str, workflow: str, ignore_run: str = "") -> bool:
@@ -676,7 +699,8 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
         return Facts(halt_open=True, agent_build_active=False, pulls=())
     active = _runs_active(repo, "v2-agent-build.yml", ignore_run)
     open_pulls = _items(repo, "pulls?state=open&base=v2-build&per_page=100")
-    merged = merged_unrecorded(repo, repo_dir, open_pulls, datetime.now(UTC))
+    now = datetime.now(UTC)
+    merged = merged_unrecorded(repo, repo_dir, open_pulls, now, read_status=live_status)
     record_active = any(m.status == "needs_review" for m in merged) and _runs_active(repo, "v2-record-merge.yml")
     pulls = []
     for pr in sorted(open_pulls, key=lambda p: p["number"]):
@@ -693,7 +717,7 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
     return Facts(halt_open=False, agent_build_active=active, pulls=tuple(pulls),
                  next_kind=nxt.get("kind"), next_id=nxt.get("id"), next_reason=nxt.get("reason", ""),
                  auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None,
-                 merged=merged, record_run_active=record_active)
+                 merged=merged, record_run_active=record_active, now=now)
 
 
 def main(argv: list[str] | None = None) -> int:

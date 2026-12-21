@@ -23,6 +23,7 @@ OLD = "f" * 40
 GREEN = dict.fromkeys(chain.REQUIRED_CHECKS, "pass")
 REPO_ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "v2-agent-build.yml"
+MUT = {"broke": "flipped a sign in x.py", "caught_by": "tests/test_x.py::test_x"}  # B05R amendment #150
 PATCH = "@@ -0,0 +1,3 @@\n+a\n+b\n+c\n@@ -10,2 +20,3 @@\n x\n+y\n z\n"
 
 
@@ -59,7 +60,8 @@ def run_post(tmp_path, monkeypatch, data, gh=None):
 
 
 def test_a_valid_review_is_posted_with_severity_tags_and_the_marker(tmp_path, monkeypatch):
-    data = {"head": HEAD, "findings": [finding("P1"), finding("P3", line=21, title="name", body="Rename.")]}
+    data = {"head": HEAD, "findings": [finding("P1"), finding("P3", line=21, title="name", body="Rename.")],
+            "mutation": MUT}
     code, gh = run_post(tmp_path, monkeypatch, data)
     assert code == 0
     (rpath, review), (cpath, comment) = gh.posts
@@ -74,7 +76,7 @@ def test_a_valid_review_is_posted_with_severity_tags_and_the_marker(tmp_path, mo
 
 
 def test_a_line_outside_the_diff_becomes_a_file_comment(tmp_path, monkeypatch):
-    code, gh = run_post(tmp_path, monkeypatch, {"head": HEAD, "findings": [finding("P0", line=99)]})
+    code, gh = run_post(tmp_path, monkeypatch, {"head": HEAD, "findings": [finding("P0", line=99)], "mutation": MUT})
     assert code == 0
     paths = [p for p, _ in gh.posts]
     assert paths == ["repos/o/r/pulls/9/reviews", "repos/o/r/pulls/9/comments", "repos/o/r/issues/9/comments"]
@@ -84,7 +86,7 @@ def test_a_line_outside_the_diff_becomes_a_file_comment(tmp_path, monkeypatch):
 
 
 def test_no_findings_is_a_clean_review(tmp_path, monkeypatch):
-    code, gh = run_post(tmp_path, monkeypatch, {"head": HEAD, "findings": []})
+    code, gh = run_post(tmp_path, monkeypatch, {"head": HEAD, "findings": [], "mutation": MUT})
     assert code == 0
     assert '"blocking": 0}' in gh.posts[-1][1]["body"]
 

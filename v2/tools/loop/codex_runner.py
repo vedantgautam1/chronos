@@ -114,7 +114,7 @@ def work_for(pulls, nxt: Mapping, stale: frozenset[str] = frozenset()) -> Work:
         for p in mine:
             if not applies(p):
                 continue
-            if mode != "build" and p.ticks >= p.ticks_allowed:
+            if p.ticks >= p.ticks_allowed:  # B05R: a stale resume obeys the tick limit too
                 return Work("HALT_TICKS", f"{why}, and all {p.ticks_allowed} ticks are used", p.build, mode,
                             p.number, p.head, p.ticks_allowed)
             return Work("ROUND", why, p.build, mode, p.number, p.head, p.ticks_allowed,
@@ -244,7 +244,9 @@ def _discard(repo: Path) -> None:
 def run_round(repo: Path, work: Work, *, session: str, spec: str, codex_cmd: list[str] | None = None,
               gh: Callable[..., str] | None = None, sh=None, remote: str = "origin") -> bool:
     """One round. True: pushed. False: refused, and nothing of Codex's pushed."""
-    repo, gh, sh = Path(repo), gh or _gh, sh or _sh
+    # B05R: absolute first. The service passes --repo ., and step 1's tests run from
+    # inside a temporary checkout, where a relative interpreter path doesn't exist.
+    repo, gh, sh = Path(repo).resolve(), gh or _gh, sh or _sh
     build, branch = work.build, f"claude/{work.build.lower()}"
     status_path = repo / f"docs/v2/build/status/{build}.json"
     if work.new:

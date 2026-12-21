@@ -12,6 +12,12 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
   - **`AGENTS.md`, the units, and HANDBOOK §2A** with the founder's exact VPS commands.
 - **Spec amendment #151 (merged):** Codex can't commit in its sandbox, so the runner commits from Codex's step list.
 - **Checks:** full suite 1129 passed and 15 skipped, ruff clean, guards clean. `systemd-analyze verify` is the founder's step on the VPS. Code 264 strict lines plus 30 unit lines; tests 187. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B05R: the merge-record retry without the race; the mutation evidence in the summary
+
+- **What now exists.** Report: `docs/v2/build/reports/B05R.md`.
+  - **The record retry waits an hour** after a merge, and reads the live status from v2-build through the API, so it never records a merge twice (B05L's #140/#142).
+  - **The Claude review's "what I broke on purpose"** goes in its summary as `mutation`, not as a finding, so a clean Codex-built pull request can auto-merge (Codex P2 on #143, amendment #150). A mutation no test caught still counts as blocking.
+- **Checks:** full suite 1118 passed and 15 skipped, ruff clean, actionlint clean. Guards are red only on #150's files until it merges. Tick 1 of 2. Status `needs_review`.
 
 ---
 
