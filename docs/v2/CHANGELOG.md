@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05X: the tester's own repository, and no other-user access
+
+- **What now exists.** Report: `docs/v2/build/reports/B05X.md`.
+  - **`chronos-test`** makes its throwaway copy a one-commit git repository of its own, named after the archive's commit, with hooks off and no remote. Tests that read their checkout, like B10's, now pass in Codex suite runs.
+  - **HANDBOOK §2A** gives other users no access to `/var/lib/chronos-codex` (`2770`, `o-rwx`), and the service uses `UMask=0007`. Step 3 ends with a check, run as the tester, that must be refused, and a `grep` showing no token in the runner's git config.
+- **Why:** Codex P1 and P2 on #165 (B05T), open when it merged.
+- **Checks:** full suite 1205 passed and 15 skipped, ruff clean, shellcheck clean, guards clean. Tick 1 of 2. Status `needs_review`.
 ## 21 Dec 2026 — B05T: Codex's code never runs where the push token is
 
 - **What now exists.** Report: `docs/v2/build/reports/B05T.md`.
