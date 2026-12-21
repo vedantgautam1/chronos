@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B11: trial store III (returns, trades, footprint, compare guard, seal audit) — halted on size
+
+- **What now exists.** Report: `docs/v2/build/reports/B11.md`.
+  - **`mnemosyne/result.py`:** the one result shape every engine hands over (V2-D48): `Trade` (seven separate costs and a stated net), `Calendar`, `Footprint`, `TrialResult`.
+  - **`0003_payloads.sql` and `mnemosyne/store.py`:** each trial's daily returns, trades and data footprint, stored append-only, hashed and journaled (V2-D33, V2-D42). Refused: costs that don't add up to the net, gaps without `partial`, a footprint with no assets, a second calendar for one dataset and window. Also `compare` (refuses partial results and any mismatch in dataset, window, costs, seed or baseline) and `audit_seal` (footprints at or after their asset's seal date, and assets with no seal date).
+  - **`core/protected.py`:** `load_validation()` reads the founder's protected file strictly, without PyYAML. It returns the seal dates and the file's SHA-256.
+- **Why:** spec B11. A trial that stores only its summary can't be re-examined, and the footprint is what lets an audit prove nothing read sealed data.
+- **Checks:** B11's 35 tests pass (with B09/B10's, 145 in `tests/core` + `tests/mnemosyne`). 5,000 × 800 returns take 43.4 MB (cap 60). Storing a trial takes 18 ms (halt line 50). Ruff clean, guards clean. Full suite: 18 failed, 1288 passed. The 18 are this runner's git setting in `tests/tools/loop`, and untouched `v2-build` fails the same 18.
+- **Halted:** code is 447 strict lines against the M cap of 400 (1.12×). The options for the founder: clear it, or split the build. Tick 1 of 3. Status `halted`.
+
 ## 21 Dec 2026 — B05X: the tester's own repository, and no other-user access
 
 - **What now exists.** Report: `docs/v2/build/reports/B05X.md`.
