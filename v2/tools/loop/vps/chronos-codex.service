@@ -4,7 +4,8 @@
 #
 # chronos-runner holds the push token (EnvironmentFile, root-owned, mode 600) and does every
 # git step. Codex runs as chronos-agent through `sudo -n` (env_reset), so it never sees the
-# token. NoNewPrivileges is left off on purpose: sudo needs it.
+# token. Codex's code (tests, ruff, dependency installs) runs only as chronos-tester, through
+# /usr/local/bin/chronos-test (B05T). NoNewPrivileges is left off on purpose: sudo needs it.
 [Unit]
 Description=Chronos: one Codex round (B05Q)
 After=network-online.target
@@ -27,5 +28,6 @@ ExecStart=/var/lib/chronos-codex/repo/v2/.venv/bin/python -I v2/tools/loop/codex
 TimeoutStartSec=90min
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/var/lib/chronos-codex /home/chronos-agent/.codex
+# B05T: chronos-tester runs Codex's code under this unit's sandboxing, in its own home.
+ReadWritePaths=/var/lib/chronos-codex /home/chronos-agent/.codex /var/lib/chronos-tester
 PrivateTmp=yes
