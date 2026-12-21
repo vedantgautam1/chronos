@@ -1,6 +1,6 @@
 ```yaml
 id: B05S
-title: "The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, so an allowed loop-test edit is run against the loop code it was written for"
+title: "The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository"
 size: S
 model: opus
 who: founder          # run by hand: it changes v2/tools/guards (20 Dec)
@@ -26,6 +26,7 @@ adds_dependencies: []
   3. It ran the file against the **base's** `v2/tools/loop/chain.py`. From the pull request the job takes only the package, the migrations, the two dependency files and the listed test files.
   4. Two of B05P's edited tests failed: `test_a_green_codex_pull_is_not_sent_to_codex` and `test_the_reviewer_is_always_the_other_vendor`. They describe B05P's `chain.py`, and the base's `chain.py` predates B05P.
 - **Why this is the job's fault, not B05P's** [Certain — read]: the loop's tests import from `v2/tools/loop/` (their `conftest.py` puts it on `sys.path`). For those tests, that folder plays the part the package plays for every other test. So an edited loop test can only pass against the loop code it was written for.
+- **A second break, found while writing this spec** [Certain — run, #145 earlier-tests, 21 Dec]: since B10 (#134), every pull request's earlier-tests is red, a spec-only one included. B10's `test_code_coordinate_of_this_repository` runs `git status` in its own checkout. The hybrid tree is a `git archive` export with no `.git`, so git exits 128.
 - **The cost:** every by-hand build that changes `v2/tools/loop` and edits a loop test is red until bypassed. That means B05P now, and B05Q and B05R next.
 
 ## Read first
@@ -47,7 +48,9 @@ adds_dependencies: []
    - When the rule applies, `_earlier_tests` prints one line: `  v2/tools/loop/ is taken from this pull request: the base spec lets it edit a loop test.`
    - The failure text ("everything under v2/ except the package, …") names `v2/tools/loop/` when it was taken.
    - The module docstring gains the exception in one bullet.
-4. **Unchanged:** everything else in the job, including the collected-set comparison, plugins off, the base's pytest settings, the conftest cut-off, and every other path.
+4. **The hybrid tree is a git repository** (the second break). After it is built, the job runs `git init` in it and commits the whole tree as one commit with a fixed throwaway identity. So a test that reads its own checkout sees a clean, committed tree.
+   - The commit is made from the hybrid tree alone. Nothing beyond the paths above comes from the pull request, and no history comes with it.
+5. **Unchanged:** everything else in the job, including the collected-set comparison, plugins off, the base's pytest settings, the conftest cut-off, and every other path.
 
 ## Steps
 
@@ -67,10 +70,11 @@ Each case is a temp repository from the existing `repo_factory`. The base has `v
    - the same shape under `v2/tools/guards/` and `v2/tests/tools/guards/`, with the guards test listed → red. The head's edited test runs against the base's `v2/tools/guards/`.
 4. **A listing outside the loop takes no loop code:**
    - a listed test under `v2/tests/earlier/`, plus a head change to `mod.py` (to `VALUE = 2`) with the loop test unchanged → green. The folder was not taken, so the base's loop test met the base's `mod.py`.
-5. **The base's tests still all run:** with the rule applied, the set that ran equals the set the base collects (the existing comparison, unchanged).
-6. **Everything that was green stays green:** `test_earlier_tests.py` passes unchanged.
-7. **Guards:** all seven pass. **Full suite and ruff:** green.
-8. **After merge, for the founder:** #143 is brought up to date with v2-build, and its earlier-tests job is re-run and green.
+5. **The hybrid tree is a git repository:** a base test that asserts `git status --porcelain` is empty and `git rev-parse HEAD` succeeds in its own checkout → green.
+6. **The base's tests still all run:** with the rule applied, the set that ran equals the set the base collects (the existing comparison, unchanged).
+7. **Everything that was green stays green:** `test_earlier_tests.py` passes unchanged.
+8. **Guards:** all seven pass. **Full suite and ruff:** green.
+9. **After merge, for the founder:** #143 is brought up to date with v2-build, and its earlier-tests job is re-run and green.
 
 ## Not in this build
 
@@ -81,6 +85,7 @@ Each case is a temp repository from the existing `repo_factory`. The base has `v
 
 - Keeping `test_earlier_tests.py` green would need an edit to it.
 - The rule turns out to need any path from the pull request beyond `v2/tools/loop/**`.
+- With both fixes in, an earlier test on v2-build still fails in the hybrid tree for a reason that has nothing to do with the pull request.
 
 ## For the gate
 
