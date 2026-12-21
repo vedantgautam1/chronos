@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05R: the merge-record retry without the race; the mutation evidence in the summary
+
+- **What now exists.** Report: `docs/v2/build/reports/B05R.md`.
+  - **The record retry waits an hour** after a merge, and reads the live status from v2-build through the API, so it never records a merge twice (B05L's #140/#142).
+  - **The Claude review's "what I broke on purpose"** goes in its summary as `mutation`, not as a finding, so a clean Codex-built pull request can auto-merge (Codex P2 on #143, amendment #150). A mutation no test caught still counts as blocking.
+- **Checks:** full suite 1118 passed and 15 skipped, ruff clean, actionlint clean. Guards are red only on #150's files until it merges. Tick 1 of 2. Status `needs_review`.
+
+---
+
 ## 21 Dec 2026 — B05S: earlier-tests takes the loop's code with a loop test, and runs in a git repository
 
 - **What now exists.** Report: `docs/v2/build/reports/B05S.md`.
