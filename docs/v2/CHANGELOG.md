@@ -4,6 +4,49 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05Q: Codex builds on the VPS
+
+- **What now exists.** Report: `docs/v2/build/reports/B05Q.md`.
+  - **`codex_runner.py`,** run every 20 minutes by a systemd timer as `chronos-runner`. For `builder: codex` rungs it fixes checks, fixes Claude review findings, resumes or starts builds. It refuses to run with an API key, without a ChatGPT sign-in, or under the emergency stop.
+  - **How Codex runs:** as `chronos-agent` through `sudo -n`, with no token, no network and a read-only `.git`. It only writes files and a step list; the runner commits each step with the trailer, and refuses a list that doesn't match what changed.
+  - **`AGENTS.md`, the units, and HANDBOOK §2A** with the founder's exact VPS commands.
+- **Spec amendment #151 (merged):** Codex can't commit in its sandbox, so the runner commits from Codex's step list.
+- **Checks:** full suite 1129 passed and 15 skipped, ruff clean, guards clean. `systemd-analyze verify` is the founder's step on the VPS. Code 264 strict lines plus 30 unit lines; tests 187. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B05R: the merge-record retry without the race; the mutation evidence in the summary
+
+- **What now exists.** Report: `docs/v2/build/reports/B05R.md`.
+  - **The record retry waits an hour** after a merge, and reads the live status from v2-build through the API, so it never records a merge twice (B05L's #140/#142).
+  - **The Claude review's "what I broke on purpose"** goes in its summary as `mutation`, not as a finding, so a clean Codex-built pull request can auto-merge (Codex P2 on #143, amendment #150). A mutation no test caught still counts as blocking.
+- **Checks:** full suite 1118 passed and 15 skipped, ruff clean, actionlint clean. Guards are red only on #150's files until it merges. Tick 1 of 2. Status `needs_review`.
+
+---
+
+## 21 Dec 2026 — B05S: earlier-tests takes the loop's code with a loop test, and runs in a git repository
+
+- **What now exists.** Report: `docs/v2/build/reports/B05S.md`.
+  - **The loop rule:** when the base spec lists a test under `v2/tests/tools/loop/`, the hybrid tree takes `v2/tools/loop/**` from the pull request too. `v2/tools/guards/**` never comes from it. Found on #143, where B05P's edited `test_two_builders.py` met the base's `chain.py`.
+  - **A git repository:** the hybrid tree is committed once, so B10's checkout test passes. Since #134 it had failed every pull request's earlier-tests.
+- **Spec amendment, before merge:** #145 gained the second fix while it was open.
+- **Checks:** guards tests 130 passed, full suite 1082 passed and 15 skipped, ruff clean. #143's head, run locally with this code: 0 failed. Tick 1 of 2. Status `needs_review`.
+
+---
+
+## 17 Dec 2026 — B05P: the Claude review of Codex-built pull requests
+
+- **What now exists.** Report: `docs/v2/build/reports/B05P.md`.
+  - **v2-agent-build mode `review`,** for `builder: codex` builds only.
+    - **Model:** sonnet for size S, opus for M.
+    - **What the reviewer has:** no `gh` and no push. It checks out the head, runs everything itself and writes `.chronos-review.json`.
+  - **`review_post.py`,** a plain step copied from v2-build before the head is checked out. It checks that file and posts one review with `**[P0]**`…`**[P3]**` comments and a summary marker, all as github-actions[bot].
+  - **`chain.py`, for Codex-built pull requests:**
+    - green and unreviewed → `DISPATCH review`, once per head;
+    - blocking → a wait for B05Q's runner;
+    - clean → `LABEL`, or `MERGE` under B05H's conditions.
+
+    Only the bot's markers and threads count.
+  - **v2-loop** dispatches the review and marks the pull request.
+- **Spec amendment #141** lets B05P edit B05L's three "until B05P" tests. It was raised at step 1.
+- **Checks:** 1045 passed and 15 skipped, ruff clean, actionlint clean, guards clean with #141, dry-runs 7/7. Code 156 strict lines of Python plus 141 workflow lines; tests 161. Tick 1 of 3. Status `needs_review`.
 ## 21 Dec 2026 — B20: touchstones as pre-registered fixtures
 
 - **What now exists.** Report: `docs/v2/build/reports/B20.md`.

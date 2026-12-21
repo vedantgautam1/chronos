@@ -13,7 +13,9 @@ touches:
   - AGENTS.md                                        # new
   - docs/v2/build/HANDBOOK.md
   - v2/tests/tools/loop/test_codex_runner.py         # new
-may_modify_tests: []
+  - v2/tests/tools/loop/test_two_builders.py         # its "all claude for now" (amendment #151)
+may_modify_tests:
+  - v2/tests/tools/loop/test_two_builders.py         # amendment #151: its "all claude for now" ends here
 adds_dependencies: []
 ```
 
@@ -31,6 +33,8 @@ adds_dependencies: []
 - **ChatGPT sign-in on CI runners is discouraged for public repositories:** "Do not use this workflow for public or open-source repositories" [Certain — learn.chatgpt.com/docs/non-interactive-mode]. This repository is public.
 - **The VPS is not a GitHub runner,** and already runs the loop's heartbeat (memory `chronos-vps-heartbeat`).
 - **Running the Codex CLI locally (`codex exec`)** uses the plan's allowance (learn.chatgpt.com/docs/pricing).
+
+- **Amendment, 21 Dec (found at the claim): Codex can't commit.** Codex's `workspace-write` sandbox keeps `.git` read-only: `git commit` inside it fails with `.git/index.lock: Operation not permitted` [Certain — run, codex-cli 0.174.0 on macOS, 21 Dec; the same protection on Linux is Likely]. It must stay read-only. A writable `.git` would let Codex plant hooks or config, and those then run as `chronos-runner`, which holds the push token. So Codex writes files only, and the runner makes the commits from a list Codex writes.
 
 ## Read first
 
@@ -57,17 +61,20 @@ adds_dependencies: []
      3. `uv sync --frozen --all-groups`;
      4. write the prompt file;
      5. run Codex;
-     6. check its commits: each new commit carries `Chronos-Role: builder`. Any without it are reported and **not pushed**, and the round ends red;
+     6. **make the commits (amendment):** read `.codex-steps.json` at the worktree root, `{"steps": [{"subject": "B05X step 1: …", "paths": ["…"]}]}`, in order.
+        - **Refused, nothing pushed, and the round ends red:** a missing or invalid file; a changed path in no step or in two; a listed path that didn't change; a change under `.git` or `.github`.
+        - **Otherwise:** one commit per step, in order, with `Chronos-Role: builder`. The file itself is deleted and never committed.
+        - **The tests-first evidence:** for a `build` round, after step 1's commit the runner runs step 1's test files in a clean checkout of that commit, and appends `Step-1 tests: <n> failed, <m> passed` to step 1's message before step 2 is committed. It's recorded, not enforced;
      7. run ruff and the full suite and record both results, then push under the lock with the push token;
      8. release the lock.
    - **How Codex runs:**
      - **The command:** `sudo -n -u chronos-agent -- codex exec --sandbox workspace-write --cd <worktree> -`, with the prompt on standard input and a 60-minute limit.
      - **Its environment:** reset (`sudo`'s `env_reset`), so it contains no token.
      - **Its network:** none, the sandbox's default for `workspace-write`.
-     - **Its writes:** it may commit locally, and never pushes.
+     - **Its writes:** files in the worktree only. It never runs git; `.git` is read-only to it (amendment).
      - **The prompt:** the build's spec, the mode, the findings or failing checks (as data), and "Act under AGENTS.md".
 2. **`AGENTS.md`,** which Codex reads by itself: the builder rules of `specs/README.md` in short, with pointers to the full text.
-   - **Commits:** tests first; one commit per step, with the trailer; never push.
+   - **Commits (amendment):** never run git. List the steps, tests first, in `.codex-steps.json`; the runner commits them.
    - **Paths:** stay inside `touches`; never edit frozen tests.
    - **Halting:** halt by writing the status file in the plain format of rule 9.
    - **Fix rounds:** they fix only what is listed.
@@ -103,11 +110,14 @@ adds_dependencies: []
 3. **A round, against a fake `codex`** (a script that commits one file), a bare origin and a stub `gh`:
    - the claim, then the sync, then the push under the lock, then the lock released;
    - Codex's environment contains no `GH_TOKEN` (the fake records its environment);
-   - a fake commit without the trailer → nothing pushed, and a red round.
-4. **The units:** `systemd-analyze verify` runs cleanly on both (in the dry-run).
-5. **Guards:** all seven pass. **Full suite and ruff:** green.
+   - a fake that writes two steps → two commits in order, each with the trailer, the steps file absent from them, and step 1's message carrying its test result;
+   - a changed path in no step, or a missing steps file → nothing pushed, and a red round.
+4. **"All Claude for now" ends here (amendment):** `test_two_builders.py::test_the_real_ladder_is_all_claude_for_now` keeps its name, so the earlier-tests job still collects it. Its body becomes: every build's builder is `claude` or `codex`, and every `codex` build is `who: loop` (the founder's builds stay Claude's). Nothing else in that file changes. Without this, the spec pull request that assigns the first Codex builds can't pass the tests.
+5. **The units:** `systemd-analyze verify` runs cleanly on both (in the dry-run).
+6. **Guards:** all seven pass. **Full suite and ruff:** green.
 
 ## Halt if
 
 - `codex exec` can't run without network for a build's tests (its dependencies are installed before it runs, so it shouldn't need any).
-- `codex login status` gives no way to tell a ChatGPT sign-in from an API key.
+- `codex login status` gives no way to tell a ChatGPT sign-in from an API key. (It says `Logged in using ChatGPT` [Certain — run, 21 Dec].)
+- The VPS's Codex can write `.git` after all: then stop, because the runner's commits would not be the only ones.

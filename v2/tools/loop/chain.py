@@ -65,10 +65,18 @@ Two builders (B05L). A pull request is Claude's or Codex's, as its ladder
 entry's ``builder`` says. Claude-built ones go through the order above. For a
 Codex-built one the chain never dispatches a build or fix round (Codex's
 runner on the VPS does those, B05Q) and never asks Codex to review it: the
-reviewer is always the other vendor, and the Claude review mode is B05P. Until
-then it only waits. Halted, it is answered like any other. Only Claude-built
-pull requests stop the fallback start, and the start asks next_action for
-Claude's builds.
+reviewer is always the other vendor. Halted, it is answered like any other.
+Only Claude-built pull requests stop the fallback start, and the start asks
+next_action for Claude's builds.
+
+The Claude review (B05P). A Codex-built pull request with green checks and no
+Claude review of its head -> DISPATCH review, once per head (the marker
+``review-asked``); v2-agent-build's mode ``review`` runs the reviewer and
+review_post.py posts its findings. ``claude_review_state`` reads the review
+from github-actions[bot]'s summary markers for the head; its blocking findings
+are the bot's unresolved threads starting ``**[P0]`` or ``**[P1]``. Blocking ->
+wait (B05Q's runner fixes them); clean -> LABEL or MERGE, as for any build,
+with the Claude review standing where Codex's does.
 """
 
 from __future__ import annotations
@@ -111,9 +119,16 @@ MERGEABLE_SIZES = ("S", "M")
 REVIEW_READY = ("needs_review",)
 MAX_THREAD_PAGES = 20
 PASS = {"success", "neutral", "skipped"}
+CLAUDE_REVIEW = re.compile(r"<!-- chronos-claude-review:v1 (\{.*?\}) -->")
+CLAUDE_BLOCKING = ("**[P0]", "**[P1]")
+BOT_LOGINS = ("github-actions", NOTICE_AUTHOR)  # GraphQL drops "[bot]"
 STATE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->", re.DOTALL)
 MARK = re.compile(r"<!-- chronos-chain:([a-z-]+):([0-9a-f]{40}) -->")
 RECORD_DAYS = 7
+# B05R: a merge younger than this is never recorded or reported. The record run is
+# limited to 45 minutes, so a merge an hour old whose status still says needs_review
+# really was not recorded.
+RECORD_GRACE_MINUTES = 60
 BUILD_REF = re.compile(r"claude/(b\d+[a-z]?)")
 BADGE = re.compile(r"!\[(P[01]) Badge\]")
 ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
@@ -151,6 +166,9 @@ class Pull:
     spec_pr: int | None = None         # the answer's spec pull request, if one exists
     spec_pr_state: str | None = None   # open | merged | closed
     builder: str = "claude"            # the ladder entry's builder (B05L)
+    claude_review: str = "none"        # none | completed | blocking=n, for the head (B05P)
+    claude_blocking: int = 0           # the bot's unresolved [P0]/[P1] threads
+    claude_comments: int = 0           # the bot's inline comments on the head, any severity
 
 
 @dataclass(frozen=True)
@@ -179,6 +197,7 @@ class Facts:
     owner: str = "vedantgautam1"       # the only account whose /answer counts (B05M)
     merged: tuple[Merged, ...] = ()    # recent merges, recorded or not (B05N)
     record_run_active: bool = False    # a v2-record-merge run queued or in progress
+    now: datetime | None = None        # when the facts were read (B05R); None: no grace applied
 
 
 @dataclass(frozen=True)
@@ -299,10 +318,12 @@ def merge_blocker(p: Pull, facts: Facts) -> str | None:
     """The first of the four auto-merge conditions that fails, in plain words, or None."""
     if any(p.checks.get(name) != "pass" for name in REQUIRED_CHECKS):
         return "not all five required checks passed on the head"
-    if p.codex != "completed":
-        return "Codex has not completed a review of the head commit"
-    if p.codex_comments:
-        return f"Codex left {p.codex_comments} inline comment(s) on the head commit"
+    vendor, review, comments = (("Codex", p.codex, p.codex_comments) if p.builder == "claude" else
+                                ("Claude", "completed" if p.claude_review != "none" else "none", p.claude_comments))
+    if review != "completed":
+        return f"{vendor} has not completed a review of the head commit"
+    if comments:
+        return f"{vendor} left {comments} inline comment(s) on the head commit"
     if p.size not in MERGEABLE_SIZES:
         return f"the build's ladder size is {p.size or 'unknown'}, not S or M"
     if p.files is None or facts.codeowners is None:
@@ -319,8 +340,12 @@ def _ready(p: Pull, facts: Facts) -> Step | None:
     blocker = merge_blocker(p, facts) if facts.auto_merge else None
     if facts.auto_merge and blocker is None:
         return _notice(p, "merged-automatically", "AUTO_MERGE=on and all four conditions hold", "MERGE")
-    why = f"not merged automatically: {blocker}" if blocker else "checks green, Codex found no P0/P1"
-    return _notice(p, "ready-to-merge", why, "LABEL")
+    vendor = "Codex" if p.builder == "claude" else "Claude"
+    why = f"not merged automatically: {blocker}" if blocker else f"checks green, {vendor} found no P0/P1"
+    text = None if p.builder == "claude" else (
+        f"#{p.number} ({p.build}, Codex-built) is ready to merge: required checks green, "
+        f"the Claude review found no P0/P1 on {p.head[:7]}.")
+    return _notice(p, "ready-to-merge", why, "LABEL", text=text)
 
 
 def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
@@ -359,6 +384,9 @@ def _record(facts: Facts) -> Step | None:
     for m in sorted(facts.merged, key=lambda m: (m.merged_at, m.number)):
         if m.status != "needs_review" or m.record_pr_open:
             continue
+        age = facts.now - datetime.fromisoformat(m.merged_at) if facts.now else None
+        if age is not None and age.total_seconds() < RECORD_GRACE_MINUTES * 60:
+            continue  # B05R: too young to judge; the record run may still be landing
         if f"record-asked:{m.merge_sha}" not in m.notices:
             return Step("RECORD", build=m.build, pr=m.number, head=m.merge_sha, notice="record-asked",
                         reason=f"#{m.number} ({m.build}) merged at {m.merged_at} and is not recorded")
@@ -370,16 +398,26 @@ def _record(facts: Facts) -> Step | None:
     return None
 
 
-def _other_vendor_wait(p: Pull) -> str:
-    """B05L: why a Codex-built pull request is only waiting."""
+def _for_codex_pull(p: Pull, facts: Facts) -> tuple[Step | None, str | None]:
+    """B05L, B05P: (the step for a Codex-built pull request, or why it waits).
+    Never a build, fix or Codex review round: the reviewer is the other vendor."""
+    if p.state == "halted":
+        return _halted(p, facts), None
     if p.state not in REVIEW_READY:
-        return "Codex's runner works on it (B05Q)"
+        return None, "Codex's runner works on it (B05Q)"
     states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
     if "fail" in states:
-        return "a check failed; Codex's runner fixes it (B05Q)"
+        return None, "a check failed; Codex's runner fixes it (B05Q)"
     if "pending" in states:
-        return "checks"
-    return "waits: the Claude review mode is B05P"
+        return None, "checks"
+    if p.claude_review == "none":
+        if f"review-asked:{p.head}" in p.notices:
+            return None, "the Claude review of the head is asked for"
+        return Step("DISPATCH", build=p.build, mode="review", pr=p.number, head=p.head, notice="review-asked",
+                    reason="checks green; no Claude review of this head yet"), None
+    if p.claude_blocking:
+        return None, f"{p.claude_blocking} open Claude P0/P1 finding(s); B05Q's runner fixes Codex-built pull requests"
+    return _ready(p, facts), None
 
 
 def decide(facts: Facts) -> Step:
@@ -394,10 +432,11 @@ def decide(facts: Facts) -> Step:
     waiting, others = [], []
     for p in facts.pulls:
         if p.builder != "claude":  # B05L: Codex-built
-            step = _halted(p, facts) if p.state == "halted" else None
+            step, why = _for_codex_pull(p, facts)
             if step is not None:
                 return step
-            others.append(f"#{p.number} ({_other_vendor_wait(p)})")
+            if why:
+                others.append(f"#{p.number} ({why})")
             continue
         step, wait = _for_pull(p, facts)
         if step is not None:
@@ -407,7 +446,7 @@ def decide(facts: Facts) -> Step:
     also = f"; Codex-built: {', '.join(others)}" if others else ""
     if waiting:
         return Step("NONE", reason=f"waiting on {', '.join(waiting)} (checks or Codex){also}")
-    if len(others) < len(facts.pulls):
+    if any(p.builder == "claude" for p in facts.pulls):
         return Step("NONE", reason=f"every open build pull request has been dealt with{also}")
     if (facts.next_kind in ("START_BUILD", "RESUME_BUILD") and facts.next_id
             and facts.next_id not in {p.build for p in facts.pulls}):
@@ -450,6 +489,34 @@ def codex_comments_on(comments: list[dict], head: str) -> int:
 
 def notices_in(bodies: list[str]) -> frozenset[str]:
     return frozenset(f"{k}:{h}" for body in bodies for k, h in MARK.findall(body))
+
+
+def claude_review_state(comments: list[dict], head: str) -> str:
+    """none | completed | blocking=n: the latest Claude review marker for ``head``
+    from github-actions[bot] (B05P). Anyone else's marker, or one for another head, is ignored."""
+    state = "none"
+    for c in comments:
+        if (c.get("user") or {}).get("login") not in BOT_LOGINS:
+            continue
+        for raw in CLAUDE_REVIEW.findall(c.get("body") or ""):
+            try:
+                mark = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if mark.get("head") == head and isinstance(mark.get("blocking"), int):
+                state = f"blocking={mark['blocking']}" if mark["blocking"] else "completed"
+    return state
+
+
+def claude_blocking_threads(nodes: list[dict]) -> int:
+    """Unresolved threads opened by github-actions[bot] with a [P0] or [P1] tag (B05P)."""
+    count = 0
+    for t in nodes:
+        first = ((t.get("comments") or {}).get("nodes") or [{}])[0]
+        login = (first.get("author") or {}).get("login")
+        if not t.get("isResolved") and login in BOT_LOGINS and (first.get("body") or "").startswith(CLAUDE_BLOCKING):
+            count += 1
+    return count
 
 
 def blocking_threads(nodes: list[dict]) -> int:
@@ -547,6 +614,8 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
         {"login": c["user"]["login"], "association": c.get("author_association"),
          "body": c["body"], "created_at": c["created_at"]}
         for c in comments if (c.get("body") or "").lstrip().lower().startswith("/answer"))
+    inline = _items(repo, f"pulls/{number}/comments?per_page=100") if auto_merge else []
+    builder = getattr(entry, "builder", "claude")
     pull = Pull(
         number=number, build=entry.id, head=head, state=status.get("state"),
         ticks=int(status.get("ticks") or 0), ticks_allowed=int(entry.ticks or 0),
@@ -557,13 +626,16 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
                              for c in comments),
         notices=notices_in([c["body"] for c in by[(NOTICE_AUTHOR,)]]),
         size=entry.size or "",
-        codex_comments=codex_comments_on(_items(repo, f"pulls/{number}/comments?per_page=100"), head)
-        if auto_merge else 0,
+        codex_comments=codex_comments_on(inline, head),
         files=changed_files(repo, number) if auto_merge else None,
         reason=status.get("halt_reason") or "",
         options=tuple(str(o) for o in status.get("halt_options") or ()),
         answers=answers, head_date=when, url=pr.get("html_url", ""),
-        builder=getattr(entry, "builder", "claude"),
+        builder=builder,
+        claude_review=claude_review_state(comments, head) if builder != "claude" else "none",
+        claude_blocking=claude_blocking_threads(nodes) if builder != "claude" else 0,
+        claude_comments=sum(1 for c in inline if (c.get("user") or {}).get("login") in BOT_LOGINS
+                            and c.get("original_commit_id") == head),
     )
     letter, _ = answer_of(pull, owner)
     if letter and pull.state == "halted":
@@ -572,9 +644,12 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     return pull
 
 
-def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: datetime) -> tuple[Merged, ...]:
+def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: datetime,
+                      read_status=None) -> tuple[Merged, ...]:
     """Every claude/* pull request of this repository merged into v2-build in the
-    last RECORD_DAYS days, with its status on this checkout (B05N)."""
+    last RECORD_DAYS days, with its status on this checkout (B05N). B05R: where the
+    checkout says needs_review, ``read_status(repo, build)`` reads the live status
+    instead (``gather`` passes ``live_status``); a read that fails raises."""
     since = now.timestamp() - RECORD_DAYS * 86400
     open_refs = {p["head"]["ref"] for p in open_pulls if (p["head"].get("repo") or {}).get("full_name") == repo}
     out = []
@@ -588,6 +663,8 @@ def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: da
         build = ref.group(1).upper()
         path = Path(repo_dir) / f"docs/v2/build/status/{build}.json"
         status = json.loads(path.read_text()).get("state") if path.is_file() else None
+        if status == "needs_review" and read_status is not None:
+            status = read_status(repo, build)
         notices: frozenset[str] = frozenset()
         if status == "needs_review":
             comments = _items(repo, f"issues/{pr['number']}/comments?per_page=100")
@@ -596,6 +673,16 @@ def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: da
                           status=status, record_pr_open=f"doc/{ref.group(1)}-merged" in open_refs,
                           notices=notices))
     return tuple(out)
+
+
+def live_status(repo: str, build: str) -> str | None:
+    """B05R: the build's status on v2-build at this moment, through the API, never the checkout."""
+    raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
+              f"repos/{repo}/contents/docs/v2/build/status/{build}.json?ref=v2-build")
+    try:
+        return json.loads(raw).get("state")
+    except (json.JSONDecodeError, AttributeError) as exc:
+        raise ChainError(f"the live status of {build} can't be read: {exc}") from exc
 
 
 def _runs_active(repo: str, workflow: str, ignore_run: str = "") -> bool:
@@ -612,7 +699,8 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
         return Facts(halt_open=True, agent_build_active=False, pulls=())
     active = _runs_active(repo, "v2-agent-build.yml", ignore_run)
     open_pulls = _items(repo, "pulls?state=open&base=v2-build&per_page=100")
-    merged = merged_unrecorded(repo, repo_dir, open_pulls, datetime.now(UTC))
+    now = datetime.now(UTC)
+    merged = merged_unrecorded(repo, repo_dir, open_pulls, now, read_status=live_status)
     record_active = any(m.status == "needs_review" for m in merged) and _runs_active(repo, "v2-record-merge.yml")
     pulls = []
     for pr in sorted(open_pulls, key=lambda p: p["number"]):
@@ -629,7 +717,7 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
     return Facts(halt_open=False, agent_build_active=active, pulls=tuple(pulls),
                  next_kind=nxt.get("kind"), next_id=nxt.get("id"), next_reason=nxt.get("reason", ""),
                  auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None,
-                 merged=merged, record_run_active=record_active)
+                 merged=merged, record_run_active=record_active, now=now)
 
 
 def main(argv: list[str] | None = None) -> int:

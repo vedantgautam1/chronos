@@ -11,6 +11,13 @@ two ways of switching an earlier test off without editing it. So:
   the tests, every ``conftest.py``, any ``pytest.ini``, ``tox.ini`` or
   ``setup.cfg``, anything else beside the package -- is the base's copy, so
   nothing the pull request added there is present at all;
+* one exception (B05S): when the base spec lists a test under
+  ``v2/tests/tools/loop/``, ``v2/tools/loop/**`` is taken from the pull request
+  too, because the loop's tests import that folder the way every other test
+  imports the package. ``v2/tools/guards/**`` is never taken from it;
+* the hybrid tree is made a git repository with one throwaway commit of itself
+  (B05S), because B10's ``test_code_coordinate_of_this_repository`` reads its
+  own checkout. No history and nothing more from the pull request comes with it;
 
   The spec describes this tree as the base commit's ``v2/`` folder. It is the
   whole base checkout instead, which is the spec's own standard for the
@@ -45,6 +52,16 @@ from pathlib import Path
 # The only paths taken from the pull request.
 FROM_HEAD_DIRS = ("v2/src/chronos2", "v2/migrations")
 FROM_HEAD_FILES = ("v2/pyproject.toml", "v2/uv.lock")
+# B05S: taken too, only when the base spec lets the pull request edit a test in
+# LOOP_TESTS_DIR. A constant, never a pattern the spec supplies; v2/tools/guards
+# is never taken.
+LOOP_DIR = "v2/tools/loop"
+LOOP_TESTS_DIR = "v2/tests/tools/loop/"
+
+
+def takes_loop_dir(may_modify_tests: list[str]) -> bool:
+    """Whether the hybrid tree takes ``v2/tools/loop/`` from the pull request."""
+    return any(path.startswith(LOOP_TESTS_DIR) for path in may_modify_tests)
 
 
 @dataclass
@@ -92,6 +109,7 @@ def run(
 
     hybrid = workdir / "hybrid" / "v2"
     _build_hybrid(repo, base_sha, head_sha, workdir, may_modify_tests)
+    _commit_tree(workdir / "hybrid")
 
     env = _env(hybrid)
     base_ids = _collect(python, base_tree, config_file, _env(base_tree))
@@ -209,7 +227,8 @@ def _build_hybrid(
     head = workdir / "head"
     _export(repo, head_sha, head)
 
-    for rel in FROM_HEAD_DIRS:
+    dirs = FROM_HEAD_DIRS + ((LOOP_DIR,) if takes_loop_dir(may_modify_tests) else ())
+    for rel in dirs:
         target = hybrid_root / rel
         if target.exists():
             shutil.rmtree(target)
@@ -225,6 +244,16 @@ def _build_hybrid(
         if source.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+
+
+def _commit_tree(root: Path) -> None:
+    """B05S: the hybrid tree as a one-commit git repository, so a test that reads
+    its own checkout sees a clean, committed tree."""
+    git = ("git", "-C", str(root), "-c", "user.name=earlier-tests",
+           "-c", "user.email=earlier-tests@example.invalid", "-c", "commit.gpgsign=false")
+    subprocess.run((*git, "init", "-q"), check=True)
+    subprocess.run((*git, "add", "-A"), check=True)
+    subprocess.run((*git, "commit", "-q", "--no-verify", "-m", "the hybrid tree"), check=True)
 
 
 def _collect(python: str, tree: Path, config_file: Path, env: dict[str, str]) -> list[str]:

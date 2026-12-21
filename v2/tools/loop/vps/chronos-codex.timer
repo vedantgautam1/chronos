@@ -1,0 +1,11 @@
+# B05Q: a Codex round every 20 minutes. Installed as /etc/systemd/system/chronos-codex.timer.
+[Unit]
+Description=Chronos: a Codex round every 20 minutes (B05Q)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=20min
+Unit=chronos-codex.service
+
+[Install]
+WantedBy=timers.target

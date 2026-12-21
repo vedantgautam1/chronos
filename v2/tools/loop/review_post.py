@@ -1,0 +1,188 @@
+"""Post the Claude review of a Codex-built pull request (B05P) -- a plain step, not Claude.
+
+The reviewer (claude-code-action, with no GitHub tool) writes its findings to a
+file: ``{"head": <sha>, "findings": [{"severity", "path", "line", "title",
+"body"}], "mutation": {"broke", "caught_by"}}``. This script checks the file, then posts:
+
+- one pull request review (event COMMENT) at the head, with one inline comment
+  per finding whose line is in the diff, each starting ``**[P1] <title>**``;
+- a file-level comment, with the same start, for a finding whose line isn't;
+- a summary comment carrying ``<!-- chronos-claude-review:v1 {"head": <sha>,
+  "blocking": <n>} -->``, where n counts the P0 and P1 findings, plus one when
+  the mutation the reviewer made on purpose was caught by no test; then a
+  file-level ``**[P1] A mutation no test caught**`` comment is posted too.
+
+B05R (Codex P2 on #143): the mutation is reported in the summary, never as a
+finding. Every finding becomes a comment, and ``merge_blocker`` refuses
+auto-merge on any comment, so a mandatory "what I broke" finding blocked every
+Codex-built pull request.
+
+Everything is posted with this workflow's own token, so it is authored by
+github-actions[bot], the only author chain.py believes. A file that fails any
+check -- another head, a head that moved, a severity outside P0-P3, a path
+outside the diff, an empty title or body -- posts nothing, and the run fails.
+
+It is copied out of v2-build's checkout before the pull request's head is
+checked out, and run isolated (python -I): the code under review never runs it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+SEVERITIES = ("P0", "P1", "P2", "P3")
+BLOCKING = ("P0", "P1")
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+SHA = re.compile(r"[0-9a-f]{40}")
+
+
+class ReviewError(ValueError):
+    """The reviewer's file can't be posted as it is."""
+
+
+def _gh(*args: str, input: str | None = None) -> str:
+    done = subprocess.run(("gh", *args), input=input, capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        raise ReviewError(f"gh {' '.join(args[:3])} failed: {done.stderr.strip()[:300]}")
+    return done.stdout
+
+
+def right_lines(patch: str) -> set[int]:
+    """The new-side line numbers a review comment may sit on: added and context lines."""
+    lines: set[int] = set()
+    line = 0
+    for row in (patch or "").splitlines():
+        hunk = HUNK.match(row)
+        if hunk:
+            line = int(hunk.group(1))
+        elif row.startswith(("+", " ")):
+            lines.add(line)
+            line += 1
+    return lines
+
+
+def validate(data: object, head: str, pr_head: str, files: dict[str, set[int]]) -> list[dict]:
+    """The findings, checked; else ReviewError naming the first fault."""
+    if not isinstance(data, dict):
+        raise ReviewError("the file is not a JSON object")
+    if data.get("head") != head:
+        raise ReviewError(f"the file reviews head {data.get('head')!r}, not this run's head {head}")
+    if pr_head != head:
+        raise ReviewError(f"the pull request's head moved to {pr_head} since the review began")
+    findings = data.get("findings")
+    if not isinstance(findings, list):
+        raise ReviewError("the file has no findings list")
+    for i, f in enumerate(findings, 1):
+        if not isinstance(f, dict):
+            raise ReviewError(f"finding {i} is not an object")
+        if f.get("severity") not in SEVERITIES:
+            raise ReviewError(f"finding {i} has severity {f.get('severity')!r}, not one of {', '.join(SEVERITIES)}")
+        if f.get("path") not in files:
+            raise ReviewError(f"finding {i}'s path {f.get('path')!r} is not in the diff")
+        for key in ("title", "body"):
+            if not isinstance(f.get(key), str) or not f[key].strip():
+                raise ReviewError(f"finding {i} has no {key}")
+        line = f.get("line")
+        if line is not None and (not isinstance(line, int) or isinstance(line, bool) or line < 1):
+            raise ReviewError(f"finding {i}'s line {line!r} is not a positive number")
+    return findings
+
+
+def mutation_of(data: dict) -> dict:
+    """B05R: the reviewer's mutation, checked; else ReviewError."""
+    m = data.get("mutation")
+    if not isinstance(m, dict) or not isinstance(m.get("broke"), str) or not m["broke"].strip():
+        raise ReviewError("the file has no mutation: what was broken on purpose, and which test caught it")
+    caught = m.get("caught_by")
+    if caught is not None and not isinstance(caught, str):
+        raise ReviewError("the mutation's caught_by is neither a test id nor null")
+    return {"broke": m["broke"].strip(), "caught_by": (caught or "").strip() or None}
+
+
+def uncaught_comment(mutation: dict, files: dict[str, set[int]], head: str) -> dict:
+    """B05R (Codex P2 on #150): the P1 thread for a mutation no test caught. The chain blocks
+    on unresolved bot [P0]/[P1] threads, not on the marker, so the poster opens it itself."""
+    return {"commit_id": head, "path": next(iter(files)), "subject_type": "file",
+            "body": f"**[P1] A mutation no test caught**\n\nBroke on purpose: {mutation['broke']}. "
+                    "No test went red. Add the test that catches it."}
+
+
+def _text(f: dict) -> str:
+    return f"**[{f['severity']}] {f['title'].strip()}**\n\n{f['body'].strip()}"
+
+
+def plan(findings: list[dict], files: dict[str, set[int]], head: str) -> tuple[dict, list[dict]]:
+    """(the review, the file-level comments)."""
+    inline, loose = [], []
+    for f in findings:
+        if f.get("line") in files[f["path"]]:
+            inline.append({"path": f["path"], "line": f["line"], "side": "RIGHT", "body": _text(f)})
+        else:
+            loose.append({"commit_id": head, "path": f["path"], "subject_type": "file",
+                          "body": _text(f) + (f"\n\n(line {f['line']}, outside the diff)" if f.get("line") else "")})
+    n = len(findings)
+    review = {"commit_id": head, "event": "COMMENT", "comments": inline,
+              "body": f"Claude review of {head[:7]}: {n} finding(s)." if n else
+                      f"Claude review of {head[:7]}: no findings."}
+    return review, loose
+
+
+def summary(findings: list[dict], head: str, model: str, size: str, mutation: dict | None = None) -> str:
+    blocking = sum(1 for f in findings if f["severity"] in BLOCKING)
+    counts = ", ".join(f"{sum(1 for f in findings if f['severity'] == s)} {s}" for s in SEVERITIES)
+    line = ""
+    if mutation is not None:
+        line = f"\n\nBroke on purpose: {mutation['broke']}. Caught by: {mutation['caught_by'] or 'no test'}."
+        if not mutation["caught_by"]:
+            blocking += 1
+            line += " That counts as blocking."
+    marker = json.dumps({"head": head, "blocking": blocking})
+    return (f"Claude review ({model}, for a size {size} build) of {head[:7]}: {counts}. "
+            f"{blocking} blocking.{line}\n\n<!-- chronos-claude-review:v1 {marker} -->")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Post the Claude review of a Codex-built pull request.")
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--pr", required=True, type=int)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--file", required=True)
+    parser.add_argument("--tier", required=True, help="the reviewer's model")
+    parser.add_argument("--size", required=True)
+    args = parser.parse_args(argv)
+    base = f"repos/{args.repo}"
+    try:
+        if not SHA.fullmatch(args.head):
+            raise ReviewError(f"--head {args.head!r} is not a commit sha")
+        try:
+            with open(args.file) as handle:
+                data = json.load(handle)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ReviewError(f"the reviewer's file can't be read: {exc}") from exc
+        pr_head = json.loads(_gh("api", f"{base}/pulls/{args.pr}"))["head"]["sha"]
+        rows = [json.loads(x) for x in _gh("api", "--paginate", f"{base}/pulls/{args.pr}/files",
+                                           "--jq", ".[]").splitlines() if x.strip()]
+        files = {r["filename"]: right_lines(r.get("patch", "")) for r in rows}
+        findings = validate(data, args.head, pr_head, files)
+        mutation = mutation_of(data)
+        review, loose = plan(findings, files, args.head)
+        if not mutation["caught_by"]:
+            loose.append(uncaught_comment(mutation, files, args.head))
+    except ReviewError as exc:
+        print(f"Nothing posted: {exc}", file=sys.stderr)
+        return 1
+    _gh("api", "-X", "POST", f"{base}/pulls/{args.pr}/reviews", "--input", "-", input=json.dumps(review))
+    for comment in loose:
+        _gh("api", "-X", "POST", f"{base}/pulls/{args.pr}/comments", "--input", "-", input=json.dumps(comment))
+    _gh("api", "-X", "POST", f"{base}/issues/{args.pr}/comments", "--input", "-",
+        input=json.dumps({"body": summary(findings, args.head, args.tier, args.size, mutation)}))
+    print(f"Posted the Claude review of {args.head[:7]} on #{args.pr}: {len(findings)} finding(s).")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

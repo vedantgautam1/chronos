@@ -69,7 +69,9 @@ ladder:
   - {id: B05L, title: "Two builders on the ladder: a build is Claude's or Codex's, one in flight each, and the reviewer is always the other vendor", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05N], spec: specs/B05L-two-builders.md}
   - {id: B05P, title: "A Claude review mode for Codex-built pull requests: findings posted as a review with severity tags, read by the chain; the review's model follows the build's size", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05L], spec: specs/B05P-claude-review-mode.md}
   - {id: B05Q, title: "Codex builds on the VPS: a plain runner does every git step, Codex (ChatGPT sign-in, no API key) only writes code, and never sees a GitHub credential", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05P], spec: specs/B05Q-codex-runner-vps.md}
-  - {id: B05R, title: "The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05N], spec: specs/B05R-record-retry-race.md}
+  - {id: B05R, title: "The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed; the Claude review's mutation evidence moves to its summary", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05N], spec: specs/B05R-record-retry-race.md}
+  - {id: B05S, title: "The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05L], spec: specs/B05S-earlier-tests-loop.md}
+  - {id: B05T, title: "The Codex runner runs Codex's code only as a third user with no token, no ChatGPT sign-in and no access to the repository: tests, ruff and dependency installs, in a throwaway copy", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05Q], spec: specs/B05T-codex-test-isolation.md}
   - {id: B06, title: "Statistics I: the ported core, its known-answer tests, the v1 oracle", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [G1], spec: specs/B06-stats-core.md}
   - {id: B06A, title: "The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B06], spec: specs/B06A-oracle-text-floats.md}
   - {id: B07, title: "Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06], spec: specs/B07-stats-probe-midrank.md}
@@ -82,13 +84,13 @@ ladder:
   - {id: B13, title: "Data II: validate and clean", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B12], spec: specs/B13-data-validate-clean.md}
   - {id: B14, title: "Data III: the data door, seal guard, footprints", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B11, B13], spec: specs/B14-data-door.md}
   - {id: B15, title: "Data IV: file loaders (Kraken candles, Bitstamp minute set)", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B14], spec: specs/B15-data-loaders.md}
-  - {id: B16, title: "Costs: venue fee schedules, cost components, 2x and adverse-funding stress", phase: 1, size: M, model: sonnet, who: loop, ticks: 3, needs: [B11], spec: specs/B16-costs.md}
-  - {id: B17, title: "Slippage and spread measurement method", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B16], spec: specs/B17-slippage-method.md}
+  - {id: B16, title: "Costs: venue fee schedules, cost components, 2x and adverse-funding stress", phase: 1, size: M, model: sonnet, who: loop, ticks: 3, needs: [B11], builder: codex, spec: specs/B16-costs.md}
+  - {id: B17, title: "Slippage and spread measurement method", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B16], builder: codex, spec: specs/B17-slippage-method.md}
   - {id: B18, title: "Search-fragmentation warning", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06, B11], spec: specs/B18-fragmentation-warning.md}
   - {id: B19, title: "Synthetic world generator", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B12], spec: specs/B19-generator.md}
   - {id: B20, title: "Touchstones as pre-registered fixtures (written down, not run)", phase: 1, size: M, model: sonnet, who: loop, ticks: 3, needs: [B06, B19], spec: specs/B20-touchstone-fixtures.md}
   - {id: B21, title: "Costs vs typical price moves by holding time (P-12)", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B15, B16], spec: specs/B21-cost-feasibility.md}
-  - {id: B22, title: "Sabotage harness: break the code on purpose, count what the tests miss", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B08], spec: specs/B22-sabotage-harness.md}
+  - {id: B22, title: "Sabotage harness: break the code on purpose, count what the tests miss", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B08], builder: codex, spec: specs/B22-sabotage-harness.md}
   - {id: G2,  gate: true, title: "Foundations audit (step 2 done)", phase: 1, needs: [B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20, B21, B22]}
 
   # ---------- Phase 2 · engine spike (step 3) ----------
