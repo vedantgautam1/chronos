@@ -1,0 +1,31 @@
+# B05Q: one Codex round on the VPS. Installed as /etc/systemd/system/chronos-codex.service
+# (HANDBOOK, "Codex on the VPS"). Started by chronos-codex.timer; Type=oneshot, so a run
+# that is still going is never started twice.
+#
+# chronos-runner holds the push token (EnvironmentFile, root-owned, mode 600) and does every
+# git step. Codex runs as chronos-agent through `sudo -n` (env_reset), so it never sees the
+# token. NoNewPrivileges is left off on purpose: sudo needs it.
+[Unit]
+Description=Chronos: one Codex round (B05Q)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=chronos-runner
+Group=chronos-codex
+UMask=0002
+EnvironmentFile=/etc/chronos-codex.env
+Environment=HOME=/var/lib/chronos-codex TZ=UTC
+WorkingDirectory=/var/lib/chronos-codex/repo
+# The runner's own code is read from a fresh v2-build checkout every run.
+ExecStartPre=/usr/bin/git fetch -q origin +refs/heads/v2-build:refs/remotes/origin/v2-build
+ExecStartPre=/usr/bin/git checkout -q -f -B v2-build origin/v2-build
+ExecStartPre=/usr/bin/git clean -q -fd
+ExecStartPre=/usr/local/bin/uv sync -q --frozen --all-groups --directory v2
+ExecStart=/var/lib/chronos-codex/repo/v2/.venv/bin/python -I v2/tools/loop/codex_runner.py --repo .
+TimeoutStartSec=90min
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/lib/chronos-codex /home/chronos-agent/.codex
+PrivateTmp=yes
