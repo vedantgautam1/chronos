@@ -30,6 +30,14 @@ session wrote in the commit's final trailer block (``fix_role_trailer``). On
 #146, halt commit 791b041 had the role and a ``Co-Authored-By`` line as two
 paragraphs. Git reads only the last paragraph as trailers, so the roles guard
 found no role. The hook never adds a role and never blocks a commit.
+
+B05W: a halt's options are of three kinds, told apart by their first words:
+``Spec change: `` (amend-spec writes it; the halt clears once it merges),
+``Review: `` (the work is done as it stands; the halt clears and the next round
+only sets ``needs_review``), or neither (the halt clears and the build carries
+on). ``halt_option_problems`` refuses an option that starts with its own letter,
+or whose words need a prefix it lacks. ``halt_ticks`` checks its own options, and
+``check-halt <status file>`` checks a halt a session wrote.
 """
 
 from __future__ import annotations
@@ -51,9 +59,10 @@ BASE = "v2-build"
 CHANGELOG = "docs/v2/CHANGELOG.md"
 TRAILER = "Chronos-Role: builder"
 SPEC_CHANGE = "Spec change: "
-TICK_OPTIONS = (
-    "Spec change: give this build one more tick.",
-    "Spec change: give this build two more ticks.",
+REVIEW = "Review: "  # B05W
+TICK_OPTIONS = (  # B05W: a tick is granted as extra_ticks on the ladder row; ticks stays the size's
+    "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).",
+    "Spec change: give this build two more ticks (extra_ticks: 2 on its ladder row).",
 )
 CONFLICT_OPTION = (
     "I resolve the conflict on the branch myself; the next round brings it up to "
@@ -119,6 +128,43 @@ class BranchOpsError(RuntimeError):
 def lettered(options) -> list[str]:
     """The options the founder chooses from: ``halt_options`` without ``RECORD`` entries."""
     return [str(o) for o in options or () if not str(o).startswith("RECORD")]
+
+
+LETTER_LABEL = re.compile(r"^\s*(?:\([A-Za-z]\)|[A-Za-z][.)])\s")
+SPEC_WORDS = re.compile(
+    r"\b(?:specs?|specification|amend\w*|ladder|blueprint|touches|may_modify_tests|ticks?|re-?si[sz]\w*)\b",
+    re.IGNORECASE)
+REVIEW_WORDS = re.compile(r"\b(?:to|for) review\b", re.IGNORECASE)
+
+
+def halt_option_problems(options) -> list[str]:
+    """B05W: one line per non-RECORD option that is malformed, naming its letter; empty if none."""
+    problems = []
+    for index, option in enumerate(lettered(options)):
+        found = []
+        text = option.strip()
+        if not text:
+            found.append("is empty")
+        if LETTER_LABEL.match(option):
+            found.append("starts with its own letter label; the loop letters the options itself")
+        if not option.startswith(SPEC_CHANGE):
+            words = sorted({w.lower() for w in SPEC_WORDS.findall(option)})
+            if words:
+                found.append(f"mentions a spec change ({', '.join(words)}) but doesn't start with "
+                             f"{SPEC_CHANGE!r}")
+            if REVIEW_WORDS.search(option) and not option.startswith(REVIEW):
+                found.append(f"says it goes to review but doesn't start with {REVIEW!r}")
+        if found:
+            problems.append(f"({chr(ord('a') + index)}) {text[:60]!r} {'; '.join(found)}")
+    return problems
+
+
+def check_halt(path: Path) -> list[str]:
+    """B05W: the problems with a status file's halt; none unless it says ``halted``."""
+    status = json.loads(Path(path).read_text())
+    if status.get("state") != "halted":
+        return []
+    return halt_option_problems(status.get("halt_options"))
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -223,8 +269,11 @@ def _at_head(repo: Path, build: str, head: str) -> tuple[str, dict]:
 
 
 def clear(repo: Path, build: str, *, head: str, letter: str, session: str,
-          push_remote: str = "origin", spec_pr: int | None = None) -> None:
-    """The founder answered ``letter``: back to ``building``, the answer recorded first."""
+          push_remote: str = "origin", spec_pr: int | None = None, review: bool = False) -> None:
+    """The founder answered ``letter``: back to ``building``, the answer recorded first.
+
+    B05W: for a ``Review:`` answer the RECORD, which names the option, is the signal
+    the next round reads; ``review=True`` only checks that the option is one."""
     repo = Path(repo)
     branch, status = _at_head(repo, build, head)
     if status.get("state") != "halted":
@@ -233,6 +282,8 @@ def clear(repo: Path, build: str, *, head: str, letter: str, session: str,
     index = ord(letter) - ord("a")
     if not (len(letter) == 1 and 0 <= index < len(choices)):
         raise BranchOpsError(f"{build} has no option ({letter}). Nothing written")
+    if review and not choices[index].startswith(REVIEW):
+        raise BranchOpsError(f"{build}'s option ({letter}) doesn't start with {REVIEW!r}. Nothing written")
     when = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     amended = f"; spec amended by #{spec_pr}." if spec_pr else ""
     record = (f"RECORD of the halt and the founder's answer, {when}: option ({letter}), "
@@ -244,15 +295,18 @@ def clear(repo: Path, build: str, *, head: str, letter: str, session: str,
 
 
 def halt_ticks(repo: Path, build: str, *, head: str, why: str, ticks_allowed: int, session: str,
-               push_remote: str = "origin") -> None:
+               push_remote: str = "origin", options=TICK_OPTIONS) -> None:
     """The build used all its ticks: ``halted``, with the two plain tick options."""
+    problems = halt_option_problems(options)  # B05W: the writer checks its own options
+    if problems:
+        raise BranchOpsError("the halt's options are malformed, nothing written: " + " | ".join(problems))
     repo = Path(repo)
     branch, status = _at_head(repo, build, head)
     status.update(
         state="halted",
         halt_reason=(f"This build used all {ticks_allowed} of its ticks without finishing ({why}). "
                      "Should it get more?"),
-        halt_options=[*TICK_OPTIONS, *_history(status)],
+        halt_options=[*options, *_history(status)],
     )
     _commit_status(repo, build, status, f"{build}: halted, all {ticks_allowed} ticks used")
     _push_under_lock(repo, build, branch, session, push_remote, "halt")
@@ -297,6 +351,18 @@ def main(argv: list[str] | None = None) -> int:
         except (IndexError, OSError, UnicodeDecodeError) as exc:
             print(f"commit-msg: left the message as it was ({exc})", file=sys.stderr)
         return 0
+    if argv[:1] == ["check-halt"]:  # B05W: a halt a session wrote, before it is pushed
+        if len(argv) != 2:
+            print("usage: branch_ops.py check-halt <status file>", file=sys.stderr)
+            return 2
+        try:
+            problems = check_halt(Path(argv[1]))
+        except (OSError, ValueError) as exc:
+            print(f"::error::check-halt: can't read {argv[1]}: {exc}", file=sys.stderr)
+            return 1
+        for problem in problems:
+            print(f"::error::halt option {problem}")
+        return 1 if problems else 0
     parser = argparse.ArgumentParser(description="Bring a build branch up to date with v2-build.")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("sync", "clear", "halt"):
