@@ -15,11 +15,15 @@ touches:
   - v2/tools/loop/codex_runner.py                    # work_for reads the same allowance (amendment, 21 Dec)
   - .github/workflows/v2-agent-build.yml
   - v2/tests/tools/loop/test_halt_answers.py         # new
-may_modify_tests: []
+  - v2/tests/tools/loop/test_branch_ops_clear.py     # the two TICK_OPTIONS strings only (amendment, 21 Dec)
+may_modify_tests:
+  - v2/tests/tools/loop/test_branch_ops_clear.py      # only the two TICK_OPTIONS strings in test_halt_when_ticks_run_out (amendment, 21 Dec)
 adds_dependencies: []
 ```
 
 # B05W — halt answers that do what they say
+
+*Amendment, 21 Dec 2026, raised during the build: B05M's `test_branch_ops_clear.py::test_halt_when_ticks_run_out` asserts the two `TICK_OPTIONS` strings word for word, and Deliver 7 changes them. This build may change exactly those two expected strings in that test, to the new ones, and nothing else in the file.*
 
 *Found on #146 (B20), 21 Dec 2026. Asked for by the founder on 21 Dec.*
 
