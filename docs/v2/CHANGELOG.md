@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05W: halt answers that do what they say
+
+- **What now exists.** Report: `docs/v2/build/reports/B05W.md`.
+  - **Halt options carry their action in their first words:** `Spec change: `, `Review: ` or neither, never a letter label. The writer (`halt_ticks`), a `check-halt` command, a plain workflow step after Build and the chain all check it. The chain refuses to act on a malformed halt and posts its problems.
+  - **A `Review:` answer** clears the halt and the next round only sets `needs_review`. The first round after any answer is never stopped by the tick limit.
+  - **`extra_ticks`** on a ladder row grants ticks past the size's default, so a ticks halt's "one more tick" answer can be written.
+- **Why:** on #146 (B20), an answer meaning "go to review" at tick 3 of 3 could only re-halt on ticks, and "one more tick" couldn't be written because the ladder fixes ticks per size.
+- **Checks:** full suite 1240 passed and 15 skipped, ruff clean, actionlint clean. Tick 1 of 3. Status `needs_review`.
 ## 21 Dec 2026 — B05T: Codex's code never runs where the push token is
 
 - **What now exists.** Report: `docs/v2/build/reports/B05T.md`.
