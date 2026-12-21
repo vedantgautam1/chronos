@@ -12,8 +12,8 @@ fresh v2-build checkout. It does one thing per run, first match wins:
   ``next_action``'s START_BUILD or RESUME_BUILD for Codex. A fix round with no
   ticks left writes the ticks halt instead.
 * **The round** (``run_round``): the claim (new build) or ``branch_ops.sync``
-  and one tick; the lock; ``uv sync``; Codex; the commits; ruff and the suite;
-  the push under the lock; the lock released.
+  and one tick; the lock; Codex; the commits; ruff and the suite, as
+  ``chronos-tester``; the push under the lock; the lock released.
 
 **Codex never runs git** (spec amendment #151). Its ``workspace-write`` sandbox
 keeps ``.git`` read-only, and that must stay so: a writable ``.git`` would let
@@ -24,6 +24,16 @@ commit per step, refusing any change the list doesn't account for.
 Codex runs as ``chronos-agent`` through ``sudo -n`` (whose ``env_reset`` drops
 the environment), and the runner passes it only ``PATH`` and ``LANG`` besides.
 So it never holds ``GH_TOKEN``.
+
+**Codex's code runs only as ``chronos-tester``** (B05T, Codex P1 on #152). A
+process under the runner's uid could read the token from
+``/proc/<pid>/environ``, so nothing from a Codex branch runs as
+``chronos-runner``: not the tests, not ruff, not a ``uv sync`` (a dependency's
+build script would run). ``run_tester`` pipes ``git archive`` of the commit to
+``/usr/local/bin/chronos-test`` through ``sudo -u chronos-tester``, a user with
+no token, no ChatGPT sign-in and no access to the repository. The script
+installs and runs everything in a throwaway copy. Every git call here runs with
+``core.hooksPath=/dev/null``.
 """
 
 from __future__ import annotations
@@ -35,7 +45,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -52,6 +61,9 @@ from lock import GitPushRefs, Lock, LockError
 
 BUILDER = "codex"
 AGENT = "chronos-agent"
+TESTER = "chronos-tester"  # B05T
+TEST_SCRIPT = "/usr/local/bin/chronos-test"
+SUDO_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8"}
 BASE = branch_ops.BASE
 TRAILER = branch_ops.TRAILER
 STEPS_FILE = ".codex-steps.json"
@@ -175,17 +187,30 @@ def prompt_for(work: Work, spec_text: str) -> str:
 
 
 def _git(repo: Path, *args: str) -> str:
-    run = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
+    run = subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", *args],
+                         capture_output=True, text=True,
                          env={**os.environ, **CODEX_IDENTITY}, check=False)
     if run.returncode != 0:
         raise RunnerError(f"git {' '.join(args)} failed: {(run.stderr or run.stdout).strip()}")
     return run.stdout
 
 
-def _sh(argv: list[str], cwd: Path, env: Mapping[str, str] | None = None) -> tuple[int, str]:
-    run = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False,
-                         env={**os.environ, **(env or {})})
-    return run.returncode, run.stdout + run.stderr
+def _sh(argv: list[str], cwd: Path, env: Mapping[str, str] | None = None,
+        stdin: bytes | None = None) -> tuple[int, str]:
+    """Run ``argv`` with exactly ``env`` (B05T: never the runner's own, which holds the token)."""
+    run = subprocess.run(argv, cwd=cwd, capture_output=True, input=stdin, check=False,
+                         env=dict(env if env is not None else SUDO_ENV))
+    return run.returncode, (run.stdout + run.stderr).decode("utf-8", "replace")
+
+
+def run_tester(repo: Path, rev: str, argv: list[str], sh) -> tuple[int, str]:
+    """B05T: ``git archive <rev>`` piped to ``chronos-test <argv>`` as ``chronos-tester``."""
+    archive = subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "archive",
+                              "--format=tar", rev], capture_output=True, check=False)
+    if archive.returncode != 0:
+        raise RunnerError(f"git archive {rev} failed: {archive.stderr.decode('utf-8', 'replace').strip()}")
+    return sh(["sudo", "-n", "-u", TESTER, "--", TEST_SCRIPT, *argv], repo, env=SUDO_ENV,
+              stdin=archive.stdout)
 
 
 def _gh(*args: str) -> str:
@@ -205,17 +230,8 @@ def _counts(output: str) -> str:
 
 
 def _step_one_result(repo: Path, tests: list[str], sh) -> str:
-    """Step 1's tests, run in a clean checkout of step 1's commit."""
-    with tempfile.TemporaryDirectory() as tmp:
-        tree = Path(tmp) / "step1"
-        _git(repo, "worktree", "add", "-q", "--detach", str(tree), "HEAD")
-        try:
-            python = str(repo / "v2/.venv/bin/python")
-            rel = [t.removeprefix("v2/") for t in tests]
-            _, out = sh([python, "-m", "pytest", "-q", "-p", "no:cacheprovider", *rel], tree / "v2",
-                        env={"PYTHONPATH": str(tree / "v2/src"), "TZ": "UTC"})
-        finally:
-            _git(repo, "worktree", "remove", "--force", str(tree))
+    """Step 1's tests, as ``chronos-tester``, on an archive of step 1's commit (B05T)."""
+    _, out = run_tester(repo, "HEAD", ["tests", *(t.removeprefix("v2/") for t in tests)], sh)
     return _counts(out)
 
 
@@ -272,7 +288,6 @@ def run_round(repo: Path, work: Work, *, session: str, spec: str, codex_cmd: lis
         if work.new:
             gh("pr", "create", "--draft", "--base", BASE, "--head", branch, "--title", f"{build} (Codex)",
                "--body", f"{build}, built by Codex on the VPS (B05Q). The Claude review follows green checks.")
-        sh(["uv", "sync", "--frozen", "--all-groups"], repo / "v2")
         prompt = prompt_for(work, (repo / spec).read_text())
         argv = [a.replace("{worktree}", str(repo)) for a in (codex_cmd or codex_argv(repo))]
         codex_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
@@ -290,9 +305,8 @@ def run_round(repo: Path, work: Work, *, session: str, spec: str, codex_cmd: lis
             return False
         steps_file.unlink()
         commit_steps(repo, steps, work.mode == "build", sh)
-        for name, argv_ in (("ruff", ["uv", "run", "ruff", "check", "."]),
-                            ("suite", ["uv", "run", "pytest", "-q", "-p", "no:cacheprovider"])):
-            code, out = sh(argv_, repo / "v2", env={"TZ": "UTC"})
+        for name in ("ruff", "suite"):  # B05T: as chronos-tester, on an archive of the head
+            code, out = run_tester(repo, "HEAD", [name], sh)
             print(f"{build}: {name} {'green' if code == 0 else 'red'}: {out.strip().splitlines()[-1:]}")
         _push(lock, repo, remote, branch)
         print(f"{build}: pushed {len(steps)} step(s) to {branch}.")

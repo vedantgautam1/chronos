@@ -7,9 +7,11 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import chain
@@ -49,10 +51,13 @@ def test_a_relative_repo_completes_a_build_round(tmp_path, monkeypatch):
     fake.write_text(FAKE)
     seen = []
 
-    def sh(argv, cwd, env=None):
-        if "pytest" in argv and "tests/test_x.py" in argv:
-            seen.append(argv[0])
-            assert Path(argv[0]).is_absolute(), f"the interpreter path must be absolute: {argv[0]}"
+    def sh(argv, cwd, env=None, stdin=None):  # B05T: the tester gets an archive on stdin
+        if "tests" in argv and "tests/test_x.py" in argv:
+            seen.append(stdin)
+            assert not any(a.endswith("/python") for a in argv), f"no interpreter path is passed: {argv}"
+            with tarfile.open(fileobj=io.BytesIO(stdin)) as tf:
+                names = tf.getnames()
+            assert "v2/tests/test_x.py" in names, "the tester gets step 1's archive"
             return 1, "1 failed"
         return 0, "ok"
 

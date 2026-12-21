@@ -239,7 +239,7 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
 
 ## 2A. Codex on the VPS (B05Q)
 
-Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed in with your ChatGPT plan. There is no API key and no paid credits. A plain runner (`v2/tools/loop/codex_runner.py`) does every git step as the user `chronos-runner`, which holds the push token. Codex runs as `chronos-agent` with no token, no network and a read-only `.git`, and it only writes files. Claude reviews every Codex-built pull request (B05P).
+Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed in with your ChatGPT plan. There is no API key and no paid credits. A plain runner (`v2/tools/loop/codex_runner.py`) does every git step as the user `chronos-runner`, which holds the push token. Codex runs as `chronos-agent` with no token, no network and a read-only `.git`, and it only writes files. Codex's code (its tests, ruff, its dependencies) runs only as a third user, `chronos-tester`, which holds nothing worth stealing: no token, no ChatGPT sign-in, no access to the repository (B05T). Claude reviews every Codex-built pull request (B05P).
 
 **Set it up once, in this order.** Run these yourself on the VPS. Nothing here asks you for the token, prints it or reads the file back.
 
@@ -256,7 +256,7 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    sudo apt-get update && sudo apt-get install -y gh
    codex --version && uv --version && gh --version
    ```
-2. **Create the two users, their shared group and the working folder:**
+2. **Create the three users, the runner and Codex's shared group, and the working folder:**
    ```
    sudo groupadd --system chronos-codex
    sudo useradd --system --create-home --home-dir /var/lib/chronos-codex --shell /usr/sbin/nologin --gid chronos-codex chronos-runner
@@ -268,13 +268,18 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    sudo chmod -R g+rwX /var/lib/chronos-codex/repo
    sudo find /var/lib/chronos-codex/repo -type d -exec chmod g+s {} +
    sudo -u chronos-agent git config --global --add safe.directory /var/lib/chronos-codex/repo
+   sudo useradd --system --create-home --home-dir /var/lib/chronos-tester --shell /usr/sbin/nologin chronos-tester
+   sudo chmod 700 /var/lib/chronos-tester
    ```
-3. **The sudo rule.** `chronos-runner` may run only `codex`, only as `chronos-agent`, with a clean environment:
+   `chronos-tester` is not in `chronos-codex`, so it can't read or write the repository.
+3. **The sudo rule and the test script.** `chronos-runner` may run only `codex` as `chronos-agent`, and only `/usr/local/bin/chronos-test` as `chronos-tester`, each with a clean environment. The script is installed root-owned from v2-build, so a Codex branch can't change it:
    ```
-   printf 'Defaults:chronos-runner env_reset\nchronos-runner ALL=(chronos-agent) NOPASSWD: %s\n' "$(command -v codex)" | sudo tee /etc/sudoers.d/chronos-codex > /dev/null
+   sudo install -o root -g root -m 755 /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-test.sh /usr/local/bin/chronos-test
+   printf 'Defaults:chronos-runner env_reset\nchronos-runner ALL=(chronos-agent) NOPASSWD: %s\nchronos-runner ALL=(chronos-tester) NOPASSWD: /usr/local/bin/chronos-test\n' "$(command -v codex)" | sudo tee /etc/sudoers.d/chronos-codex > /dev/null
    sudo chmod 440 /etc/sudoers.d/chronos-codex
    sudo visudo -cf /etc/sudoers.d/chronos-codex
    ```
+   If a later build changes `chronos-test.sh`, run the `install` line again.
 4. **Sign Codex in with your ChatGPT account:** open the link it prints, on any device.
    ```
    sudo -u chronos-agent -i codex login --device-auth
