@@ -407,3 +407,109 @@ def test_the_prompt_compares_ticks_with_the_allowance_not_the_spec():
     text = WORKFLOW.read_text()
     assert "with the spec's `ticks`" not in text
     assert text.count("plus its `extra_ticks`") >= 2
+
+
+# ----------------------------- review round 1 (Codex on #171): P2, the resize matcher
+
+@pytest.mark.parametrize("text", ["Carry on with the existing resistance calculation.",
+                                  "Keep the residual check as it is."])
+def test_words_that_only_start_like_resize_are_not_spec_words(text):
+    assert branch_ops.halt_option_problems([text]) == []
+
+
+@pytest.mark.parametrize("word", ["resize", "re-size", "resizes", "re-sized", "resizing"])
+def test_resize_and_its_forms_are_spec_words(word):
+    assert len(branch_ops.halt_option_problems([f"Carry on, but {word} it."])) == 1
+
+
+# --------------- review round 1 (Codex on #171): P1, the Review: signal survives the sync
+
+def _review_cleared_then_synced(tmp_path: Path) -> tuple[Path, Path, str]:
+    """Codex's case: a Review: answer clears the halt, v2-build moves, the round's sync merges."""
+    origin, work = make(tmp_path, status())
+    branch_ops.clear(work, BUILD, head=tip(origin), letter="a", session="t")
+    cleared = tip(origin)
+    git(work, "checkout", "-q", "v2-build")
+    (work / "moved.txt").write_text("v2-build moved\n")
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "v2-build moves on")
+    git(work, "push", "-q", "origin", "v2-build")
+    assert branch_ops.sync(work, BUILD, "build", session="t") == "merged"
+    assert git(work, "log", "-1", "--format=%s").startswith("Merge v2-build")
+    return origin, work, cleared
+
+
+def test_the_review_signal_survives_the_sync_merge(tmp_path):
+    _, work, _ = _review_cleared_then_synced(tmp_path)
+    assert branch_ops.review_resume(work, BUILD) == "a"
+
+
+def test_the_review_signal_is_read_before_any_sync_too(tmp_path):
+    origin, work = make(tmp_path, status())
+    branch_ops.clear(work, BUILD, head=tip(origin), letter="a", session="t")
+    git(work, "fetch", "-q", "origin")
+    git(work, "checkout", "-q", "-B", BRANCH, f"origin/{BRANCH}")
+    assert branch_ops.review_resume(work, BUILD) == "a"
+
+
+def test_a_plain_answer_is_no_review_signal(tmp_path):
+    options = ("Carry on without the third library.", *B20_FIXED[1:])
+    origin, work = make(tmp_path, status(options=options))
+    branch_ops.clear(work, BUILD, head=tip(origin), letter="a", session="t")
+    git(work, "fetch", "-q", "origin")
+    git(work, "checkout", "-q", "-B", BRANCH, f"origin/{BRANCH}")
+    assert branch_ops.review_resume(work, BUILD) is None
+
+
+def test_a_builder_commit_after_the_clear_ends_the_review_signal(tmp_path):
+    _, work, _ = _review_cleared_then_synced(tmp_path)
+    (work / "b.txt").write_text("work\n")
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "B99: step 4\n\nChronos-Role: builder")
+    assert branch_ops.review_resume(work, BUILD) is None
+
+
+def test_the_cli_prints_the_letter(tmp_path):
+    _, work, _ = _review_cleared_then_synced(tmp_path)
+    done = subprocess.run(["python3", "-I", str(REPO_ROOT / "v2/tools/loop/branch_ops.py"), "review-resume",
+                           "--repo", str(work), "--build", BUILD], capture_output=True, text=True, check=False)
+    assert (done.returncode, done.stdout.strip()) == (0, "a")
+
+
+def _round(work: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text(text)
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "B99: sent to review\n\nChronos-Role: builder")
+
+
+def test_a_review_round_may_change_only_the_status_and_report(tmp_path):
+    _, work, cleared = _review_cleared_then_synced(tmp_path)
+    _round(work, {STATUS: json.dumps(status(state="needs_review")) + "\n",
+                  f"docs/v2/build/reports/{BUILD}.md": "# B99\n\nSent to review on the founder's answer (a).\n"})
+    assert branch_ops.review_round_problems(work, BUILD, cleared, "HEAD") == []
+
+
+def test_a_review_round_that_changes_code_is_refused(tmp_path):
+    _, work, cleared = _review_cleared_then_synced(tmp_path)
+    _round(work, {STATUS: json.dumps(status(state="needs_review")) + "\n", "v2/src/x.py": "X = 2\n"})
+    problems = branch_ops.review_round_problems(work, BUILD, cleared, "HEAD")
+    assert problems == ["v2/src/x.py"]
+
+
+def test_the_sync_merges_files_are_not_the_rounds(tmp_path):
+    _, work, cleared = _review_cleared_then_synced(tmp_path)
+    assert branch_ops.review_round_problems(work, BUILD, cleared, "HEAD") == []
+
+
+def test_the_workflow_hands_the_session_the_signal_and_enforces_it():
+    text = WORKFLOW.read_text()
+    sync = text[text.index("- name: Bring the branch up to date"):]
+    sync = sync[:sync.index("\n      - name: ", 10)]
+    assert "review-resume" in sync and "review=" in sync and "before=" in sync
+    assert "newest commit is the loop's" not in text
+    assert "steps.sync.outputs.review" in text
+    check = text[text.index("- name: Check the halt's options"):]
+    check = check[:check.index("\n      - name: ", 10)]
+    assert "review-round" in check and "steps.sync.outputs.before" in check
