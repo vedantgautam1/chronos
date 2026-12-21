@@ -1,10 +1,11 @@
 {
   "build": "B20",
-  "state": "halted",
+  "state": "needs_review",
   "ticks": 3,
   "head": null,
-  "halt_reason": "This build used all 3 of its ticks without finishing (required checks failed: guards (from the base commit's copy)). Should it get more?",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of a halt set aside by hand, 2026-12-21 18:07 UTC: the loop halted B20 on ticks because 'guards' failed on b93de48. That failure was the builder's error, not B20's: b93de48 was pushed without merging v2-build, so frozen_files read B05U's new test as deleted. v2-build is now merged and the status is needs_review again, on the founder's answer (a) (review as is). The halt's reason was: This build used all 3 of its ticks without finishing (required checks failed: guards (from the base commit's copy)). Should it get more?",
     "Spec change: give this build one more tick.",
     "Spec change: give this build two more ticks.",
     "RECORD of the halt and the founder's answer, 2026-12-21 18:02 UTC: option (a), Spec change: give this build one more tick. It could not be written: the ladder fixes ticks per size (M = 3), so the loop's amend-spec run opened nothing (B05W adds extra_ticks). The founder instead had the status set to needs_review by hand, as their earlier answer (a), 'build goes to review as is', meant. No code changed. The halt's reason was: This build used all 3 of its ticks without finishing (its last round left it unfinished). Should it get more?",
