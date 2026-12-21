@@ -147,8 +147,9 @@ from pathlib import Path
 wt = Path(sys.argv[1]); out = Path(sys.argv[2]); mode = sys.argv[3]
 out.write_text(json.dumps({"env": dict(os.environ), "prompt": sys.stdin.read()}))
 (wt / "v2/tests").mkdir(parents=True, exist_ok=True); (wt / "v2/src").mkdir(parents=True, exist_ok=True)
-(wt / "v2/tests/test_x.py").write_text("def test_x():\\n    assert False\\n")
-(wt / "v2/src/x.py").write_text("X = 1\\n")
+for rel, text in (("v2/tests/test_x.py", "def test_x():\\n    assert False\\n"), ("v2/src/x.py", "X = 1\\n")):
+    f = wt / rel
+    f.write_text(f.read_text() + "# again\\n" if f.exists() else text)
 steps = [{"subject": "B98 step 1: tests", "paths": ["v2/tests/test_x.py"]},
          {"subject": "B98 step 2: code", "paths": ["v2/src/x.py"]}]
 if mode == "stray":
@@ -181,15 +182,15 @@ def world(tmp_path, monkeypatch):
         calls["order"].append("pr" if args[:2] == ("pr", "create") else "gh")
         return "https://github.com/o/r/pull/7\n"
 
-    def sh(argv, cwd):
+    def sh(argv, cwd, env=None):
         calls["sh"].append(list(argv))
-        return (1, "1 failed") if "pytest" in argv and "v2/tests/test_x.py" in " ".join(argv) else (0, "ok")
+        return (1, "1 failed") if "pytest" in argv and "tests/test_x.py" in argv else (0, "ok")
 
     def run(mode="ok", work_item=None):
         item = work_item or cr.Work("ROUND", "next", BUILD, "build", new=True, ticks_allowed=3)
         argv = [sys.executable, str(fake), "{worktree}", str(record), mode]
         return cr.run_round(work, item, session="test-codex", spec="docs/v2/build/specs/B98-x.md",
-                            codex_argv=argv, gh=gh, sh=sh)
+                            codex_cmd=argv, gh=gh, sh=sh)
 
     return origin, work, record, calls, run
 
