@@ -1,6 +1,6 @@
 {
   "build": "B20",
-  "state": "needs_review",
+  "state": "merged",
   "ticks": 3,
   "head": null,
   "halt_reason": null,
