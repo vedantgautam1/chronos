@@ -7,10 +7,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 
 import numpy as np
-from chronos2.mnemosyne.result import Calendar, Footprint, Trade, TrialResult
 from ontology_cases import FAKE_COORDINATE, HYPOTHESIS, trial_inputs
 
 from chronos2.mnemosyne.ontology import register_hypothesis, start_trial
+from chronos2.mnemosyne.result import Calendar, Footprint, Trade, TrialResult
 
 DAY = timedelta(days=1)
 HOUR = timedelta(hours=1)
@@ -27,7 +27,7 @@ MONEY = (
 def new_trial(app, fast: int = 5, **changes) -> str:
     """Register (or find) the shared hypothesis and start one trial on it."""
     h = register_hypothesis(app, **HYPOTHESIS)
-    inputs = trial_inputs(params={"fast": fast, "slow": 60}, window=W800, **changes)
+    inputs = trial_inputs(**{"params": {"fast": fast, "slow": 60}, "window": W800, **changes})
     return start_trial(app, hypothesis_id=h.hypothesis_id, **inputs).trial_id
 
 
