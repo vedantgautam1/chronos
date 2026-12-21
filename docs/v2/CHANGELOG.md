@@ -4,6 +4,19 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 21 Dec 2026 — B05T: Codex's code never runs where the push token is
+
+- **What now exists.** Report: `docs/v2/build/reports/B05T.md`.
+  - **The Codex runner** runs nothing from a Codex branch as `chronos-runner`. Step 1's tests, ruff, the suite and the dependency install all run as a third user, `chronos-tester` (no token, no ChatGPT sign-in, no repository access). They get a `git archive` piped to the root-installed `/usr/local/bin/chronos-test`, which works in a throwaway copy. All of the runner's git calls run with hooks off.
+  - **HANDBOOK §2A** creates the user, installs the script and adds the second sudo line. The service lets the tester write its home.
+- **Why:** Codex P1 on #152. A process under the runner's uid can read the push token from `/proc`, so isolation had to be a different user.
+- **Checks:** full suite 1192 passed and 15 skipped, ruff clean, shellcheck clean. Guards clean except the one file amendment #164 allows. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B05U: the role trailer stays in the trailer block
+
+- **What now exists.** Report: `docs/v2/build/reports/B05U.md`.
+  - **A `commit-msg` hook** that v2-agent-build installs before every Build step. When a session's `Chronos-Role` line sits in an earlier paragraph than its other trailers, the hook joins them into one block. It never adds a role and never blocks a commit.
+  - **Why:** on #146, B20's halt commits (791b041, then 63db16d) had the role and a `Co-Authored-By` line as two paragraphs. Git reads only the last as trailers, so the roles guard failed and the founder had the messages rewritten by hand.
+- **Checks:** red first on 791b041's exact message, through the function, real git and the roles guard. Full suite 1171 passed and 15 skipped, ruff clean, guards clean, actionlint clean. Tick 1 of 2. Status `needs_review`.
 ## 21 Dec 2026 — B05Q: Codex builds on the VPS
 
 - **What now exists.** Report: `docs/v2/build/reports/B05Q.md`.

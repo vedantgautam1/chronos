@@ -499,6 +499,25 @@ jobs:
             *) echo "::error::branch_ops.py gave '$state'." >&2; exit 1 ;;
           esac
 
+      # B05U: a plain step, not Claude. Installs a commit-msg hook for the session
+      # (core.hooksPath, this checkout only) that keeps a Chronos-Role line the
+      # session wrote in the commit's final trailer block. On #146, halt commit
+      # 791b041 had the role and a Co-Authored-By line as two paragraphs, and the
+      # roles guard found no role. branch_ops.py is copied out of the checkout
+      # and run isolated, as in "Bring the branch up to date". The hook never adds
+      # a role and never blocks a commit; the roles guard still checks every one.
+      - name: Install the role-trailer hook
+        if: steps.gate.outputs.run == 'true' && (steps.gate.outputs.mode == 'build' || steps.findings.outputs.go == 'true' || steps.failing.outputs.go == 'true' || steps.halt.outputs.go == 'true' || steps.rv.outputs.go == 'true') && steps.sync.outputs.state != 'halted'
+        run: |
+          set -euo pipefail
+          lib=$(mktemp -d "$RUNNER_TEMP/role-hook.XXXXXX")
+          cp v2/tools/loop/branch_ops.py v2/tools/loop/lock.py "$lib/"
+          # shellcheck disable=SC2016  # "$1" is the hook's own argument, written literally
+          printf '#!/bin/sh\nexec python3 -I "%s/branch_ops.py" commit-msg "$1"\n' "$lib" > "$lib/commit-msg"
+          chmod 755 "$lib/commit-msg"
+          git config core.hooksPath "$lib"
+          echo "commit-msg hook installed from $lib"
+
       # The action sets safe.bareRepository=explicit in global git config for
       # the session (its docs/security.md). That protection is kept: the lock
       # tests that need a bare repository allow it in their own git env (B05E).
@@ -552,7 +571,8 @@ jobs:
               needs one, halt. Paste both final results (the last lines of each)
               into the report.
             - Commit and push after every step, each commit ending with the trailer
-              Chronos-Role: builder.
+              Chronos-Role: builder. Put Chronos-Role: builder in the last paragraph,
+              with any other trailers and no blank line between them.
             - You stop after pushing your last commit. This workflow then waits for
               the pull request's checks and, only if they all pass, marks it ready and
               asks for review. So builder rule 7's step of marking the pull request
