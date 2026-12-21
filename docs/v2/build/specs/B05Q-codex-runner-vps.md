@@ -13,7 +13,8 @@ touches:
   - AGENTS.md                                        # new
   - docs/v2/build/HANDBOOK.md
   - v2/tests/tools/loop/test_codex_runner.py         # new
-may_modify_tests: []
+may_modify_tests:
+  - v2/tests/tools/loop/test_two_builders.py         # amendment #151: its "all claude for now" ends here
 adds_dependencies: []
 ```
 
@@ -110,8 +111,9 @@ adds_dependencies: []
    - Codex's environment contains no `GH_TOKEN` (the fake records its environment);
    - a fake that writes two steps → two commits in order, each with the trailer, the steps file absent from them, and step 1's message carrying its test result;
    - a changed path in no step, or a missing steps file → nothing pushed, and a red round.
-4. **The units:** `systemd-analyze verify` runs cleanly on both (in the dry-run).
-5. **Guards:** all seven pass. **Full suite and ruff:** green.
+4. **"All Claude for now" ends here (amendment):** `test_two_builders.py::test_the_real_ladder_is_all_claude_for_now` keeps its name, so the earlier-tests job still collects it. Its body becomes: every build's builder is `claude` or `codex`, and every `codex` build is `who: loop` (the founder's builds stay Claude's). Nothing else in that file changes. Without this, the spec pull request that assigns the first Codex builds can't pass the tests.
+5. **The units:** `systemd-analyze verify` runs cleanly on both (in the dry-run).
+6. **Guards:** all seven pass. **Full suite and ruff:** green.
 
 ## Halt if
 
