@@ -104,3 +104,33 @@ def test_a_listing_outside_the_loop_takes_no_loop_code(repo_factory, tmp_path):
     repo.commit("B05X: an earlier test the spec allows, and a loop change")
     result = run_job(repo, tmp_path, "elsewhere", [EARLIER_TEST])
     assert result.ok, f"reason: {result.reason} failed={result.failed_ids}"
+
+
+GIT_TEST = (
+    "import subprocess\n"
+    "from pathlib import Path\n\n"
+    "ROOT = Path(__file__).resolve().parents[2]\n\n\n"
+    "def git(*args):\n"
+    "    return subprocess.run(\n"
+    "        ('git', '-C', str(ROOT), *args), capture_output=True, text=True, check=True\n"
+    "    ).stdout\n\n\n"
+    "def test_its_own_checkout_is_clean_and_committed():\n"
+    "    assert git('status', '--porcelain') == ''\n"
+    "    assert len(git('rev-parse', 'HEAD').strip()) == 40\n"
+)
+
+
+def test_the_hybrid_tree_is_a_git_repository(repo_factory, tmp_path):
+    """Known answer 5: a base test that reads its own checkout passes."""
+    repo = repo_factory()
+    repo.write("v2/tests/earlier/test_checkout.py", GIT_TEST)
+    repo.commit("earlier build: a test that reads its own checkout")
+    repo.checkout("claude/b05x", create=True)
+    repo.write(
+        "v2/src/chronos2/core/canonical.py", "def canon(x):\n    return x  # same\n"
+    )
+    repo.commit("B05X: a package change")
+    result = run_job(repo, tmp_path, "git", [])
+    assert result.ok, (
+        f"reason: {result.reason} failed={result.failed_ids}\n{result.output[-1500:]}"
+    )

@@ -15,6 +15,9 @@ two ways of switching an earlier test off without editing it. So:
   ``v2/tests/tools/loop/``, ``v2/tools/loop/**`` is taken from the pull request
   too, because the loop's tests import that folder the way every other test
   imports the package. ``v2/tools/guards/**`` is never taken from it;
+* the hybrid tree is made a git repository with one throwaway commit of itself
+  (B05S), because B10's ``test_code_coordinate_of_this_repository`` reads its
+  own checkout. No history and nothing more from the pull request comes with it;
 
   The spec describes this tree as the base commit's ``v2/`` folder. It is the
   whole base checkout instead, which is the spec's own standard for the
@@ -106,6 +109,7 @@ def run(
 
     hybrid = workdir / "hybrid" / "v2"
     _build_hybrid(repo, base_sha, head_sha, workdir, may_modify_tests)
+    _commit_tree(workdir / "hybrid")
 
     env = _env(hybrid)
     base_ids = _collect(python, base_tree, config_file, _env(base_tree))
@@ -240,6 +244,16 @@ def _build_hybrid(
         if source.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
+
+
+def _commit_tree(root: Path) -> None:
+    """B05S: the hybrid tree as a one-commit git repository, so a test that reads
+    its own checkout sees a clean, committed tree."""
+    git = ("git", "-C", str(root), "-c", "user.name=earlier-tests",
+           "-c", "user.email=earlier-tests@example.invalid", "-c", "commit.gpgsign=false")
+    subprocess.run((*git, "init", "-q"), check=True)
+    subprocess.run((*git, "add", "-A"), check=True)
+    subprocess.run((*git, "commit", "-q", "--no-verify", "-m", "the hybrid tree"), check=True)
 
 
 def _collect(python: str, tree: Path, config_file: Path, env: dict[str, str]) -> list[str]:
