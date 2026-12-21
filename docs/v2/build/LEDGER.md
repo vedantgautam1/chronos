@@ -46,6 +46,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05R | The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed; the Claude review's mutation evidence moves to its summary | S | 1–2 | 1 | | | | | 2026-12-21 04:49 |
 | B05S | The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository | S | 1–2 | 1 | | | | | 2026-12-21 02:14 |
 | B05T | The Codex runner runs Codex's code only as a third user with no token, no ChatGPT sign-in and no access to the repository: tests, ruff and dependency installs, in a throwaway copy | M | 2–3 | 1 | | | | | |
+| B05U | A commit-msg hook in v2-agent-build keeps the session's Chronos-Role line in the commit's final trailer block, so a halt commit with a co-author line passes the roles guard | S | 1–2 | 1 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | | | | | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | | | | | 2026-12-16 20:15 |

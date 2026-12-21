@@ -585,6 +585,7 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05R | The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed; the Claude review's mutation evidence moves to its summary | S | Opus | you+ (by hand: it changes v2/tools/loop and .github/; added 17 Dec, amended 21 Dec) | B05N |
 | B05S | The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository | S | Opus | you+ (by hand: it changes v2/tools/guards; added 20 Dec) | B05L |
 | B05T | The Codex runner runs Codex's code only as a third user with no token, no ChatGPT sign-in and no access to the repository: tests, ruff and dependency installs, in a throwaway copy | M | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 21 Dec) | B05Q |
+| B05U | A commit-msg hook in v2-agent-build keeps the session's Chronos-Role line in the commit's final trailer block, so a halt commit with a co-author line passes the roles guard | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 21 Dec) | B05K |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
