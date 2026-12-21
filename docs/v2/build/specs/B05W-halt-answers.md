@@ -15,6 +15,7 @@ touches:
   - v2/tools/loop/codex_runner.py                    # work_for reads the same allowance (amendment, 21 Dec)
   - .github/workflows/v2-agent-build.yml
   - v2/tests/tools/loop/test_halt_answers.py         # new
+  - v2/tests/tools/loop/test_branch_ops_clear.py     # the two TICK_OPTIONS strings only (amendment, 21 Dec)
 may_modify_tests:
   - v2/tests/tools/loop/test_branch_ops_clear.py      # only the two TICK_OPTIONS strings in test_halt_when_ticks_run_out (amendment, 21 Dec)
 adds_dependencies: []
