@@ -165,8 +165,10 @@ def test_a_codex_pull_with_a_failed_check_gets_no_fix_round():
 
 
 def test_a_green_codex_pull_is_not_sent_to_codex():
+    # B05P (spec amendment #141): it now gets the Claude review; still never Codex's.
     step = chain.decide(cfacts(pull("codex")))
-    assert step.kind == "NONE" and "the Claude review mode is B05P" in step.reason
+    assert (step.kind, step.mode) == ("DISPATCH", "review")
+    assert step.kind != "REQUEST_REVIEW"
 
 
 def test_a_claude_pull_is_unchanged():
@@ -180,7 +182,9 @@ def test_a_codex_build_in_progress_is_never_dispatched():
 
 
 def test_an_open_codex_pull_does_not_stop_the_claude_start():
-    step = chain.decide(cfacts(pull("codex"), next_kind="START_BUILD", next_id="B90", next_reason="next"))
+    # B05P (spec amendment #141): a Codex-built pull request already waiting on its Claude review.
+    waiting = pull("codex", notices=frozenset({f"review-asked:{HEAD}"}))
+    step = chain.decide(cfacts(waiting, next_kind="START_BUILD", next_id="B90", next_reason="next"))
     assert (step.kind, step.build, step.mode) == ("DISPATCH", "B90", "build")
     blocked = chain.decide(cfacts(pull(checks={**GREEN, "tests": "pending"}), next_kind="START_BUILD",
                                   next_id="B90"))
@@ -188,15 +192,20 @@ def test_an_open_codex_pull_does_not_stop_the_claude_start():
 
 
 def test_the_reviewer_is_always_the_other_vendor():
+    # B05P (spec amendment #141): the walk gains the Claude review states.
     walk = itertools.product(("claude", "codex"), ("needs_review", "building"), ("pass", "fail", "pending"),
-                             ("none", "running", "completed"), (0, 1), (False, True), (False, True))
-    for builder, state, check, codex, blocking, asked, auto in walk:
+                             ("none", "running", "completed"), (0, 1), (False, True), (False, True),
+                             ("none", "completed", "blocking=1"), (0, 1))
+    for builder, state, check, codex, blocking, asked, auto, review, review_blocking in walk:
         p = pull(builder, state=state, checks={**GREEN, "tests": check}, codex=codex, blocking=blocking,
-                 asked_since_head=asked, size="S", files=("v2/src/x.py",))
+                 asked_since_head=asked, size="S", files=("v2/src/x.py",), claude_review=review,
+                 claude_blocking=review_blocking)
         step = chain.decide(cfacts(p, auto_merge=auto, codeowners="", next_kind="RESUME_BUILD", next_id="B91"))
         if builder == "codex":
-            assert step.kind != "REQUEST_REVIEW" and step.kind != "DISPATCH", (builder, state, check, codex, step)
-            assert step.kind not in ("LABEL", "MERGE"), "Codex's review never clears a Codex-built pull"
+            assert step.kind != "REQUEST_REVIEW", (builder, state, check, codex, step)
+            assert step.kind != "DISPATCH" or step.mode == "review", step
+            if step.kind in ("LABEL", "MERGE"):
+                assert review != "none" and not review_blocking, "only a clean Claude review clears a Codex-built pull"
         else:
             assert step.mode != "review", step
 
