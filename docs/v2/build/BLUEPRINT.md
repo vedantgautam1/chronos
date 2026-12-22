@@ -413,11 +413,13 @@ The past problem (a plan of 5 sessions taking 12–13) has two causes this bluep
 |---|---|---|
 | New or ported code | ≤ 150 lines | ≤ 400 lines |
 | Tests | ≤ 300 lines | ≤ 600 lines |
-| Files touched | ≤ 8 | ≤ 14 |
+| Files touched (not counting the 3 record files) | ≤ 8 | ≤ 14 |
 | New outside libraries | 0–1 | ≤ 2 |
 | Reading list (spec + sources) | ≤ 800 lines | ≤ 1,500 lines |
 | Build ticks allowed | 2 | 3 |
 | Ideas | one | one |
+
+**The three record files don't count toward "Files touched"** *(amended 22 Dec, the founder's decision after the third size halt: B10, B20, B11)*: the build's report (`reports/<id>.md`), its `CHANGELOG.md` section and its status file (`status/<id>.json`). Every build writes the same three, so they say nothing about its size, and counting them left an S build only five files for its work. Everything else a build creates or changes still counts, tests included, and the line caps are unchanged. The report still lists the record files, so the count can be checked.
 
 A build that runs out of ticks halts. The founder may grant more through a spec change: `extra_ticks` on its ladder row (B05W). The size's default stays as above, and the LEDGER records what was used.
 

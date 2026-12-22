@@ -156,7 +156,7 @@ build. So anything that belongs in it goes here:
 |---|---|---|
 | Code | ≤ <150\|400> lines | <n> excluding blanks, comments and docstrings; <n> raw |
 | Tests | ≤ <300\|600> lines | <n> strict; <n> raw; <n> test cases |
-| Files touched | ≤ <8\|14> | <n> (<how you counted>) |
+| Files touched | ≤ <8\|14> | <n> (<how you counted>; the report, CHANGELOG and status file don't count, BLUEPRINT 2.7) |
 | New outside libraries | ≤ <0-1\|2> | <n> |
 | Build ticks | <2\|3> | <n> |
 | Review rounds | — | to be filled by the reviewer |
