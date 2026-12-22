@@ -13,6 +13,8 @@ import branch_ops
 import pytest
 from lock import GitPushRefs
 
+pytestmark = pytest.mark.usefixtures("bare_repositories_allowed")  # B05V
+
 BUILD = "B99"
 BRANCH = "claude/b99"
 STATUS = f"docs/v2/build/status/{BUILD}.json"
