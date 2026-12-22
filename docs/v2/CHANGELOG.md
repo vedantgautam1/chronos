@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 22 Dec 2026 — B05Y: Codex's sandbox on the VPS
+
+- **What now exists.** Report: `docs/v2/build/reports/B05Y.md`.
+  - **Codex's command** pins `approval_policy="never"` and no network, and a test keeps every way out of the sandbox out of it.
+  - **A sandbox check** (`codex sandbox -- true` as `chronos-agent`) runs before anything is decided, so a sandbox that doesn't start ends the run green without claiming a build or spending a tick.
+  - **HANDBOOK §2A** gets every VPS step found since 21 Dec: bubblewrap with Ubuntu's `bwrap-userns-restrict` profile, `config.toml` and the sandbox checks, the venv, the emergency-stop test run, and a dry run before the timer.
+- **Why:** B22's first Codex round (22 Dec) failed safely. Ubuntu 24.04's user-namespace restriction kept the sandbox from starting, and exec mode can't answer approval requests.
+- **Checks:** full suite 1336 passed and 15 skipped (oracles in CI), ruff clean, guards clean. Tick 1 of 2. Status `needs_review`.
 ## 21 Dec 2026 — B11: trial store III (returns, trades, footprint, compare guard, seal audit) — halted on size
 
 - **What now exists.** Report: `docs/v2/build/reports/B11.md`.
@@ -21,6 +29,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
   - **HANDBOOK §2A** gives other users no access to `/var/lib/chronos-codex` (`2770`, `o-rwx`), and the service uses `UMask=0007`. Step 3 ends with a check, run as the tester, that must be refused, and a `grep` showing no token in the runner's git config.
 - **Why:** Codex P1 and P2 on #165 (B05T), open when it merged.
 - **Checks:** full suite 1205 passed and 15 skipped, ruff clean, shellcheck clean, guards clean. Tick 1 of 2. Status `needs_review`.
+## 21 Dec 2026 — B05W: halt answers that do what they say
+
+- **What now exists.** Report: `docs/v2/build/reports/B05W.md`.
+  - **Halt options carry their action in their first words:** `Spec change: `, `Review: ` or neither, never a letter label. The writer (`halt_ticks`), a `check-halt` command, a plain workflow step after Build and the chain all check it. The chain refuses to act on a malformed halt and posts its problems.
+  - **A `Review:` answer** clears the halt and the next round only sets `needs_review`. The first round after any answer is never stopped by the tick limit.
+  - **`extra_ticks`** on a ladder row grants ticks past the size's default, so a ticks halt's "one more tick" answer can be written.
+- **Why:** on #146 (B20), an answer meaning "go to review" at tick 3 of 3 could only re-halt on ticks, and "one more tick" couldn't be written because the ladder fixes ticks per size.
+- **Checks:** full suite 1240 passed and 15 skipped, ruff clean, actionlint clean. Tick 1 of 3. Status `needs_review`.
 ## 21 Dec 2026 — B05T: Codex's code never runs where the push token is
 
 - **What now exists.** Report: `docs/v2/build/reports/B05T.md`.

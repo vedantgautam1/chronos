@@ -133,6 +133,7 @@ BUILD_REF = re.compile(r"claude/(b\d+[a-z]?)")
 BADGE = re.compile(r"!\[(P[01]) Badge\]")
 ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
 SPEC_CHANGE = branch_ops.SPEC_CHANGE
+REVIEW = branch_ops.REVIEW  # B05W
 REASON_WORDS, OPTION_WORDS = 50, 25
 LINK = re.compile(r"https?://\S+?(?=[,.;:!?)]*(?:\s|$))")
 PATHLIKE = re.compile(r"[\w.~-]*/[\w./~-]*\.\w+|\b[\w-]+(?:\.[\w-]+)*\.(?:py|md|json|yaml|yml|toml)\b")
@@ -214,6 +215,7 @@ class Step:
     text: str | None = None            # the notice's text, when chain.py writes it
     why: str | None = None             # ticks-exhausted: what the last round left undone
     ticks_allowed: int | None = None   # ticks-exhausted: the spec's ticks, for the halt write
+    review: bool = False               # B05W: a CLEAR on a "Review:" answer
 
     def as_dict(self) -> dict:
         return dataclasses.asdict(self)
@@ -278,12 +280,21 @@ def answer_of(p: Pull, owner: str) -> tuple[str | None, list[str]]:
 
 
 def _halted(p: Pull, facts: Facts) -> Step | None:
+    problems = branch_ops.halt_option_problems(p.options)
+    if problems:  # B05W: a mislabelled halt can't be answered into the wrong action
+        text = (f"@{facts.owner} {p.build} halted, but its options can't be answered as written: "
+                + "; ".join(_clean(x, OPTION_WORDS) for x in problems)
+                + ". No answer to it will be acted on. Rewrite the options on the branch.\n\n" + p.url)
+        return _notice(p, "halt-malformed", f"{p.build}'s halt options are malformed", text=text)
     letter, _ = answer_of(p, facts.owner)
     if letter is None:
         text = halt_notice(p.build, p.reason, p.options, p.url, facts.owner)
         return _notice(p, "halted", f"{p.build} halted", text=text)
     option = branch_ops.lettered(p.options)[ord(letter) - ord("a")]
     step = {"build": p.build, "pr": p.number, "head": p.head, "letter": letter}
+    if option.startswith(REVIEW):
+        return Step("CLEAR", **step, review=True,
+                    reason=f"the founder answered ({letter}): send it to review as it stands")
     if not option.startswith(SPEC_CHANGE):
         return Step("CLEAR", **step, reason=f"the founder answered ({letter}), which needs no spec change")
     if p.spec_pr_state == "merged":
@@ -600,6 +611,11 @@ def spec_pull(repo: str, build: str, letter: str, head: str) -> tuple[int | None
     return pr["number"], "merged" if pr.get("merged_at") else pr["state"]
 
 
+def _allowed(entry) -> int:
+    """B05W: the build's ticks plus any the founder granted (``extra_ticks``)."""
+    return int(getattr(entry, "allowed", None) or entry.ticks or 0)
+
+
 def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "vedantgautam1") -> Pull:
     number, head = pr["number"], pr["head"]["sha"]
     raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
@@ -618,7 +634,7 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     builder = getattr(entry, "builder", "claude")
     pull = Pull(
         number=number, build=entry.id, head=head, state=status.get("state"),
-        ticks=int(status.get("ticks") or 0), ticks_allowed=int(entry.ticks or 0),
+        ticks=int(status.get("ticks") or 0), ticks_allowed=_allowed(entry),
         checks=check_states(runs),
         codex=codex_state([c["body"] for c in by[CODEX]], head),
         blocking=blocking_threads(nodes),
