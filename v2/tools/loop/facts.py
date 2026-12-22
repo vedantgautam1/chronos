@@ -42,6 +42,7 @@ class Build:
     pr: str | None = None  # open | merged | closed_unmerged
     pr_review: str | None = None  # None | waiting_on_founder | approved
     done: bool = False  # status file with state `merged` on the build branch
+    cleared: bool = False  # B05W: the branch's newest commit is the loop's clear of a halt
 
     @property
     def parked(self) -> bool:
@@ -462,7 +463,17 @@ def _build(
         pr=pr,
         pr_review=pr_review,
         done=on_base.get("state") == "merged",
+        cleared=exists and newest_is_clear(git, repo_dir, branch, entry.id),
     )
+
+
+def newest_is_clear(git, repo_dir: Path, branch: str, build_id: str) -> bool:
+    """B05W: is ``origin/<branch>``'s newest commit the loop's clear of a halt?
+
+    Read from the commit subject ``branch_ops.clear`` writes, not a status key:
+    ``STATUS_KEYS`` stays as it is for every build."""
+    subject = git(repo_dir, "log", "-1", "--format=%s", f"refs/remotes/origin/{branch}") or ""
+    return subject.startswith(f"{build_id}: halt cleared on the founder's answer")
 
 
 def _gate(entry, git, repo_dir, base, branches, locks, prs) -> Gate:

@@ -39,6 +39,12 @@ class Entry:
     ticks: int | None = None
     builder: str = "claude"            # B05L
     touches: tuple[str, ...] = ()      # the spec's front matter; read only with a spec_root
+    extra_ticks: int = 0               # B05W: ticks the founder granted past the size's default
+
+    @property
+    def allowed(self) -> int:
+        """B05W: the ticks this build may use: the size's default plus any granted."""
+        return (self.ticks or 0) + self.extra_ticks
 
     @property
     def is_card(self) -> bool:
@@ -159,6 +165,10 @@ def _entry(row: object, seen: set[str], spec_root: str | Path | None) -> Entry:
             f"not {ticks!r}"
         )
 
+    extra = row.get("extra_ticks", 0)  # B05W: granted by a spec change; absent means none
+    if "extra_ticks" in row and (not isinstance(extra, int) or isinstance(extra, bool) or extra < 1):
+        raise LadderError(f"{entry_id} has extra_ticks {extra!r}; it must be a whole number of 1 or more")
+
     spec = row.get("spec")
     if spec is None:
         raise LadderError(
@@ -175,7 +185,7 @@ def _entry(row: object, seen: set[str], spec_root: str | Path | None) -> Entry:
     touches = _touches(entry_id, Path(spec_root) / spec) if spec != CARD and spec_root is not None else ()
 
     return Entry(entry_id, str(row.get("title", "")), False, needs, size, model, who, spec, ticks,
-                 builder, touches)
+                 builder, touches, extra)
 
 
 def _touches(entry_id: str, spec: Path) -> tuple[str, ...]:

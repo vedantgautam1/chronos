@@ -241,8 +241,10 @@ def _for_build(entry, ladder, facts: Facts, now: datetime) -> Action:
     if state in ("building", None):
         if _fresh(build.lock_at, ladder, now):
             return Action("NONE", *here, reason=f"{entry.id} is being built right now; its lock is fresh.")
-        allowed = entry.ticks or 0
-        if build.ticks >= allowed:
+        allowed = entry.allowed  # B05W: ticks plus extra_ticks
+        # B05W: the first round after the founder's answer (the newest commit is
+        # the loop's clear) is never stopped by the tick limit; the answer bounds it.
+        if build.ticks >= allowed and not build.cleared:
             return Action(
                 "HALT",
                 *here,
@@ -255,7 +257,9 @@ def _for_build(entry, ladder, facts: Facts, now: datetime) -> Action:
         return Action(
             "RESUME_BUILD",
             *here,
-            reason=f"{entry.id}'s lock went stale part-built, so the next session carries on from its last commit.",
+            reason=(f"{entry.id}'s halt was cleared on the founder's answer, so the next session carries on."
+                    if build.cleared else
+                    f"{entry.id}'s lock went stale part-built, so the next session carries on from its last commit."),
         )
 
     if state == "needs_review":
