@@ -1,17 +1,19 @@
 ```yaml
 id: B05V
 title: "The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit"
-size: S
+size: M               # amended 22 Dec: S -> M, 11 files with the two below (S allows 8)
 model: opus
 who: founder          # run by hand: the loop's own tests (21 Dec)
 needs: [B05R]
-ticks: 2
+ticks: 3
 touches:
   - v2/tests/tools/loop/conftest.py                  # one plain fixture, no autouse
   - v2/tests/tools/loop/test_branch_ops.py           # one pytestmark line
   - v2/tests/tools/loop/test_branch_ops_clear.py     # one pytestmark line
   - v2/tests/tools/loop/test_codex_runner.py         # one pytestmark line
   - v2/tests/tools/loop/test_codex_runner_fixes.py   # one pytestmark line
+  - v2/tests/tools/loop/test_halt_answers.py         # one pytestmark line (amended 22 Dec)
+  - v2/tests/tools/loop/test_codex_test_isolation.py # one pytestmark line (amended 22 Dec)
   - v2/tests/tools/loop/test_bare_repositories.py    # new
 may_modify_tests:
   - v2/tests/tools/loop/conftest.py
@@ -19,12 +21,27 @@ may_modify_tests:
   - v2/tests/tools/loop/test_branch_ops_clear.py
   - v2/tests/tools/loop/test_codex_runner.py
   - v2/tests/tools/loop/test_codex_runner_fixes.py
+  - v2/tests/tools/loop/test_halt_answers.py         # amended 22 Dec
+  - v2/tests/tools/loop/test_codex_test_isolation.py # amended 22 Dec
 adds_dependencies: []
 ```
 
 # B05V — bare repositories in the loop's tests
 
 *Found on #146 (B20), 21 Dec 2026: the agent's final-tree check gave 17 failures. Asked for by the founder on 21 Dec, preferring "the tests fixing themselves, so they pass on any machine".*
+
+## Amendment, 22 Dec: two newer files, and the size
+
+Found at the start of the build, before any change [Certain — run on v2-build 7e4ecf1, 22 Dec]. Two loop test files written after this spec (B05T's and B05W's) also work inside a bare repository:
+- `test_halt_answers.py` (13 tests);
+- `test_codex_test_isolation.py` (1 test).
+
+Under the same `GIT_CONFIG_GLOBAL`, `TZ=UTC uv run pytest -q tests/tools/loop` now gives **31 failures** across six files (5 + 7 + 4 + 1 + 13 + 1), with 627 passed. The other `--bare` files pass: the three lock files (B05E's own helpers) and `test_facts_main.py`.
+
+So:
+- **The two newer files** opt in the same way, with one `pytestmark` line each. They're added to `touches` and `may_modify_tests`.
+- **Wherever this spec says "the four files" or "17",** read "the six files" and "31".
+- **Size:** with them, the build changes 11 files (the conftest, six opted-in files, the new guard test, and report, CHANGELOG and status), over S's 8. It becomes **M, 3 ticks**. The code and test lines stay far inside S.
 
 ## Why
 
