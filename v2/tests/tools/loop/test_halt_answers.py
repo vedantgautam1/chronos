@@ -513,3 +513,14 @@ def test_the_workflow_hands_the_session_the_signal_and_enforces_it():
     check = text[text.index("- name: Check the halt's options"):]
     check = check[:check.index("\n      - name: ", 10)]
     assert "review-round" in check and "steps.sync.outputs.before" in check
+
+
+# ------------- review round 2 (Codex on #171): a tick grant adds to any earlier grant
+
+def test_amend_spec_adds_a_grant_to_the_rows_existing_extra_ticks():
+    text = WORKFLOW.read_text()
+    amend = text[text.index("If the mode is amend-spec (B05M"):text.index("If the mode is review (B05P")]
+    flat = " ".join(amend.split())
+    assert "the number of ticks this answer adds" in flat
+    assert "add it to the row's existing `extra_ticks` (0 if it has none)" in flat
+    assert "never lower it" in flat
