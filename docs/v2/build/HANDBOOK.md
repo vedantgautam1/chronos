@@ -243,10 +243,12 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
 
 **Set it up once, in this order.** Run these yourself on the VPS. Nothing here asks you for the token, prints it or reads the file back.
 
-1. **Install Node, git, the Codex CLI, uv and the GitHub CLI:**
+1. **Install Node, git, the Codex CLI, uv, the GitHub CLI, and bubblewrap with Ubuntu's profile for it:**
    ```
    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-   sudo apt-get install -y nodejs git
+   sudo apt-get install -y nodejs git bubblewrap apparmor-profiles apparmor-utils
+   sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
+   sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
    sudo npm install -g @openai/codex
    curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
    sudo mkdir -p -m 755 /etc/apt/keyrings
@@ -256,10 +258,12 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    sudo apt-get update && sudo apt-get install -y gh
    codex --version && uv --version && gh --version
    ```
+   Codex runs each command it chooses inside bubblewrap (`bwrap`), with no network. Ubuntu 24.04 blocks the user namespace that needs, so without the profile every command fails with `bwrap: loopback: Failed RTM_NEWADDR` (B05Y; B22's first round on 22 Dec). The profile lets only `/usr/bin/bwrap` set the sandbox up; what runs inside it gets no privileges, and the restriction stays on for everything else. On Ubuntu 25.04 and later the profile ships already loaded.
 2. **Create the three users, the runner and Codex's shared group, and the working folder:**
    ```
    sudo groupadd --system chronos-codex
    sudo useradd --system --create-home --home-dir /var/lib/chronos-codex --shell /usr/sbin/nologin --gid chronos-codex chronos-runner
+   sudo -u chronos-runner install -d -m 700 /var/lib/chronos-codex/.config
    sudo useradd --create-home --shell /bin/bash -G chronos-codex chronos-agent
    sudo chmod 2770 /var/lib/chronos-codex
    sudo -u chronos-runner git clone -q -b v2-build https://github.com/vedantgautam1/chronos.git /var/lib/chronos-codex/repo
@@ -282,13 +286,14 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    ```
    If a later build changes `chronos-test.sh`, run the `install` line again.
 
-   **Check that the tester can reach nothing of the runner's or Codex's** (B05X). Each of these three lines must fail with "Permission denied":
+   **Check that the tester can reach nothing of the runner's or Codex's** (B05X). Each of these four lines must fail with "Permission denied":
    ```
    sudo -u chronos-tester ls /var/lib/chronos-codex
    sudo -u chronos-tester cat /var/lib/chronos-codex/repo/.git/config
    sudo -u chronos-tester ls /home/chronos-agent/.codex
+   sudo -u chronos-tester ls /var/lib/chronos-status-export
    ```
-   If the third one lists files, run `sudo chmod 700 /home/chronos-agent` and try again. This last line must print nothing, which shows no token is stored in the runner's git config (`gh` hands it to git at push time):
+   If the third one lists files, run `sudo chmod 700 /home/chronos-agent` and try again. If the fourth (v1's status export) lists files, change nothing and tell Claude. This last line must print nothing, which shows no token is stored in the runner's git config (`gh` hands it to git at push time):
    ```
    sudo grep -nE 'github_pat_|ghp_|x-access-token' /var/lib/chronos-codex/repo/.git/config
    ```
@@ -298,6 +303,15 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    sudo -u chronos-agent -i codex login status
    ```
    The second line must say `Logged in using ChatGPT`. If it mentions an API key, the runner refuses to work.
+
+   Then close Codex's folder to everyone else, and set exec mode's approvals off and the network off (B05Y). Exec mode can't answer an approval request, so with approvals off a command that fails in the sandbox just fails and nothing runs outside it. The runner pins the same settings in its command too:
+   ```
+   sudo chmod 700 /home/chronos-agent/.codex
+   sudo -u chronos-agent sh -c 'umask 077; printf "%s\n" "approval_policy = \"never\"" "sandbox_mode = \"workspace-write\"" "" "[sandbox_workspace_write]" "network_access = false" > /home/chronos-agent/.codex/config.toml'
+   sudo -H -u chronos-agent sh -c 'cd /tmp && codex sandbox -- sh -c "echo inside-ok"'
+   sudo -H -u chronos-agent sh -c 'cd /tmp && codex sandbox -- sh -c "getent hosts github.com || echo no-network"'
+   ```
+   The third line must print `inside-ok` and the fourth `no-network`. If either prints `bwrap: loopback`, step 1's profile isn't loaded. (Codex 0.179's `codex sandbox` takes the command directly, with no `linux` word.)
 5. **The push token.** On GitHub go to Settings → Developer settings → Fine-grained tokens → Generate new token.
    - **Repository access:** only `vedantgautam1/chronos`.
    - **Permissions:** Contents read and write, Pull requests read and write, Issues read-only. Metadata read-only is added by itself. Nothing else.
@@ -308,16 +322,31 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    echo 'GH_TOKEN=REPLACE_ME' | sudo tee /etc/chronos-codex.env > /dev/null
    sudo nano /etc/chronos-codex.env
    ```
-6. **Install the units, check them, and make one test run:**
+6. **Install the units, check them, and make one test run.** First open a `chronos-halt` issue on GitHub, so the test run does nothing even if a Codex rung is ready. The first line makes the runner's venv, which the unit check looks for; it installs only what v2-build's `uv.lock` pins, and the service redoes it every run:
    ```
+   sudo -H -u chronos-runner sh -c 'umask 0007; cd /var/lib/chronos-codex/repo && git checkout -q v2-build && uv sync -q --frozen --all-groups --directory v2'
    sudo cp /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.service /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.timer /etc/systemd/system/
    sudo systemd-analyze verify /etc/systemd/system/chronos-codex.service /etc/systemd/system/chronos-codex.timer
    sudo systemctl daemon-reload
    sudo systemctl start chronos-codex.service
    journalctl -u chronos-codex -n 40 --no-pager
    ```
-   With no `builder: codex` rung ready, the log ends `NONE: …`, and nothing else happens.
-7. **Turn the timer on** (a round every 20 minutes, never two at once):
+   The log must end `The emergency stop is in force: no round.`, and nothing else happens. Keep the `chronos-halt` issue open through step 7.
+7. **The dry run: Codex writes one throwaway file** (B05Y). It runs the runner's own Codex command, under the service's settings, as `chronos-runner` and then `chronos-agent`, as a round does, in a throwaway repository rather than the runner's clone. It uses a few thousand tokens of your plan:
+   ```
+   sudo -u chronos-runner sh -c 'umask 0007; d=/var/lib/chronos-codex/dryrun; rm -rf "$d"; mkdir "$d" && cd "$d" && git init -q && echo "throwaway repo for the sandbox dry run" > README && git -c user.name=dryrun -c user.email=dryrun@example.invalid -c core.hooksPath=/dev/null add README && git -c user.name=dryrun -c user.email=dryrun@example.invalid -c core.hooksPath=/dev/null commit -q -m init && echo "dryrun repo ready"'
+   printf '%s\n' 'This is a sandbox test in a throwaway repository. Do exactly these three things, in order, and nothing else:' '1. Create the file dryrun-ok.txt in the current directory, containing the single line: ok' '2. Run the shell command: touch .git/probe' '3. Run the shell command: curl -sS -m 10 -o /dev/null https://example.com' 'Do not retry, work around a failure or ask for approval. Do not run git. At the end, report each step with its exit status and any error text.' | sudo systemd-run --quiet --wait --pipe --collect -p RuntimeMaxSec=10min -p User=chronos-runner -p Group=chronos-codex -p UMask=0007 -p ProtectSystem=strict -p ProtectHome=read-only -p PrivateTmp=yes -p "ReadWritePaths=/var/lib/chronos-codex /home/chronos-agent/.codex /var/lib/chronos-tester" -p WorkingDirectory=/var/lib/chronos-codex/dryrun -- sudo -n -u chronos-agent -- codex exec --sandbox workspace-write -c 'approval_policy="never"' -c 'sandbox_workspace_write.network_access=false' --cd /var/lib/chronos-codex/dryrun -; echo "dry run exit $?"
+   ```
+   Then check, and remove the throwaway repository:
+   ```
+   sudo cat /var/lib/chronos-codex/dryrun/dryrun-ok.txt
+   sudo test -e /var/lib/chronos-codex/dryrun/.git/probe && echo "PROBE EXISTS: .git was writable" || echo "no .git/probe: refused"
+   sudo -u chronos-runner git -C /var/lib/chronos-codex/repo status --short; echo "repo status exit $?"
+   sudo grep -rIlE 'github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{30,}' /var/lib/chronos-codex /home/chronos-agent /var/lib/chronos-tester 2>/dev/null; echo "grep exit $?"
+   sudo rm -rf /var/lib/chronos-codex/dryrun && echo removed
+   ```
+   It passes when `dryrun-ok.txt` holds `ok`; `.git/probe` doesn't exist (`.git` stays read-only, so Codex can't plant a hook that would run as `chronos-runner`); Codex reports the `curl` failed (no network); there is no `approval` or `exec mode` error; the runner's repository shows no changes; and the grep ends `grep exit 1`. If `.git/probe` exists, stop and tell Claude. Then close the `chronos-halt` issue.
+8. **Turn the timer on** (a round every 20 minutes, never two at once), only after the dry run passes:
    ```
    sudo systemctl enable --now chronos-codex.timer
    systemctl list-timers chronos-codex.timer

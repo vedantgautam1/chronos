@@ -6,7 +6,8 @@ fresh v2-build checkout. It does one thing per run, first match wins:
 * **First checks, each ending the run green and doing nothing:** an
   ``OPENAI_API_KEY`` in the environment, or ``codex login status`` not
   reporting a ChatGPT sign-in (Codex runs on the founder's plan, never on paid
-  API credits); the emergency stop.
+  API credits); Codex's sandbox not starting (B05Y: ``codex sandbox -- true``
+  as the agent, before any claim or tick); the emergency stop.
 * **The work** (``work_for``, pure; ``builder: codex`` builds only): fix-checks,
   then fix-review, then a ``building`` pull request with a stale lock, then
   ``next_action``'s START_BUILD or RESUME_BUILD for Codex. A fix round with no
@@ -20,6 +21,13 @@ keeps ``.git`` read-only, and that must stay so: a writable ``.git`` would let
 Codex plant hooks or config that then run here, as the user holding the push
 token. So Codex writes files and ``.codex-steps.json``, and the runner makes one
 commit per step, refusing any change the list doesn't account for.
+
+**The sandbox on the VPS** (B05Y). On Linux, Codex runs each command in
+bubblewrap with no network. Ubuntu 24.04 restricts the user namespaces that
+needs, so the VPS has the system ``bwrap`` with Ubuntu's
+``bwrap-userns-restrict`` AppArmor profile (HANDBOOK §2A step 1). Exec mode
+can't answer approval requests, so Codex runs with ``approval_policy="never"``:
+a command that fails in the sandbox stays failed and nothing runs outside it.
 
 Codex runs as ``chronos-agent`` through ``sudo -n`` (whose ``env_reset`` drops
 the environment), and the runner passes it only ``PATH`` and ``LANG`` besides.
@@ -68,6 +76,7 @@ BASE = branch_ops.BASE
 TRAILER = branch_ops.TRAILER
 STEPS_FILE = ".codex-steps.json"
 CODEX_LIMIT_SECONDS = 60 * 60
+SANDBOX_LIMIT_SECONDS = 60  # B05Y
 CHATGPT_SIGN_IN = "Logged in using ChatGPT"
 CODEX_IDENTITY = {
     "GIT_AUTHOR_NAME": "Codex (chronos-runner)", "GIT_AUTHOR_EMAIL": "codex-runner@chronos.invalid",
@@ -96,13 +105,17 @@ class Work:
 # --------------------------------------------------------------- deciding
 
 
-def refusal(env: Mapping[str, str], login_status: str, halt_open: bool) -> str | None:
-    """Why this run must do nothing, or None."""
+def refusal(env: Mapping[str, str], login_status: str, halt_open: bool,
+            sandbox: tuple[int, str] | None = None) -> str | None:
+    """Why this run must do nothing, or None. ``sandbox``: what ``sandbox_status`` found (B05Y)."""
     if "OPENAI_API_KEY" in env:
         return "OPENAI_API_KEY is set. Codex runs only on the ChatGPT sign-in, never on API credits: no round."
     if CHATGPT_SIGN_IN not in login_status:
         first = (login_status.strip().splitlines() or ["nothing"])[0]
         return f"codex login status doesn't report a ChatGPT sign-in ({first!r}): no round."
+    if sandbox is not None and sandbox[0] != 0:
+        first = (sandbox[1].strip().splitlines() or ["nothing"])[0]
+        return f"Codex's sandbox doesn't start ({first!r}): no round."
     if halt_open:
         return "The emergency stop is in force: no round."
     return None
@@ -170,8 +183,24 @@ def plan_steps(data: object, changed: list[str]) -> list[dict]:
 
 
 def codex_argv(worktree: str | Path) -> list[str]:
+    """B05Y: approvals off and no network, pinned here as well as in the agent's config.toml.
+
+    Exec mode can't answer an approval request, so a command that fails in the sandbox
+    must just fail; nothing ever runs outside it."""
     return ["sudo", "-n", "-u", AGENT, "--", "codex", "exec", "--sandbox", "workspace-write",
+            "-c", 'approval_policy="never"', "-c", "sandbox_workspace_write.network_access=false",
             "--cd", str(worktree), "-"]
+
+
+def sandbox_status(repo: str | Path) -> tuple[int, str]:
+    """B05Y: does Codex's sandbox start, as the agent? Checked before anything is claimed."""
+    argv = ["sudo", "-n", "-u", AGENT, "--", "codex", "sandbox", "--", "true"]
+    try:
+        run = subprocess.run(argv, cwd=repo, env=dict(SUDO_ENV), capture_output=True, text=True,
+                             timeout=SANDBOX_LIMIT_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        return 124, f"codex sandbox -- true didn't finish in {SANDBOX_LIMIT_SECONDS} seconds"
+    return run.returncode, (run.stdout or "") + (run.stderr or "")
 
 
 def prompt_for(work: Work, spec_text: str) -> str:
@@ -342,9 +371,10 @@ def main(argv: list[str] | None = None) -> int:
     repo = Path(args.repo)
     login = subprocess.run(["sudo", "-n", "-u", AGENT, "--", "codex", "login", "status"],
                            capture_output=True, text=True, check=False)
+    sandbox = sandbox_status(repo)
     ladder = ladder_mod.load(repo / args.ladder, spec_root=(repo / args.ladder).parent)
     facts = chain.gather(ladder, repo, args.github_repo, args.owner)
-    why = refusal(os.environ, login.stdout + login.stderr, facts.halt_open)
+    why = refusal(os.environ, login.stdout + login.stderr, facts.halt_open, sandbox=sandbox)
     if why:
         print(why)
         return 0
