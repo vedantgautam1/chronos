@@ -1,10 +1,11 @@
 {
   "build": "B11",
-  "state": "halted",
+  "state": "building",
   "ticks": 1,
   "head": null,
-  "halt_reason": "B11 is finished and all its own tests pass, but its code came out at 447 lines against the limit of 400 for a build this size, an overrun only you can clear. How should it go on?",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-22 21:26 UTC: option (a), Review: accept the 47-line overrun and send B11 to review as it is, with no code change. The halt's reason was: B11 is finished and all its own tests pass, but its code came out at 447 lines against the limit of 400 for a build this size, an overrun only you can clear. How should it go on?",
     "Review: accept the 47-line overrun and send B11 to review as it is, with no code change.",
     "Spec change: split B11, moving the protected-file reader and the seal audit into a small follow-up build."
   ]
