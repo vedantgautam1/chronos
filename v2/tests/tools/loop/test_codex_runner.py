@@ -267,4 +267,6 @@ def test_the_units_say_what_the_spec_says():
 def test_codex_is_run_through_sudo_as_the_agent_in_the_sandbox():
     argv = cr.codex_argv("/w")
     assert argv[:5] == ["sudo", "-n", "-u", "chronos-agent", "--"]
-    assert argv[5:] == ["codex", "exec", "--sandbox", "workspace-write", "--cd", "/w", "-"]
+    assert argv[5:] == ["codex", "exec", "--sandbox", "workspace-write",
+                        "-c", 'approval_policy="never"', "-c", "sandbox_workspace_write.network_access=false",
+                        "--cd", "/w", "-"]
