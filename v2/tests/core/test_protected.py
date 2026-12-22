@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
+
 from chronos2.core.protected import (
     VALIDATION_FILE,
     ProtectedValuesError,

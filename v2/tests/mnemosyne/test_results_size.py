@@ -5,11 +5,11 @@ estimates ~32 MB). Every row goes in through ``store_result``.
 
 from __future__ import annotations
 
-from chronos2.mnemosyne.store import store_result
 from ontology_cases import HYPOTHESIS, trial_inputs
 from result_cases import W800, result
 
 from chronos2.mnemosyne.ontology import register_hypothesis, start_trial
+from chronos2.mnemosyne.store import store_result
 
 TRIALS = 5_000
 LIMIT = 60 * 1000 * 1000  # 60 MB, decimal megabytes (the stricter reading)

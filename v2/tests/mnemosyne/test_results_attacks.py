@@ -11,11 +11,11 @@ with the same hashes, and the audit is clean.
 from __future__ import annotations
 
 import pytest
-from chronos2.mnemosyne.store import store_result
 from result_cases import new_trial, result
 from test_store_attacks import _outcome
 
 from chronos2.mnemosyne.audit import audit
+from chronos2.mnemosyne.store import store_result
 
 TABLES = {
     # table: (a column to overwrite and its new value, the INSERT of statement 8)

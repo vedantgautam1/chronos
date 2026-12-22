@@ -5,7 +5,7 @@
   "head": null,
   "halt_reason": "B11 is finished and all its own tests pass, but its code came out at 447 lines against the limit of 400 for a build this size, an overrun only you can clear. How should it go on?",
   "halt_options": [
-    "Clear the 47-line overrun, so the next session sends B11 to review exactly as it is, with no code change.",
+    "Review: accept the 47-line overrun and send B11 to review as it is, with no code change.",
     "Spec change: split B11, moving the protected-file reader and the seal audit into a small follow-up build."
   ]
 }

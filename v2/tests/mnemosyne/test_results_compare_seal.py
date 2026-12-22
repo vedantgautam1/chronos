@@ -10,9 +10,10 @@ names, from the protected file.
 from __future__ import annotations
 
 import pytest
+from result_cases import DAY, HOUR, SEAL, W800, new_trial, result
+
 from chronos2.core.protected import load_validation
 from chronos2.mnemosyne.store import NotComparable, audit_seal, compare, store_result
-from result_cases import DAY, HOUR, SEAL, W800, new_trial, result
 
 GAP = ((W800[0] + 3 * DAY, W800[0] + 4 * DAY),)
 

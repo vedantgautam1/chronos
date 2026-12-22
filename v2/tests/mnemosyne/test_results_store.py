@@ -13,6 +13,10 @@ from decimal import Decimal as D
 
 import numpy as np
 import pytest
+from result_cases import CAL800, DAY, HOUR, MONEY, START, W800, new_trial, result, trade
+from test_store_attacks import _outcome
+
+from chronos2.mnemosyne.audit import audit
 from chronos2.mnemosyne.result import COST_FIELDS, Calendar
 from chronos2.mnemosyne.store import (
     CalendarConflict,
@@ -20,10 +24,6 @@ from chronos2.mnemosyne.store import (
     load_result,
     store_result,
 )
-from result_cases import CAL800, DAY, HOUR, MONEY, START, W800, new_trial, result, trade
-from test_store_attacks import _outcome
-
-from chronos2.mnemosyne.audit import audit
 
 PAYLOAD_TABLES = ("trial_returns", "trial_trade", "trial_footprint")
 
