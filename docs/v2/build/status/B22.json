@@ -1,8 +1,10 @@
 {
   "build": "B22",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "The required clean working tree check calls for Git, which the builder is forbidden to run. How should the builder verify that the original tree stays unchanged?",
+  "halt_options": [
+    "Spec change: Compare file names and contents before and after each run, leaving the Git check to the runner."
+  ]
 }
