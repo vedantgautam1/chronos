@@ -128,20 +128,20 @@ def _section_2a() -> str:
 
 
 @pytest.mark.parametrize("line", [
-    "sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "
-    "/etc/apparmor.d/bwrap-userns-restrict",
+    ("sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "
+    "/etc/apparmor.d/bwrap-userns-restrict"),
     "sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict",
     "sudo -u chronos-runner install -d -m 700 /var/lib/chronos-codex/.config",
     "sudo -u chronos-tester ls /var/lib/chronos-status-export",
     "sudo chmod 700 /home/chronos-agent/.codex",
-    """sudo -u chronos-agent sh -c 'umask 077; printf "%s\\n" "approval_policy = \\"never\\"" """
+    ("""sudo -u chronos-agent sh -c 'umask 077; printf "%s\\n" "approval_policy = \\"never\\"" """
     """"sandbox_mode = \\"workspace-write\\"" "" "[sandbox_workspace_write]" "network_access = false" """
-    """> /home/chronos-agent/.codex/config.toml'""",
+    """> /home/chronos-agent/.codex/config.toml'"""),
     """sudo -H -u chronos-agent sh -c 'cd /tmp && codex sandbox -- sh -c "echo inside-ok"'""",
-    """sudo -H -u chronos-agent sh -c 'cd /tmp && codex sandbox -- sh -c "getent hosts github.com """
-    """|| echo no-network"'""",
-    "sudo -H -u chronos-runner sh -c 'umask 0007; cd /var/lib/chronos-codex/repo && git checkout -q "
-    "v2-build && uv sync -q --frozen --all-groups --directory v2'",
+    ("""sudo -H -u chronos-agent sh -c 'cd /tmp && codex sandbox -- sh -c "getent hosts github.com """
+    """|| echo no-network"'"""),
+    ("sudo -H -u chronos-runner sh -c 'umask 0007; cd /var/lib/chronos-codex/repo && git checkout -q "
+    "v2-build && uv sync -q --frozen --all-groups --directory v2'"),
 ])
 def test_the_handbook_has_each_vps_step(line):
     assert f"   {line}\n" in _section_2a()
