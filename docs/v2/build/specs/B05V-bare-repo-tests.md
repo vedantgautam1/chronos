@@ -13,7 +13,7 @@ touches:
   - v2/tests/tools/loop/test_codex_runner.py         # one pytestmark line
   - v2/tests/tools/loop/test_codex_runner_fixes.py   # one pytestmark line
   - v2/tests/tools/loop/test_halt_answers.py         # one pytestmark line (amended 22 Dec)
-  - v2/tests/tools/loop/test_codex_test_isolation.py # one pytestmark line (amended 22 Dec)
+  - v2/tests/tools/loop/test_codex_test_isolation.py  # one pytestmark line (amended 22 Dec)
   - v2/tests/tools/loop/test_bare_repositories.py    # new
 may_modify_tests:
   - v2/tests/tools/loop/conftest.py
@@ -22,7 +22,7 @@ may_modify_tests:
   - v2/tests/tools/loop/test_codex_runner.py
   - v2/tests/tools/loop/test_codex_runner_fixes.py
   - v2/tests/tools/loop/test_halt_answers.py         # amended 22 Dec
-  - v2/tests/tools/loop/test_codex_test_isolation.py # amended 22 Dec
+  - v2/tests/tools/loop/test_codex_test_isolation.py  # amended 22 Dec
 adds_dependencies: []
 ```
 
