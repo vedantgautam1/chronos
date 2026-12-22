@@ -1,7 +1,7 @@
 {
   "build": "B05W",
   "state": "needs_review",
-  "ticks": 2,
+  "ticks": 3,
   "head": null,
   "halt_reason": null,
   "halt_options": []
