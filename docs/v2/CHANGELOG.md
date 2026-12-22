@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 22 Dec 2026 — B05V: the loop's tests allow bare repositories themselves
+
+- **What now exists.** Report: `docs/v2/build/reports/B05V.md`.
+  - **A `bare_repositories_allowed` fixture** in the loop's conftest adds `safe.bareRepository=all` for the test that uses it. Six loop test files that work inside a bare "origin" opt in with one `pytestmark` line each.
+  - **`test_bare_repositories.py`** runs every loop test file that makes a bare repository under `safe.bareRepository=explicit`, so a new one that forgets to opt in fails.
+- **Why:** claude-code-action sets `safe.bareRepository=explicit`, which made every agent build's final-tree check red (B20 halted on it twice). Amended by #184: 31 failures in six files, not 17 in four.
+- **Checks:** the loop folder 660 passed with and without the setting; full suite 1338 passed and 15 skipped (oracles in CI); ruff clean; guards clean. Tick 1 of 3. Status `needs_review`.
 ## 22 Dec 2026 — B05Y: Codex's sandbox on the VPS
 
 - **What now exists.** Report: `docs/v2/build/reports/B05Y.md`.
