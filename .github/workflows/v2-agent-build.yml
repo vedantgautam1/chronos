@@ -660,8 +660,11 @@ jobs:
               the build's ticks, size or model, docs/v2/build/LADDER.yaml and the build's
               row in docs/v2/build/BLUEPRINT.md, kept equal to the spec. Make exactly the
               change the option names, and nothing beyond it. More ticks are written as
-              `extra_ticks: <n>` on the build's ladder row, never as a change to `ticks`,
-              which must equal the size's default (B05W). Add a dated amendment
+              `extra_ticks` on the build's ladder row, never as a change to `ticks`,
+              which must equal the size's default (B05W). The `extra_ticks: <n>` an
+              option names is the number of ticks this answer adds: add it to the row's
+              existing `extra_ticks` (0 if it has none), so grants add up; never lower it.
+              Add a dated amendment
               note under the spec's title naming the founder's answer (option and letter).
             - From v2/, run `TZ=UTC uv run pytest -q tests -k "ladder or blueprint or spec"`
               until it is green.
