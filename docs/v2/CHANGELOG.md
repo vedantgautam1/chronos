@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 22 Dec 2026 — B05Y: Codex's sandbox on the VPS
+
+- **What now exists.** Report: `docs/v2/build/reports/B05Y.md`.
+  - **Codex's command** pins `approval_policy="never"` and no network, and a test keeps every way out of the sandbox out of it.
+  - **A sandbox check** (`codex sandbox -- true` as `chronos-agent`) runs before anything is decided, so a sandbox that doesn't start ends the run green without claiming a build or spending a tick.
+  - **HANDBOOK §2A** gets every VPS step found since 21 Dec: bubblewrap with Ubuntu's `bwrap-userns-restrict` profile, `config.toml` and the sandbox checks, the venv, the emergency-stop test run, and a dry run before the timer.
+- **Why:** B22's first Codex round (22 Dec) failed safely. Ubuntu 24.04's user-namespace restriction kept the sandbox from starting, and exec mode can't answer approval requests.
+- **Checks:** full suite 1336 passed and 15 skipped (oracles in CI), ruff clean, guards clean. Tick 1 of 2. Status `needs_review`.
 ## 21 Dec 2026 — B05X: the tester's own repository, and no other-user access
 
 - **What now exists.** Report: `docs/v2/build/reports/B05X.md`.
