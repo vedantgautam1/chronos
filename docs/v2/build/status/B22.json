@@ -1,10 +1,11 @@
 {
   "build": "B22",
-  "state": "halted",
+  "state": "building",
   "ticks": 1,
   "head": null,
-  "halt_reason": "The required clean working tree check calls for Git, which the builder is forbidden to run. How should the builder verify that the original tree stays unchanged?",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-22 16:22 UTC: option (a), Spec change: Compare file names and contents before and after each run, leaving the Git check to the runner.; spec amended by #182. The halt's reason was: The required clean working tree check calls for Git, which the builder is forbidden to run. How should the builder verify that the original tree stays unchanged?",
     "Spec change: Compare file names and contents before and after each run, leaving the Git check to the runner."
   ]
 }
