@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 23 Dec 2026 — B05Z: every branch fetched; two shared documents; finished builds kept mergeable
+
+- **What now exists.** Report: `docs/v2/build/reports/B05Z.md`.
+  - **The Codex unit fetches every branch** (`--prune`, `+refs/heads/*`), so the runner never reads a stale status or lock. The HANDBOOK says how to remove the 23 Dec drop-in.
+  - **`COMPONENTS.md` and `BUILD_NOTES.md` join `RECORD_FILES`**, so Claude's and Codex's builds stop waiting on each other over them.
+  - **A finished build that conflicts with v2-build:** `gather` reads the conflict with `git merge-tree`. Codex's runner merges v2-build into a Codex-built one (CHANGELOG only; no tick, no Codex) and pushes, which starts the checks; any other conflict halts. A Claude-built one gets one notice per head.
+- **Checks:** `v2/tests/tools` 841 passed; ruff clean; guards pass but `scope`, which needs the spec fix #197.
+
 ## 23 Dec 2026 — market order and order flow (V2-D55, V2-D56)
 
 - **Founder, in chat (22 Dec Toronto time):** by equities he mainly means futures contracts; they come before forex; the rule against order flow changes, because he will explore it. He doubts it helps Bitcoin.

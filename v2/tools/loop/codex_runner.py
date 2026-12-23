@@ -8,10 +8,15 @@ fresh v2-build checkout. It does one thing per run, first match wins:
   reporting a ChatGPT sign-in (Codex runs on the founder's plan, never on paid
   API credits); Codex's sandbox not starting (B05Y: ``codex sandbox -- true``
   as the agent, before any claim or tick); the emergency stop.
-* **The work** (``work_for``, pure; ``builder: codex`` builds only): fix-checks,
-  then fix-review, then a ``building`` pull request with a stale lock, then
+* **The work** (``work_for``, pure; ``builder: codex`` builds only): sync (B05Z),
+  then fix-checks, then fix-review, then a ``building`` pull request with a stale lock, then
   ``next_action``'s START_BUILD or RESUME_BUILD for Codex. A fix round with no
   ticks left writes the ticks halt instead.
+* **A sync round** (``sync_round``, B05Z): a pull request in ``needs_review``
+  that conflicts with v2-build gets no checks (GitHub runs none on a conflict),
+  so it would wait for ever. ``branch_ops.sync`` merges v2-build in when only
+  the CHANGELOG conflicts, and the merge is pushed under the lock, which starts
+  the checks; any other conflict is its halt. No tick, no Codex, no tester.
 * **The round** (``run_round``): the claim (new build) or ``branch_ops.sync``
   and one tick; the lock; Codex; the commits; ruff and the suite, as
   ``chronos-tester``; the push under the lock; the lock released.
@@ -94,7 +99,7 @@ class Work:
     kind: str                  # NONE | ROUND | HALT_TICKS
     reason: str
     build: str | None = None
-    mode: str | None = None    # build | fix-checks | fix-review
+    mode: str | None = None    # build | fix-checks | fix-review | sync (B05Z)
     pr: int | None = None
     head: str | None = None
     ticks_allowed: int = 0
@@ -129,6 +134,10 @@ def work_for(pulls, nxt: Mapping, stale: frozenset[str] = frozenset()) -> Work:
     def failing(p):
         return [n for n in chain.REQUIRED_CHECKS if p.checks.get(n) == "fail"] if p.state in ready else []
 
+    for p in mine:  # B05Z: no tick, so never stopped by the tick limit
+        if p.state in ready and p.conflict in chain.CONFLICTS:
+            return Work("ROUND", f"conflicts with v2-build ({p.conflict})", p.build, "sync", p.number,
+                        p.head, p.ticks_allowed)
     rules = (
         ("fix-checks", lambda p: bool(failing(p)), "a required check failed"),
         ("fix-review", lambda p: p.state in ready and p.claude_review.startswith("blocking="),
@@ -348,6 +357,39 @@ def run_round(repo: Path, work: Work, *, session: str, spec: str, codex_cmd: lis
             lock.release()
 
 
+def sync_round(repo: Path, work: Work, *, session: str, remote: str = "origin") -> bool:
+    """B05Z: bring a finished build up to date with v2-build. No tick; never Codex or the tester.
+
+    ``branch_ops.sync`` makes the merge (a CHANGELOG-only conflict keeps both entries,
+    v2-build's first) or, on any other conflict, writes and pushes the halt itself.
+    True: something was pushed."""
+    repo = Path(repo).resolve()
+    build, branch = work.build, f"claude/{work.build.lower()}"
+    try:
+        state = branch_ops.sync(repo, build, "sync", session=session, push_remote=remote)
+        if state == "halted":
+            status = json.loads((repo / f"docs/v2/build/status/{build}.json").read_text())
+            found = re.search(r"in (\d+) file\(s\)", status.get("halt_reason") or "")
+            print(f"{build}: conflicts with v2-build in {found.group(1) if found else '?'} file(s): halted")
+            return True
+        if state != "merged":
+            print(f"{build}: the sync answered {state!r}; nothing to push.")
+            return False
+        lock = Lock(refs=GitPushRefs(repo, remote=remote), build_id=build, session=session)
+        try:
+            if not (lock.acquire("codex sync") or lock.take_over("codex sync")):
+                raise RunnerError(f"the lock for {build} is held by a live session")
+            _push(lock, repo, remote, branch)
+        finally:
+            if lock.mine is not None and lock.still_mine():
+                lock.release()
+        print(f"{build}: brought up to date with v2-build (CHANGELOG only), no tick")
+        return True
+    except (RunnerError, LockError, branch_ops.BranchOpsError) as exc:
+        print(f"{build}: the sync round stopped: {exc}")
+        return False
+
+
 # --------------------------------------------------------------- main
 
 
@@ -393,6 +435,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if work.kind == "NONE":
         return 0
+    if work.mode == "sync":
+        return 0 if sync_round(repo, work, session=session) else 1
     entry = next(e for e in ladder if e.id == work.build)
     return 0 if run_round(repo, work, session=session, spec=f"docs/v2/build/{entry.spec}") else 1
 
