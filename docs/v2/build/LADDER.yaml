@@ -92,7 +92,7 @@ ladder:
   - {id: B15, title: "Data IV: file loaders (Kraken candles, Bitstamp minute set)", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B14], spec: specs/B15-data-loaders.md}
   - {id: B16, title: "Costs: venue fee schedules, cost components, 2x and adverse-funding stress", phase: 1, size: M, model: sonnet, who: loop, ticks: 3, needs: [B11], builder: codex, spec: specs/B16-costs.md}
   - {id: B17, title: "Slippage and spread measurement method", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B16], builder: codex, spec: specs/B17-slippage-method.md}
-  - {id: B18, title: "Search-fragmentation warning", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06, B11], builder: codex, spec: specs/B18-fragmentation-warning.md}
+  - {id: B18, title: "Search-fragmentation warning", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06, B11], spec: specs/B18-fragmentation-warning.md}
   - {id: B19, title: "Synthetic world generator", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B12], spec: specs/B19-generator.md}
   - {id: B20, title: "Touchstones as pre-registered fixtures (written down, not run)", phase: 1, size: M, model: sonnet, who: loop, ticks: 3, needs: [B06, B19], spec: specs/B20-touchstone-fixtures.md}
   - {id: B21, title: "Costs vs typical price moves by holding time (P-12)", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B15, B16], builder: codex, spec: specs/B21-cost-feasibility.md}
