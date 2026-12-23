@@ -10,10 +10,10 @@ touches:
   - v2/tools/loop/vps/chronos-codex.service           # the first ExecStartPre line
   - docs/v2/build/HANDBOOK.md                         # §2A: what the fetch is for; replacing the 23 Dec drop-in
   - v2/tools/loop/next_action.py                      # RECORD_FILES gains two paths
-  - v2/tests/tools/loop/test_fetch_and_shared_docs.py # new
+  - v2/tests/tools/loop/test_fetch_and_shared_docs.py   # new
   - v2/tools/loop/chain.py                            # Pull.conflict; the conflict notice (Claude-built)
   - v2/tools/loop/codex_runner.py                     # the sync rule and round (Codex-built)
-  - v2/tests/tools/loop/test_review_ready_conflicts.py # new
+  - v2/tests/tools/loop/test_review_ready_conflicts.py  # new
 may_modify_tests: []
 adds_dependencies: []
 ```
