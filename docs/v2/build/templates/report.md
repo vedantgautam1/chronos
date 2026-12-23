@@ -156,7 +156,7 @@ build. So anything that belongs in it goes here:
 |---|---|---|
 | Code | ≤ <150\|400> lines | <n> excluding blanks, comments and docstrings; <n> raw |
 | Tests | ≤ <300\|600> lines | <n> strict; <n> raw; <n> test cases |
-| Files touched | ≤ <8\|14> | <n> (<how you counted>) |
+| Files touched | ≤ <8\|14> | <n> (<how you counted>; the report, CHANGELOG and status file don't count, BLUEPRINT 2.7) |
 | New outside libraries | ≤ <0-1\|2> | <n> |
 | Build ticks | <2\|3> | <n> |
 | Review rounds | — | to be filled by the reviewer |
@@ -166,10 +166,12 @@ building session, or the branch end to end. <n> commits, each carrying
 `Chronos-Role: builder`.
 
 <!--
-If anything here is over its cap, say so plainly, state the multiple, and say
-when the founder cleared it. Builder rule 9 makes a size overrun a halt that
-only he clears, and it goes to him at the point it becomes clear — not at the
-end, and never left for him to find in this table.
+If anything here is over its cap, say so plainly and state the multiple.
+Going over a line cap (code or tests) inside the tick budget is not a halt
+(V2-D54, BLUEPRINT 2.7): record it here and the reviewer checks it. Running
+out of ticks or going over the file cap is a halt that only the founder
+clears, and it goes to him at the point it becomes clear — not at the end,
+and never left for him to find in this table; say when he cleared it.
 
 If the figure you gave him when you asked differs from the final one, say
 both and say by how much. He cleared the number he was told.
