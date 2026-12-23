@@ -70,7 +70,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B19 | Synthetic world generator | S | 1–2 | 1 | 2 | 1 — r1 by hand (CI showed exact-hash parity can't hold across machines; spec amended in #89, parity within 1e-12); then Codex, on the founder's request: no major issues | 445 / 293 (raw; strict 275 / 182; plus a 5.2 MB Parquet oracle, not counted) | none | 2026-12-14 20:37 |
 | B20 | Touchstones as pre-registered fixtures (written down, not run) | M | 2–3 | 1 | | | | | 2026-12-21 23:01 |
 | B21 | Costs vs typical price moves by holding time (P-12) | S | 1–2 | 1 | | | | | |
-| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | 1–2 | 1 | | | | | |
+| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | 1–2 | 1 | | | | | 2026-12-23 19:13 |
 | **G2** | **Foundations audit (step 2 done)** | gate | — | — | | | | | |
 | B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | 2–3 | 1 | | | | | |
 | B24 | Criterion (a): match v1's engine; five fill tests on two engines | M | 2–3 | 1 | | | | | |
