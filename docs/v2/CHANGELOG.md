@@ -4,6 +4,12 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 23 Dec 2026 — B22 sabotage harness
+
+- The harness now changes one piece of Python at a time in a temporary copy, runs the matching tests and records the seeded sample and survivors.
+- The [first statistics run](build/sabotage/G2-stats.md) caught 137 of 150 changes (91.33%). G2 has 13 findings to answer.
+- All 159 sabotage and stats tests passed. Ruff passed. The full suite had one failure and 57 errors because the sandbox blocked PostgreSQL. [Build report](build/reports/B22.md) · `needs_review`.
+
 ## 22 Dec 2026 — B05Y: Codex's sandbox on the VPS
 
 - **What now exists.** Report: `docs/v2/build/reports/B05Y.md`.
