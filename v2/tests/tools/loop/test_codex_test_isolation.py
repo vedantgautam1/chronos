@@ -21,6 +21,8 @@ from pathlib import Path
 import codex_runner as cr
 import pytest
 
+pytestmark = pytest.mark.usefixtures("bare_repositories_allowed")  # B05V
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 VPS = REPO_ROOT / "v2" / "tools" / "loop" / "vps"
 SCRIPT = VPS / "chronos-test.sh"
