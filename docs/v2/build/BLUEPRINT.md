@@ -391,7 +391,7 @@ A build is **halted** (status `halted`, with the reason and the options written 
 | Trigger | Why |
 |---|---|
 | A build fails review twice | Two tries means the spec or the approach is wrong, not the typing |
-| A build overruns its size budget (2.7) | The estimate was wrong. Stop, split it, renumber, record it |
+| A build runs out of ticks, or goes over its file cap (2.7). Going over a line cap is not a halt (V2-D54) | The estimate was wrong. Stop, split it, renumber, record it |
 | Tests go red on `v2-build` *(global)* | Something merged that shouldn't have |
 | The builder hits a fork between non-equivalent options, or a conflict with the master doc | Hard rule 9: only the founder decides |
 | A change touches a protected value (validation thresholds, risk limits, promotion to live, a seal date) | Hard rule 7: show the diff and wait |
@@ -413,11 +413,15 @@ The past problem (a plan of 5 sessions taking 12–13) has two causes this bluep
 |---|---|---|
 | New or ported code | ≤ 150 lines | ≤ 400 lines |
 | Tests | ≤ 300 lines | ≤ 600 lines |
-| Files touched | ≤ 8 | ≤ 14 |
+| Files touched (not counting the 3 record files) | ≤ 8 | ≤ 14 |
 | New outside libraries | 0–1 | ≤ 2 |
 | Reading list (spec + sources) | ≤ 800 lines | ≤ 1,500 lines |
 | Build ticks allowed | 2 | 3 |
 | Ideas | one | one |
+
+**The three record files don't count toward "Files touched"** *(amended 22 Dec, the founder's decision after the third size halt: B10, B20, B11)*: the build's report (`reports/<id>.md`), its `CHANGELOG.md` section and its status file (`status/<id>.json`). Every build writes the same three, so they say nothing about its size, and counting them left an S build only five files for its work. Everything else a build creates or changes still counts, tests included, and the line caps are unchanged. The report still lists the record files, so the count can be checked.
+
+**Going over a line cap is recorded, not a halt** *(V2-D54, locked 1 Dec; written here 22 Dec, after B10 and B11 halted on it because this section still said otherwise)*: a build over its code or test line cap, while still inside its ticks, carries on. The builder states the figure and the multiple in the report's actuals, and the reviewer checks both and whether the extra lines belong to the build. Running out of ticks still halts, and so does going over the file cap. G2 re-checks this rule.
 
 A build that runs out of ticks halts. The founder may grant more through a spec change: `extra_ticks` on its ladder row (B05W). The size's default stays as above, and the LEDGER records what was used.
 
@@ -592,6 +596,7 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05V | The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit | M | Opus | you+ (by hand: the loop's own tests; added 21 Dec) | B05R |
 | B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | Opus | you+ (by hand: it changes v2/tools/loop/vps and the VPS setup; added 21 Dec) | B05T |
 | B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 22 Dec) | B05X |
+| B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | Opus | you+ (by hand: it changes the builders' own instructions; added 23 Dec) | B05W |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |

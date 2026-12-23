@@ -50,6 +50,9 @@ Tags: [Certain — run] = we ran code and saw it · [Certain — read] = read in
 
 ## 2. Validation and statistics (Moirai)
 
+- **B22** — sabotage runs: `v2/tools/sabotage/`; survivors are findings, answered at gates.
+  See the [G2 stats run](build/sabotage/G2-stats.md) for the command and findings.
+
 - **The v1 oracle method** (B06). To prove a port changed nothing, run v1 itself:
   - `v2/tools/v1_oracle/dump_stats.py`, run in the **v1** environment, calls v1's functions on seeded inputs and writes a JSON of known answers (`v2/tests/known_answers/v1_oracle/stats.json`, floats stored by `repr`).
   - CI's `v1-oracle` job regenerates the file and diffs it byte for byte. The script pins the linear-algebra kernel (`OPENBLAS_CORETYPE=Haswell`, one thread) so the file doesn't depend on the runner's processor.

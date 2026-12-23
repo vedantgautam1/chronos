@@ -77,6 +77,7 @@ ladder:
   - {id: B05V, title: "The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit", phase: 1, size: M, model: opus, who: founder, ticks: 3, needs: [B05R], spec: specs/B05V-bare-repo-tests.md}
   - {id: B05X, title: "chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05T], spec: specs/B05X-tester-git-and-permissions.md}
   - {id: B05Y, title: "Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05X], spec: specs/B05Y-codex-sandbox-on-ubuntu.md}
+  - {id: B05O, title: "The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B05W], spec: specs/B05O-line-cap-rule-in-prompts.md}
   - {id: B06, title: "Statistics I: the ported core, its known-answer tests, the v1 oracle", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [G1], spec: specs/B06-stats-core.md}
   - {id: B06A, title: "The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance", phase: 1, size: S, model: opus, who: founder, ticks: 2, needs: [B06], spec: specs/B06A-oracle-text-floats.md}
   - {id: B07, title: "Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06], spec: specs/B07-stats-probe-midrank.md}
@@ -94,7 +95,7 @@ ladder:
   - {id: B18, title: "Search-fragmentation warning", phase: 1, size: M, model: opus, who: loop, ticks: 3, needs: [B06, B11], spec: specs/B18-fragmentation-warning.md}
   - {id: B19, title: "Synthetic world generator", phase: 1, size: S, model: opus, who: loop, ticks: 2, needs: [B12], spec: specs/B19-generator.md}
   - {id: B20, title: "Touchstones as pre-registered fixtures (written down, not run)", phase: 1, size: M, model: sonnet, who: loop, ticks: 3, needs: [B06, B19], spec: specs/B20-touchstone-fixtures.md}
-  - {id: B21, title: "Costs vs typical price moves by holding time (P-12)", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B15, B16], spec: specs/B21-cost-feasibility.md}
+  - {id: B21, title: "Costs vs typical price moves by holding time (P-12)", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B15, B16], builder: codex, spec: specs/B21-cost-feasibility.md}
   - {id: B22, title: "Sabotage harness: break the code on purpose, count what the tests miss", phase: 1, size: S, model: sonnet, who: loop, ticks: 2, needs: [B08], builder: codex, spec: specs/B22-sabotage-harness.md}
   - {id: G2,  gate: true, title: "Foundations audit (step 2 done)", phase: 1, needs: [B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, B19, B20, B21, B22]}
 

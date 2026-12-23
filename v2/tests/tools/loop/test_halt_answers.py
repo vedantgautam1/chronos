@@ -25,6 +25,8 @@ from conftest import FIXTURES
 from facts import Build, Gate
 from lock import GitPushRefs
 
+pytestmark = pytest.mark.usefixtures("bare_repositories_allowed")  # B05V
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "v2-agent-build.yml"
 OWNER = "vedantgautam1"
