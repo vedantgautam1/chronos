@@ -16,7 +16,10 @@ from pathlib import Path
 
 import chain
 import codex_runner as cr
+import pytest
 from chain import Pull
+
+pytestmark = pytest.mark.usefixtures("bare_repositories_allowed")  # B05V
 
 BUILD = "B98"
 IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid",

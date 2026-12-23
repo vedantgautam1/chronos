@@ -21,6 +21,8 @@ import pytest
 from chain import Pull
 from lock import GitPushRefs, ref_for
 
+pytestmark = pytest.mark.usefixtures("bare_repositories_allowed")  # B05V
+
 HEAD = "a" * 40
 GREEN = dict.fromkeys(chain.REQUIRED_CHECKS, "pass")
 BUILD = "B98"
