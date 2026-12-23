@@ -15,7 +15,7 @@ from __future__ import annotations
 import inspect
 import os
 import secrets
-from dataclasses import replace
+from dataclasses import asdict, fields, replace
 from datetime import UTC, date, datetime, timedelta
 
 import numpy as np
@@ -26,11 +26,12 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 from chronos2.core.protected import load_validation
-from chronos2.mnemosyne.result import Calendar, Footprint, TrialResult
+from chronos2.mnemosyne import result as b11
 from chronos2.oceanus import door
 from chronos2.oceanus.door import (
     BarsResult,
     DataIntegrityError,
+    Footprint,
     SealedDataError,
     available_range,
     get_bars,
@@ -201,15 +202,23 @@ def _store(app, footprint: Footprint, fast: int) -> str:
     )
     store_result(
         app,
-        TrialResult(
+        b11.TrialResult(
             trial_id=trial.trial_id,
-            calendar=Calendar(start=t(3, 30), step=HOUR, n=48),
+            calendar=b11.Calendar(start=t(3, 30), step=HOUR, n=48),
             net_returns=np.zeros(48),
             trades=(),
-            footprint=replace(footprint, code_coordinate=FAKE_COORDINATE),
+            footprint=b11.Footprint(**asdict(footprint), code_coordinate=FAKE_COORDINATE),
         ),
     )
     return trial.trial_id
+
+
+def test_the_doors_footprint_is_b11s_footprint_less_the_code_coordinate():
+    """Oceanus may not import Mnemosyne (B12's boundary test), so the door
+    returns its own Footprint; the caller adds the code coordinate."""
+    ours = [(f.name, f.default) for f in fields(Footprint)]
+    theirs = [(f.name, f.default) for f in fields(b11.Footprint) if f.name != "code_coordinate"]
+    assert ours == theirs
 
 
 def test_the_first_rows_footprint_passes_audit_seal_and_moved_to_the_seal_fails(root, app_conn):
