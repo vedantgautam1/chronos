@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 23 Dec 2026 — B14: the data door and the seal's date guard
+
+- **What now exists.** Report: `docs/v2/build/reports/B14.md`.
+  - **`oceanus/door.py`**: `get_bars(key, start, end, *, purpose, root)` is the one read. A research read ending after the asset's seal date (from the protected file) is refused, and so is every sealed look until B46, and any instrument with no mapping or no seal date. Each read returns a footprint: the seal asset, the open time of the last bar returned, the snapshot hash, and gaps with `partial`.
+  - **`oceanus/instruments.py`**: instrument → seal asset (Kraken spot, Coinbase nano and CME futures → `BTC`/`ETH`). The nano codes are unchecked.
+  - **A boundary test**: only the door and the loaders may import the store, and nothing outside `oceanus/` reads parquet.
+  - `BUILD_NOTES.md` §6 and `COMPONENTS.md` §2 updated as the spec asks.
+- **Deviations (4, in the report):** an extra `root` argument. The door returns its own `Footprint`, B11's fields less `code_coordinate`, because B12 forbids the data layer from importing the trial store. The no-seal row is tested through a private function. One test was strengthened after a deliberate break.
+- **Checks:** a stored result with the door's footprint passes B11's `audit_seal`, and fails when moved to the seal. Full suite 1458 passed; ruff and guards clean. Tick 1 of 3. Status `needs_review`.
+
 ## 23 Dec 2026 — B22 sabotage harness
 
 - The harness now changes one piece of Python at a time in a temporary copy, runs the matching tests and records the seeded sample and survivors.

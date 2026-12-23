@@ -284,8 +284,9 @@ def test_a_refused_read_touches_no_disk(tmp_path):
     """The seal is checked before the store is read: a root that doesn't
     exist still gives SealedDataError, not a missing-file error."""
     nowhere = tmp_path / "does-not-exist"
-    with pytest.raises(SealedDataError):
-        get_bars(KEY, t(3, 30), t(4, 2), purpose="research", root=nowhere)
+    for end in (t(4, 1, second=1), t(4, 2)):  # rows 2 and 3
+        with pytest.raises(SealedDataError, match="ends after BTC's seal date"):
+            get_bars(KEY, t(3, 30), end, purpose="research", root=nowhere)
     assert not nowhere.exists()
 
 
