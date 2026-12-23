@@ -144,3 +144,10 @@ def test_a_parquet_reader_outside_oceanus_is_caught(tmp_path):
 def test_a_parquet_reader_inside_oceanus_is_allowed(tmp_path):
     src = _plant(tmp_path, "chronos2/oceanus/x.py", "import pyarrow.parquet as pq\npq.read_table('x')\n")
     assert violations(src) == []
+
+
+def test_an_aliased_reader_import_outside_oceanus_is_caught(tmp_path):
+    """Codex's P2 on #196, its exact case: the alias hides the call, so the import is refused."""
+    text = 'from pandas import read_parquet as load\nload("sealed.parquet")\n'
+    src = _plant(tmp_path, "chronos2/research/read_data.py", text)
+    assert violations(src) == ["chronos2/research/read_data.py: imports the parquet reader pandas.read_parquet"]
