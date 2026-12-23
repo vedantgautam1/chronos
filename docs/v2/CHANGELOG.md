@@ -10,6 +10,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 - The [first statistics run](build/sabotage/G2-stats.md) caught 137 of 150 changes (91.33%). G2 has 13 findings to answer.
 - All 159 sabotage and stats tests passed. Ruff passed. The full suite had one failure and 57 errors because the sandbox blocked PostgreSQL. [Build report](build/reports/B22.md) · `needs_review`.
 
+## 22 Dec 2026 — B05V: the loop's tests allow bare repositories themselves
+
+- **What now exists.** Report: `docs/v2/build/reports/B05V.md`.
+  - **A `bare_repositories_allowed` fixture** in the loop's conftest adds `safe.bareRepository=all` for the test that uses it. Six loop test files that work inside a bare "origin" opt in with one `pytestmark` line each.
+  - **`test_bare_repositories.py`** runs every loop test file that makes a bare repository under `safe.bareRepository=explicit`, so a new one that forgets to opt in fails.
+- **Why:** claude-code-action sets `safe.bareRepository=explicit`, which made every agent build's final-tree check red (B20 halted on it twice). Amended by #184: 31 failures in six files, not 17 in four.
+- **Checks:** the loop folder 660 passed with and without the setting; full suite 1338 passed and 15 skipped (oracles in CI); ruff clean; guards clean. Tick 1 of 3. Status `needs_review`.
 ## 22 Dec 2026 — B05Y: Codex's sandbox on the VPS
 
 - **What now exists.** Report: `docs/v2/build/reports/B05Y.md`.
@@ -18,6 +25,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
   - **HANDBOOK §2A** gets every VPS step found since 21 Dec: bubblewrap with Ubuntu's `bwrap-userns-restrict` profile, `config.toml` and the sandbox checks, the venv, the emergency-stop test run, and a dry run before the timer.
 - **Why:** B22's first Codex round (22 Dec) failed safely. Ubuntu 24.04's user-namespace restriction kept the sandbox from starting, and exec mode can't answer approval requests.
 - **Checks:** full suite 1336 passed and 15 skipped (oracles in CI), ruff clean, guards clean. Tick 1 of 2. Status `needs_review`.
+## 21 Dec 2026 — B11: trial store III (returns, trades, footprint, compare guard, seal audit) — halted on size
+
+- **What now exists.** Report: `docs/v2/build/reports/B11.md`.
+  - **`mnemosyne/result.py`:** the one result shape every engine hands over (V2-D48): `Trade` (seven separate costs and a stated net), `Calendar`, `Footprint`, `TrialResult`.
+  - **`0003_payloads.sql` and `mnemosyne/store.py`:** each trial's daily returns, trades and data footprint, stored append-only, hashed and journaled (V2-D33, V2-D42). Refused: costs that don't add up to the net, gaps without `partial`, a footprint with no assets, a second calendar for one dataset and window. Also `compare` (refuses partial results and any mismatch in dataset, window, costs, seed or baseline) and `audit_seal` (footprints at or after their asset's seal date, and assets with no seal date).
+  - **`core/protected.py`:** `load_validation()` reads the founder's protected file strictly, without PyYAML. It returns the seal dates and the file's SHA-256.
+- **Why:** spec B11. A trial that stores only its summary can't be re-examined, and the footprint is what lets an audit prove nothing read sealed data.
+- **Checks:** B11's 35 tests pass (with B09/B10's, 145 in `tests/core` + `tests/mnemosyne`). 5,000 × 800 returns take 43.4 MB (cap 60). Storing a trial takes 18 ms (halt line 50). Ruff clean, guards clean. Full suite: 18 failed, 1288 passed. The 18 are this runner's git setting in `tests/tools/loop`, and untouched `v2-build` fails the same 18.
+- **Halted:** code is 447 strict lines against the M cap of 400 (1.12×). The options for the founder: clear it, or split the build. Tick 1 of 3. Status `halted`.
+
 ## 21 Dec 2026 — B05X: the tester's own repository, and no other-user access
 
 - **What now exists.** Report: `docs/v2/build/reports/B05X.md`.
