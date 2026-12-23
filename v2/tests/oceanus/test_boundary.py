@@ -2,7 +2,8 @@
 
 No module under ``v2/src/`` other than ``oceanus/door.py`` and
 ``oceanus/loaders/`` imports ``oceanus.store``, and nothing outside
-``oceanus/`` calls a parquet reader directly. This reads the source with
+``oceanus/`` calls a parquet reader directly or imports one by name (an alias,
+``from pandas import read_parquet as load``, would hide the call: Codex, #196). This reads the source with
 ``ast``: it catches accidents, not determination (an ``importlib`` call with a
 built string gets past it). The scanner is also run on a temporary tree that
 plants a violation, to show it goes red.
@@ -82,7 +83,9 @@ def violations(src: Path) -> list[str]:
             found.append(f"{rel}: imports {STORE}")
         if not rel.startswith(OCEANUS):
             for name in sorted(imported):
-                if any(name == m or name.startswith(m + ".") for m in PARQUET_MODULES):
+                # A reader imported by name is refused too, alias or not: "as load" would hide the call.
+                if (any(name == m or name.startswith(m + ".") for m in PARQUET_MODULES)
+                        or name.rsplit(".", 1)[-1] in PARQUET_CALLS):
                     found.append(f"{rel}: imports the parquet reader {name}")
             for call in sorted(_calls(tree) & PARQUET_CALLS):
                 found.append(f"{rel}: calls {call}")
