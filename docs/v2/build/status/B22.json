@@ -1,6 +1,6 @@
 {
   "build": "B22",
-  "state": "needs_review",
+  "state": "merged",
   "ticks": 2,
   "head": null,
   "halt_reason": null,
