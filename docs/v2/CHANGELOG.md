@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 23 Dec 2026 — market order and order flow (V2-D55, V2-D56)
+
+- **Founder, in chat (22 Dec Toronto time):** by equities he mainly means futures contracts; they come before forex; the rule against order flow changes, because he will explore it. He doubts it helps Bitcoin.
+- **Written:** V2-D55 (crypto → futures → FX) and V2-D56 (order flow in scope; no HFT stays) in master doc §10; O-24 and O-25 in §12 for what he hasn't decided. §10's decision counter still read V2-D52 with V2-D52–D54 in use; corrected.
+- **Swept:** master doc §1, §2, §3, §5, §9, §13; `CLAUDE.md` hard rule 6; BUILD_NOTES §8; COMPONENTS; CODEBASE; BLUEPRINT (two rows); the order-flow dossier; the sentiment spec's note.
+- **Not changed:** any risk limit (V2-D40's 2× ceiling stands), validation, the build order before L3, any code. `README.md` still says "then forex, then equities": a `doc/` branch may not touch it.
+- **Sources for the contract sizes in §3:** CME's E-nano S&P 500 page; brokerchooser.com for MES exposure (read 22 Dec).
+
 ## 23 Dec 2026 — B22 sabotage harness
 
 - The harness now changes one piece of Python at a time in a temporary copy, runs the matching tests and records the seeded sample and survivors.

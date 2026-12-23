@@ -543,7 +543,7 @@ Nothing third-party enters the code base until the build named here, and never w
 | World Monitor news catalog (AGPL-3.0) | S-NEWS source list | B37 | Licence file added, notices kept (founder, 15 Nov) | — |
 | Grok API, Claude API (collectors) | S-NEWS scoring | B39, only after B33 | Budget guard known-answer tests: over-budget plan → 0 calls | No paid collector runs |
 | Kronos model | Shadow signal | After G5, after a baseline exists (V2-D05) | Training cutoff confirmed from the repo first | — |
-| `tick`, OrderflowChart | Parked order-flow thesis | Not scheduled | — | — |
+| `tick`, OrderflowChart | S-ORDERFLOW (V2-D56) | With the futures market, not scheduled | — | — |
 
 **AI models used to *build* Chronos are a separate matter** from models used *inside* Chronos, and are covered in 2.8 and the handbook. Local or third-party coding models never write code that reaches `v2-build` without passing layers 1 and 2 like anything else, and are never used for the builds marked Opus.
 
@@ -735,7 +735,7 @@ Approving a gate is two clicks on GitHub, on two pull requests the loop opens fo
 | 8 | Kronos shadow signal | A baseline exists | Each of its three roles judged separately |
 | 9 | Research MCP server | Phases 4 and 2 exist to wrap | Tool list asserted at startup; every answer carries its footprint |
 | 10 | **L4 tiny live → L5** | Founder, O-7 answered | — |
-| — | FX and equities unpark | Crypto at L3 | — |
+| — | Futures beyond crypto open, with S-ORDERFLOW; FX after them (V2-D55, V2-D56) | Crypto at L3 | — |
 
 ---
 

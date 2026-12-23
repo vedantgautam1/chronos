@@ -24,7 +24,7 @@ Don't extend v1 code. Port pieces into v2 as `COMPONENTS.md` §2 describes. If a
 3. **Costs are always the real venue's full costs.** For crypto: IBKR futures commission + exchange fees + spread + slippage + funding + futures–spot basis. No cost-free path.
 4. **No look-ahead.** Strategies see only data with timestamp ≤ now. Non-price data carries `available_at`. LLM outputs are evidence only forward of the model's training cutoff.
 5. **Statistical methods enter only with passing known-answer tests;** pass/fail rules are committed before a test runs (V2-D25). LLM memory, yours included, is not a source. Every rank or p-value counter uses mid-rank ties (V2-D21).
-6. **No high-frequency trading** (V2-D22): no sub-minute holds, order-book/queue strategies, market making or latency-dependent edges.
+6. **No high-frequency trading** (V2-D22): no sub-minute holds, queue strategies, market making or latency-dependent edges. Order-flow and order-book data may be inputs to strategies that hold for a minute or more (V2-D56).
 7. **Protected changes — show the diff and wait for the founder's approval:** validation thresholds, risk limits, promotion of any strategy to live (V2-D11). Everything else moves normally.
 8. **Read files fresh before editing. Never loosen a test to make it pass.** "Tests green" ≠ "it works": run the end-to-end path after structural changes.
 9. **Stop and flag** when a change forks into non-equivalent options, or when a request conflicts with the master doc. Present the options; the founder decides. Only the founder locks decisions.
