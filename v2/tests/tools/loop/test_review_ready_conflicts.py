@@ -148,14 +148,24 @@ def sync_work() -> cr.Work:
     return cr.Work("ROUND", "conflicts with v2-build", BUILD, "sync", pr=7, head=HEAD, ticks_allowed=2)
 
 
-def no_codex(*_a, **_k):
-    raise AssertionError("a sync round never runs Codex or the tester")
+@pytest.fixture
+def tripwire(tmp_path, monkeypatch):
+    """Fake ``sudo``, ``codex`` and ``uv`` first on PATH, each leaving a mark if run.
+
+    Codex and the tester are reached only through ``sudo`` (``codex_argv``, ``run_tester``),
+    so no mark means neither ran. Only the environment changes: no module is patched."""
+    bin_dir, mark = tmp_path / "tripwire", tmp_path / "tripped"
+    bin_dir.mkdir()
+    for name in ("sudo", "codex", "uv"):
+        tool = bin_dir / name
+        tool.write_text(f'#!/bin/sh\necho "{name} $*" >> "{mark}"\nexit 1\n')
+        tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    return mark
 
 
-def test_a_changelog_only_sync_round_merges_pushes_and_uses_no_tick(repos, capsys, monkeypatch):
+def test_a_changelog_only_sync_round_merges_pushes_and_uses_no_tick(repos, capsys, tripwire):
     origin, seed, work = repos
-    monkeypatch.setattr(cr, "run_tester", no_codex)
-    monkeypatch.setattr(cr.subprocess, "run", _only_git(cr.subprocess.run))
     put(seed, "v2-build", {CHANGELOG: "# Changelog\n\n## 23 Dec — B96 merged\n\n## base\n"}, "B96")
     before = git(origin, "rev-parse", f"refs/heads/{BRANCH}")
     assert cr.sync_round(work, sync_work(), session="test-sync") is True
@@ -168,11 +178,11 @@ def test_a_changelog_only_sync_round_merges_pushes_and_uses_no_tick(repos, capsy
     assert (status["state"], status["ticks"]) == ("needs_review", 2)
     assert git(origin, "for-each-ref", "refs/heads/chronos-lock/") == "", "the lock is released"
     assert f"{BUILD}: brought up to date with v2-build (CHANGELOG only), no tick" in capsys.readouterr().out
+    assert not tripwire.exists(), tripwire.read_text()
 
 
-def test_another_conflict_halts_and_pushes_nothing_else(repos, capsys, monkeypatch):
+def test_another_conflict_halts_and_pushes_nothing_else(repos, capsys, tripwire):
     origin, seed, work = repos
-    monkeypatch.setattr(cr, "run_tester", no_codex)
     put(seed, BRANCH, {"a.py": "x = 'branch'\n"}, "B97 fix")
     put(seed, "v2-build", {"a.py": "x = 'base'\n"}, "B96")
     before = git(origin, "rev-parse", f"refs/heads/{BRANCH}")
@@ -184,14 +194,13 @@ def test_another_conflict_halts_and_pushes_nothing_else(repos, capsys, monkeypat
     assert status["state"] == "halted" and status["ticks"] == 2
     assert status["halt_options"][0] == cr.branch_ops.CONFLICT_OPTION
     assert f"{BUILD}: conflicts with v2-build in 1 file(s): halted" in capsys.readouterr().out
+    assert not tripwire.exists(), tripwire.read_text()
 
 
-def _only_git(real):
-    def run(argv, *a, **k):
-        if argv[0] != "git":
-            raise AssertionError(f"a sync round ran {argv[0]!r}")
-        return real(argv, *a, **k)
-    return run
+def test_the_tripwire_trips(tripwire):
+    """The fixture's own check: a call through sudo leaves the mark."""
+    subprocess.run(["sudo", "-n", "-u", "chronos-agent", "--", "codex", "exec"], check=False)
+    assert tripwire.read_text().startswith("sudo ")
 
 
 # --- 7. Claude-built: one notice per head ------------------------------------
