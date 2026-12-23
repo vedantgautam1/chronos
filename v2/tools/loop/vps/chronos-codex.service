@@ -21,7 +21,10 @@ EnvironmentFile=/etc/chronos-codex.env
 Environment=HOME=/var/lib/chronos-codex TZ=UTC
 WorkingDirectory=/var/lib/chronos-codex/repo
 # The runner's own code is read from a fresh v2-build checkout every run.
-ExecStartPre=/usr/bin/git fetch -q origin +refs/heads/v2-build:refs/remotes/origin/v2-build
+# B05Z: every branch, not just v2-build. The loop reads build status files and lock tips
+# from origin/*, so a branch fetched only by the runner's own pushes reads stale (B22 sat a
+# day on a halt already cleared). --prune drops deleted branches, so a deleted lock can't read as held.
+ExecStartPre=/usr/bin/git fetch -q --prune origin +refs/heads/*:refs/remotes/origin/*
 ExecStartPre=/usr/bin/git checkout -q -f -B v2-build origin/v2-build
 ExecStartPre=/usr/bin/git clean -q -fd
 ExecStartPre=/usr/local/bin/uv sync -q --frozen --all-groups --directory v2
