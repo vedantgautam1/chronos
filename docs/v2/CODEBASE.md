@@ -45,7 +45,7 @@ v1 is frozen on branch `v1-final` (commit `6b2b628`). Never edit v1 code (V2-D29
 | `docs/v2/CODEBASE.md` | This file |
 | `docs/v2/CHANGELOG.md` | Dated work log |
 | `docs/v2/build/` | **How v2 gets built:** `BLUEPRINT.md` (system diagrams, the build loop, the ladder of builds and gates), `HANDBOOK.md` (founder's manual), `LADDER.yaml` (the ladder as the loop reads it), `specs/` (one spec per build, B01–B22 plus the inserted fix build B01A), `BUILD_CARDS.md` (phases 2–4), `V1_CARRYOVER.md` (every v1 file's fate after the 16 Nov re-audit; where it differs from this file, that one is newer), `LEDGER.md` (estimate vs actual), `reports/` and `reviews/` (one build report and one review per round, per build), `status/` (each build's live state, as the loop reads it), `gates/` (the G0 red-team findings and one report per gate) |
-| `docs/v2/specs/` | Kronos shadow-signal spec; news/sentiment strategy spec (each with a staleness note); parked order-flow dossier `orderflow-parked.md` (not a spec yet) |
+| `docs/v2/specs/` | Kronos shadow-signal spec; news/sentiment strategy spec (each with a staleness note); order-flow dossier `orderflow-parked.md` (in scope since V2-D56; not a spec yet) |
 | `docs/v2/research/` | Check scripts behind the content-analysis findings (README inside) |
 | `docs/STATE.md` | Pointer: "moved, read the master doc" |
 | `docs/v1-archive/` | Frozen v1 documents: `SPEC_MOIRAI.md`, `SPEC_HEPHAESTUS.md`, `HANDOFF.md` (the v1 decisions log, closed 3 Nov), `SESSION_FINDINGS.md` (measured numbers), build briefs, dated handoffs |

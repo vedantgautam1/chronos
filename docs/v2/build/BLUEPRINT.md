@@ -543,7 +543,7 @@ Nothing third-party enters the code base until the build named here, and never w
 | World Monitor news catalog (AGPL-3.0) | S-NEWS source list | B37 | Licence file added, notices kept (founder, 15 Nov) | — |
 | Grok API, Claude API (collectors) | S-NEWS scoring | B39, only after B33 | Budget guard known-answer tests: over-budget plan → 0 calls | No paid collector runs |
 | Kronos model | Shadow signal | After G5, after a baseline exists (V2-D05) | Training cutoff confirmed from the repo first | — |
-| `tick`, OrderflowChart | Parked order-flow thesis | Not scheduled | — | — |
+| `tick`, OrderflowChart | S-ORDERFLOW (V2-D56) | With the futures market, not scheduled | — | — |
 
 **AI models used to *build* Chronos are a separate matter** from models used *inside* Chronos, and are covered in 2.8 and the handbook. Local or third-party coding models never write code that reaches `v2-build` without passing layers 1 and 2 like anything else, and are never used for the builds marked Opus.
 
@@ -597,6 +597,7 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | Opus | you+ (by hand: it changes v2/tools/loop/vps and the VPS setup; added 21 Dec) | B05T |
 | B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 22 Dec) | B05X |
 | B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | Opus | you+ (by hand: it changes the builders' own instructions; added 23 Dec) | B05W |
+| B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 23 Dec) | B05Y |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
@@ -735,7 +736,7 @@ Approving a gate is two clicks on GitHub, on two pull requests the loop opens fo
 | 8 | Kronos shadow signal | A baseline exists | Each of its three roles judged separately |
 | 9 | Research MCP server | Phases 4 and 2 exist to wrap | Tool list asserted at startup; every answer carries its footprint |
 | 10 | **L4 tiny live → L5** | Founder, O-7 answered | — |
-| — | FX and equities unpark | Crypto at L3 | — |
+| — | Futures beyond crypto open, with S-ORDERFLOW; FX after them (V2-D55, V2-D56) | Crypto at L3 | — |
 
 ---
 

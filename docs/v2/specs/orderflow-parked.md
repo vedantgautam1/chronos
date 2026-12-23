@@ -1,10 +1,12 @@
-# S-ORDERFLOW — parked thesis dossier
+# S-ORDERFLOW — thesis dossier
 
-**Status: parked** (founder, 15 Nov 2026: "keep order flow on the side for now", wanted later). This file gathers everything found so far so the work can restart without re-research. It is **not** a spec and nothing here is a decision. When this is unparked:
+**Status: in scope since V2-D56 (23 Dec 2026), not started.** It starts with the futures market (V2-D55), when crypto reaches paper (L3). The file name is kept so links still work. Before that it was parked (founder, 15 Nov 2026: "keep order flow on the side for now", wanted later). This file gathers everything found so far so the work can restart without re-research. It is **not** a spec and nothing here is a decision. When work starts:
 - the theses below go through the normal path (research card → pre-registered rules → counted screen → edge check);
 - every variant counts as a trial (V2-D03).
 
-Last updated 16 Nov 2026.
+Last updated 23 Dec 2026 (status, order-book rule, futures note). The theses and checks below were written for BTC on Kraken and need re-reading for futures.
+
+**Why futures suit this better than BTC on Kraken:** a stock-index future trades on one exchange, so its trade record is the whole market for that contract, while Kraken is a minority of BTC volume [Likely]. Exchange futures data normally carries the aggressor side [Likely]; check it on a real file before relying on it (O-25).
 
 ## 1. What is being collected now, and what isn't
 
@@ -13,7 +15,7 @@ Last updated 16 Nov 2026.
 | **Kraken BTC/USD and ETH/USD trades, forward**: price, size, time, **aggressor side**, market/limit | Locked (V2-D26), built at §9 step 4 (after the spike, V2-D30) | The only true aggressor-side source we'll have. Kraken's public `Trades` endpoint: 1,000 per call, page forward with `since`. |
 | **Kraken quarterly bulk trade files** (history) | Planned at step 4 (founder, 5 Nov) | **Carry a buy/sell field** (corrected 16 Nov from Kraken's support page): timestamp, price, volume, type b/s, order_type, misc, trade_id. So years of signed history may be available, which is a big help for this thesis. Confirm `type` is the taker side against recorder data on overlapping days, and check the timestamp resolution. |
 | Kraken trades backfilled through the API (with side) | Optional | Possible but slow (1,000 trades per call). |
-| Order book (L2/L3) | **Not collected** | Book-based strategies are out of scope (V2-D22). |
+| Order book (L2/L3) | **Not collected** | Allowed as an input to strategies holding a minute or more (V2-D56). Queue and sub-minute strategies stay out (V2-D22). |
 | Coinbase nano / CME futures trades | Not collected | We trade these through IBKR. Whether IBKR gives trade-level data with side is unchecked. |
 
 ## 2. The three theses (from the reference library §6)
@@ -66,7 +68,7 @@ So any signal is a partial view. Measure how Kraken flow relates to the nano con
 | **tick** (BSD-3, 0.8.0.2) | Hawkes simulation and fitting | **Tested 29 Oct (S10)** | Traps above |
 | **flowsurface** (GPL-3.0, Rust desktop) | Reference for exact fixed-point footprints and profiles | **Tested 16 Nov (S23)** | None of our venues; GPL: methods only |
 | **Bullseye Order Flow** profile engine (Pine, MPL-2.0) | Reference for session-profile construction and a footprint diagonal-imbalance scanner | Read (S9) | Its default "order flow" is candle shape; fix its BTC row-size bug |
-| hftbacktest | Order-book/queue backtester | Listed only | Only if V2-D22 ever changes |
+| hftbacktest | Order-book/queue backtester | Listed only | Only if queue or sub-minute strategies are ever allowed (V2-D22, unchanged by V2-D56) |
 
 **Rejected** (don't re-evaluate from scratch; reasons in the reference library §8):
 - order-book-heatmap (S24);
@@ -74,7 +76,7 @@ So any signal is a partial view. Measure how Kraken flow relates to the nano con
 - OrderFlowMap (S27);
 - Bullseye Order Flow as a signal source (S9).
 
-## 5. Before unparking: open checks
+## 5. Before starting: open checks
 
 1. A few months of V2-D26 recordings exist and the gap log is clean enough to use.
 2. One real Kraken bulk file opened: timestamp resolution; `type` matches the recorder's aggressor side on overlapping days.
