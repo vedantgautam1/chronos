@@ -163,7 +163,7 @@ def test_a_changelog_only_sync_round_merges_pushes_and_uses_no_tick(repos, capsy
     parents = git(origin, "log", "-1", "--format=%P", tip).split()
     assert parents == [before, git(origin, "rev-parse", "refs/heads/v2-build")]
     text = git(origin, "show", f"{tip}:{CHANGELOG}")
-    assert text == "# Changelog\n\n## 23 Dec — B96 merged\n## 22 Dec — B97 work\n\n## base\n"
+    assert text == "# Changelog\n\n## 23 Dec — B96 merged\n## 22 Dec — B97 work\n\n## base"  # git() strips
     status = json.loads(git(origin, "show", f"{tip}:{STATUS}"))
     assert (status["state"], status["ticks"]) == ("needs_review", 2)
     assert git(origin, "for-each-ref", "refs/heads/chronos-lock/") == "", "the lock is released"

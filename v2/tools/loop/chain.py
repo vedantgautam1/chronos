@@ -17,6 +17,9 @@ The order, first match wins (spec B05G, Deliver 1):
    about this build -- RESUME_BUILD -> DISPATCH build, HALT -> NOTIFY
    ticks-exhausted, anything else -> wait. Only ``needs_review`` (what a build
    and every fix round end on) goes on to the checks and Codex.
+   conflicting with v2-build (B05Z, ``conflict_with_base``) -> NOTIFY conflict, once
+                                   per head (GitHub runs no check on a conflict);
+                                   Codex-built: wait, the runner merges it
    a required check pending (or not reported yet)          -> wait
    a required check failed      -> DISPATCH fix-checks, or NOTIFY ticks-exhausted
    Codex done on the head, an unresolved P0/P1
@@ -117,6 +120,7 @@ NOTICE_AUTHOR = "github-actions[bot]"
 STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR", "RECORD")
 MERGEABLE_SIZES = ("S", "M")
 REVIEW_READY = ("needs_review",)
+CONFLICTS = ("changelog", "other")  # B05Z: the Pull.conflict values that stop a pull request's checks
 MAX_THREAD_PAGES = 20
 PASS = {"success", "neutral", "skipped"}
 CLAUDE_REVIEW = re.compile(r"<!-- chronos-claude-review:v1 (\{.*?\}) -->")
@@ -170,6 +174,7 @@ class Pull:
     claude_review: str = "none"        # none | completed | blocking=n, for the head (B05P)
     claude_blocking: int = 0           # the bot's unresolved [P0]/[P1] threads
     claude_comments: int = 0           # the bot's inline comments on the head, any severity
+    conflict: str = "none"             # B05Z: none | changelog | other | unknown, against v2-build
 
 
 @dataclass(frozen=True)
@@ -359,10 +364,22 @@ def _ready(p: Pull, facts: Facts) -> Step | None:
     return _notice(p, "ready-to-merge", why, "LABEL", text=text)
 
 
+def conflict_text(p: Pull) -> str:
+    """B05Z: the plain notice for a Claude-built pull request that conflicts with v2-build."""
+    if p.conflict == "changelog":
+        return (f"#{p.number} ({p.build}) can't run its checks: its CHANGELOG entry conflicts with v2-build. "
+                "Merging v2-build into the branch fixes it (keep both entries, newest first).")
+    return (f"#{p.number} ({p.build}) conflicts with v2-build in files other than the CHANGELOG, "
+            "so its checks can't run. It needs a merge by hand.")
+
+
 def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
     """(the step for this pull request or None, whether it is only waiting)."""
     if p.state == "halted":
         return _halted(p, facts), False
+    if p.state in REVIEW_READY and p.conflict in CONFLICTS:  # B05Z: no check runs on a conflict
+        step = _notice(p, "conflict", f"conflicts with v2-build ({p.conflict})", text=conflict_text(p))
+        return step, step is None
     if p.state not in REVIEW_READY:
         about_this = facts.next_id == p.build
         if about_this and facts.next_kind in ("RESUME_BUILD", "START_BUILD"):
@@ -416,6 +433,8 @@ def _for_codex_pull(p: Pull, facts: Facts) -> tuple[Step | None, str | None]:
         return _halted(p, facts), None
     if p.state not in REVIEW_READY:
         return None, "Codex's runner works on it (B05Q)"
+    if p.conflict in CONFLICTS:
+        return None, "conflicts with v2-build; Codex's runner brings it up to date (B05Z)"
     states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
     if "fail" in states:
         return None, "a check failed; Codex's runner fixes it (B05Q)"
@@ -710,6 +729,27 @@ def _runs_active(repo: str, workflow: str, ignore_run: str = "") -> bool:
     return active
 
 
+def conflict_with_base(repo_dir: Path | None, ref: str) -> str:
+    """B05Z: how ``origin/<ref>`` would merge with ``origin/v2-build``, without touching
+    any working tree: none | changelog | other, or unknown when it can't be read."""
+    if repo_dir is None:
+        return "unknown"
+    done = subprocess.run(["git", "-C", str(repo_dir), "merge-tree", "--write-tree", "--name-only",
+                           "--no-messages", "origin/v2-build", f"origin/{ref}"],
+                          capture_output=True, text=True, check=False)
+    if done.returncode == 0:
+        return "none"
+    lines = done.stdout.splitlines()
+    # A ref that can't be read also exits 1, with nothing on stdout: a conflict always
+    # prints the merged tree's id first, then the conflicted paths.
+    if done.returncode != 1 or not lines or not re.fullmatch(r"[0-9a-f]{40,64}", lines[0]):
+        return "unknown"
+    names = [n for n in lines[1:] if n]
+    if not names:
+        return "unknown"
+    return "changelog" if names == ["docs/v2/CHANGELOG.md"] else "other"
+
+
 def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", auto_merge: bool = False) -> Facts:
     if halt_from_timelines(repo, owner):
         return Facts(halt_open=True, agent_build_active=False, pulls=())
@@ -723,7 +763,8 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
         ref = pr["head"]["ref"]
         entry = next((e for e in ladder if not e.gate and ladder.branch_for(e.id) == ref), None)
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
-            pulls.append(_pull(repo, pr, entry, auto_merge, owner))
+            p = _pull(repo, pr, entry, auto_merge, owner)
+            pulls.append(dataclasses.replace(p, conflict=conflict_with_base(repo_dir, ref)))
     nxt: dict = {}
     own = [p for p in pulls if p.builder == "claude"]  # B05L: Claude's start, Claude's pull requests
     if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
