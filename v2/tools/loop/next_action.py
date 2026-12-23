@@ -35,8 +35,10 @@ ACTIONS = (
 
 DEFAULT_LADDER = "docs/v2/build/LADDER.yaml"
 # B05L: what two builders' builds may both touch: the records every build writes.
+# B05Z: COMPONENTS.md and BUILD_NOTES.md are shared documents that builds only add
+# their own sections to, so a clash merges like the CHANGELOG's; they don't count either.
 RECORD_FILES = ("docs/v2/CHANGELOG.md", "docs/v2/build/LEDGER.md", "docs/v2/build/status/**",
-                "docs/v2/build/reports/**")
+                "docs/v2/build/reports/**", "docs/v2/COMPONENTS.md", "docs/v2/BUILD_NOTES.md")
 
 
 class LoopError(RuntimeError):

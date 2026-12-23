@@ -332,6 +332,16 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    journalctl -u chronos-codex -n 40 --no-pager
    ```
    The log must end `The emergency stop is in force: no round.`, and nothing else happens. Keep the `chronos-halt` issue open through step 7.
+
+   The unit fetches every branch before each run, not only v2-build (B05Z): the loop reads each build's status file and each lock from the runner's copies of those branches, and a copy the runner doesn't fetch goes stale.
+
+   **Replacing the 23 Dec drop-in** (once B05Z has merged). On 23 Dec the fetch of every branch was added by hand, as a drop-in. The unit now has it, so copy the unit again with the `sudo cp` line above, then remove the drop-in:
+   ```
+   sudo rm /etc/systemd/system/chronos-codex.service.d/fetch-all.conf
+   sudo systemctl daemon-reload
+   systemctl cat chronos-codex.service | grep -c "git fetch"
+   ```
+   The last line must print `1`. Until this is done the drop-in is harmless: the same branches are fetched twice.
 7. **The dry run: Codex writes one throwaway file** (B05Y). It runs the runner's own Codex command, under the service's settings, as `chronos-runner` and then `chronos-agent`, as a round does, in a throwaway repository rather than the runner's clone. It uses a few thousand tokens of your plan:
    ```
    sudo -u chronos-runner sh -c 'umask 0007; d=/var/lib/chronos-codex/dryrun; rm -rf "$d"; mkdir "$d" && cd "$d" && git init -q && echo "throwaway repo for the sandbox dry run" > README && git -c user.name=dryrun -c user.email=dryrun@example.invalid -c core.hooksPath=/dev/null add README && git -c user.name=dryrun -c user.email=dryrun@example.invalid -c core.hooksPath=/dev/null commit -q -m init && echo "dryrun repo ready"'
