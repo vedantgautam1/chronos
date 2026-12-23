@@ -1,8 +1,10 @@
 {
   "build": "B16",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "The fee calculator must return a number in basis points, but the required test demands a full cost breakdown from every public function. Should the test apply only to trade pricing, stress calculations and profit or loss results?",
+  "halt_options": [
+    "Spec change: Require full breakdowns for trade pricing, stress and profit or loss results, while allowing venue loading and standalone fee calculations."
+  ]
 }
