@@ -31,6 +31,8 @@ SEAL_ASSETS: Mapping[str, str] = MappingProxyType(
         # Kraken spot (the signal history, V2-D26)
         "XBTUSD": "BTC",
         "ETHUSD": "ETH",
+        # Bitstamp spot minute set (B15): a stand-in until a Kraken file is loaded
+        "BTCUSD": "BTC",
         # Coinbase Derivatives nano futures through IBKR (V2-D27, primary)
         "BIT": "BTC",  # nano Bitcoin, monthly (0.01 BTC)
         "BIP": "BTC",  # nano Bitcoin, perpetual-style

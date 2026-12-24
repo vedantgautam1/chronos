@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 24 Dec 2026 — B15: file loaders (Kraken candles, Bitstamp minute set)
+
+- **What now exists.** Report: `docs/v2/build/reports/B15.md`.
+  - **`oceanus/loaders/kraken_ohlcvt.py` and `bitstamp_minute.py`**: read a candle file, refuse a bad row with its row number (time backwards, repeated, not a number, impossible candle), store the bars, and record the file's SHA-256, row count and first and last times beside the stored version. Loading the same file again stores nothing. Bars past the seal date are kept and the door still refuses them to research.
+  - **`oceanus/instruments.py`**: the Bitstamp series `BTCUSD` maps to the `BTC` seal.
+  - **`COMPONENTS.md`**: the Kraken row says loader built, real-file check pending; a new row for the Bitstamp set (MIT, stand-in only).
+- **Not proven:** no real file has been read. Both `VERIFIED_AGAINST_REAL_FILE` flags are `False`, and a test fails if one is set without an evidence file.
+- **Deviations (2, not founder-cleared, in the report):** the footprint has no source field, so the test ties it to `bitstamp` through the snapshot hash in the loader's record; and the file record is a JSON file beside each version, not Parquet metadata, because `store.py` is outside this build's paths.
+- **Checks:** see the report's final run. Tick 1 of 2. Status `needs_review`.
 ## 24 Dec 2026 — B16 futures costs and stress tests
 
 The cost model now reports seven separate dollar amounts for a round trip. The three-contract nano BTC example nets $12.78 at normal costs and $10.71 with doubled frictions. The adverse scenario requires a protected hourly rate for funded contracts. The rate table remains empty.
