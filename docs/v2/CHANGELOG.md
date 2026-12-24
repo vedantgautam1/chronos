@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 24 Dec 2026 — B18 build round 3: word-valued settings, on the founder's answer (a)
+
+- **What changed.** Report: `docs/v2/build/reports/B18.md`, "Build round 3". `mnemosyne/lineage.py` now treats a setting whose values are words (e.g. `mode: ["fast", "slow"]`) as overlapping when the two hypotheses share at least one value on it, as the amended spec (#212) says. Number settings keep the lowest-to-highest rule. A string counts as a number only when it is text the store writes for one. A setting that is neither all numbers nor all words, or numbers in one hypothesis and words in the other, is still refused. `COMPONENTS.md` §2's row says so.
+- **Tests:** 9 new tests in `test_lineage.py`, including one through the store to the warning; the test that expected words to be refused was replaced, because the amended spec reverses it. 6 red before, all green after.
+- **For the gate:** the settings the founder's rule doesn't cover (mixed, numbers against words, true/false) are still refused; none exists today.
+- **Checks:** full suite 1580 passed; ruff and guards clean. Tick 3 of 3. Status `needs_review`.
+
 ## 24 Dec 2026 — B18: the search-fragmentation warning
 
 - **What now exists.** Report: `docs/v2/build/reports/B18.md`.
