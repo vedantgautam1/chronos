@@ -65,7 +65,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B13 | Data II: validate and clean | M | 2–3 | 1 | 2 | 1 — r1 by hand (CI showed `lint` red: two test files' import order, sorted before `clean.py` existed; fixed with `ruff --fix`, no logic change); then Codex, on the founder's request: no findings | 466 / 510 (raw; strict 300 / 311) | none | 2026-12-15 01:48 |
 | B14 | Data III: the data door, seal guard, footprints | M | 2–3 | 1 | | | | | 2026-12-24 00:57 |
 | B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | 1–2 | 1 | | | | | 2026-12-24 18:20 |
-| B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | |
+| B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | 2026-12-24 18:36 |
 | B17 | Slippage and spread measurement method | S | 1–2 | 1 | | | | | |
 | B18 | Search-fragmentation warning | M | 2–3 | 1 | | | | | |
 | B19 | Synthetic world generator | S | 1–2 | 1 | 2 | 1 — r1 by hand (CI showed exact-hash parity can't hold across machines; spec amended in #89, parity within 1e-12); then Codex, on the founder's request: no major issues | 445 / 293 (raw; strict 275 / 182; plus a 5.2 MB Parquet oracle, not counted) | none | 2026-12-14 20:37 |
