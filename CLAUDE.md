@@ -27,7 +27,7 @@ Don't extend v1 code. Port pieces into v2 as `COMPONENTS.md` §2 describes. If a
 6. **No high-frequency trading** (V2-D22): no sub-minute holds, queue strategies, market making or latency-dependent edges. Order-flow and order-book data may be inputs to strategies that hold for a minute or more (V2-D56).
 7. **Protected changes — show the diff and wait for the founder's approval:** validation thresholds, risk limits, promotion of any strategy to live (V2-D11). Everything else moves normally.
 8. **Read files fresh before editing. Never loosen a test to make it pass.** "Tests green" ≠ "it works": run the end-to-end path after structural changes.
-9. **Stop and flag** when a change forks into non-equivalent options, or when a request conflicts with the master doc. Present the options; the founder decides. Only the founder locks decisions.
+9. **Stop and flag** when a change forks into non-equivalent options, or when a request conflicts with the master doc. Present the options with a recommendation. **Who decides follows the levels of V2-D57:** level 3 (money, costs, statistics, validation, risk limits, the data seal, tokens, security, spending, architecture, gates, `main`, anything live, loosening any test or acceptance check, the director's own rules, code and workflows), and anything unsure, waits for the founder; level 2 is decided once by the director, once it is built and switched on; until then the founder decides. Only the founder locks decisions.
 10. **No seed shopping, no verdict-fitting.** State asymmetric findings asymmetrically.
 
 ## Conventions
@@ -42,6 +42,7 @@ Builds follow `docs/v2/build/`: the build's spec (`specs/Bnn-*.md`) and the rule
 - **Unattended sessions never merge into `main`, never approve a pull request, and never change a founder-owned file.** A scheduled prompt is not the founder's approval.
 - Builder and reviewer are different sessions. The session that wrote the code doesn't review it.
 - Never create a `CLAUDE.md`, `AGENTS.md` or `.claude` folder below the repository root.
+- **Merges into `v2-build` follow V2-D57's levels:** a plain script merges level 1 and 2 pull requests that pass its levels check; level 3 waits for the founder. The director's text is never an approval: it holds no token and acts only through that script.
 
 ### The commands, and who runs the work (built in B04)
 

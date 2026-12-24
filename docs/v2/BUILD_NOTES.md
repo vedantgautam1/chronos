@@ -16,7 +16,7 @@ Tags: [Certain — run] = we ran code and saw it · [Certain — read] = read in
 - **Pass/fail rules are committed before a test runs** (V2-D25 point 2). No changing thresholds after seeing results. No seed shopping.
 - **"Tests green" ≠ "it works."** After structural changes, run the end-to-end path, not just the unit tests. (v1 lesson)
 - **Never loosen a test assertion to make it pass.** Fix the cause. (v1 rule)
-- **Stop and flag** when a change forks into non-equivalent options. Present both and ask. (v1 rule; it was right every time)
+- **Stop and flag** when a change forks into non-equivalent options. Present both, with a recommendation. (v1 rule; it was right every time.) Who answers follows V2-D57's levels: level 3, or unsure, is the founder's; level 2 is the director's once it is switched on.
 - **Time:** tz-aware UTC everywhere, half-open `[start, end)` ranges. Decimal for the money ledger, float64 for series maths. (v1 conventions, kept)
   - **Pass full timestamps, never bare dates, as range ends.** Qlib read `end_time="2024-12-31"` as midnight and silently dropped that day's 23 later hourly bars (70,105 of 70,128) [Certain — run, S21 C2]. Any library may do the same; test the bar count at both ends.
 - **Isolation:** run downloaded or third-party code with `python -I` from outside its own folder.
@@ -166,6 +166,7 @@ Tags: [Certain — run] = we ran code and saw it · [Certain — read] = read in
 - **Forex Factory:** terms forbid non-interface access and copying calendar data. Don't scrape (V2-D15) [Certain].
 - **Binance public archives:** usable for longer research history only; never for costs.
 - **The binding limit for slow strategies is how many years BTC has traded,** not the venue. Run the data-sufficiency check first (a true Sharpe of 1.0 needs about 6 years to show; 0.5 needs about 25) [Certain — run on v1's `atropos_years`, 16 Nov: 6.18 and 24.73 years at 5% significance and 80% power; years scale with 1/Sharpe². **Corrected 16 Nov:** this line said "about 18" for 0.5, which doesn't follow from the formula].
+- **For the next build that touches `oceanus/door.py` (B46, by its spec): stored-frame corruption escapes the door as `ValueError`, not `DataIntegrityError`** (Codex P2 on #196, B14, `door.py:178`; recorded 24 Dec on the founder's instruction, not fixed). When a stored Parquet frame has duplicate, out-of-order or naive timestamps, `get_range()` calls `load_stored()`, whose `validate_frame_shape()` raises `ValueError` before the door's own integrity checks run. OHLC corruption raises `DataIntegrityError` as documented; these cases don't, so a caller catching the door's documented exception misses them. Translate stored-frame validation failures into `DataIntegrityError`, keeping the separate exceptions for malformed requests, and add the test. [Certain — read]
 
 ## 5. Engine and execution (NautilusTrader + IBKR)
 

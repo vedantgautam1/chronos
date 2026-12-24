@@ -4,6 +4,27 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 24 Dec 2026 — V2-D57: the director, and the rules it replaces
+
+On the founder's instruction in chat, 24 Dec. Documents only; no code. **Merging this pull request is the lock on V2-D57.**
+
+- **`CHRONOS_V2.md`:** V2-D57 added to §10 (levels 1–3, safety rules, the trap test before switch-on, the freeze lifted for B04A–B04C only). The 16 Nov "How Chronos is built" row is annotated (forks and halts amended). §2a's build-loop row notes V2-D57. New open question **O-26** (§12) for G2: B16's adverse-funding stress replaces observed funding even when observed was worse (review of #200); the founder leans to max(observed, adverse); V2-D35 and V2-D39's status cells point to it. Counters: next decision V2-D58, next open question O-27.
+- **Rules changed, one by one:**
+  1. `CLAUDE.md` hard rule 9: "the founder decides" becomes "who decides follows V2-D57's levels"; level 3 and anything unsure stay the founder's; "only the founder locks decisions" stays.
+  2. `CLAUDE.md` build loop: a new fifth bullet says merges into `v2-build` follow V2-D57 (a plain script merges level 1–2; level 3 waits). The four existing bullets stay word for word (a frozen test pins them): never into `main`, never an approval, never a founder-owned file.
+  3. `BLUEPRINT.md` 2.2, the founder's row: "decide forks … clear halts" becomes "decide level 3".
+  4. `BLUEPRINT.md` 2.6, the fork trigger: "only the founder decides" becomes the levels.
+  5. `BLUEPRINT.md` 2.6: "a halt is cleared by the founder … nothing proceeds around a halt" becomes "cleared by whoever its level names; a level 3 halt pauses only that build and the builds that need it".
+  6. `BLUEPRINT.md` 2.6, "when a spec is wrong": a spec correction that is not level 3 is the director's to merge after one review by the other vendor.
+  7. `HANDBOOK.md` §0: the founder's table (rule changes, halts) now lists level 3 only; safety rule 3 "if unsure, it stops" becomes "if unsure, it is level 3 and the rest keeps moving".
+  8. `HANDBOOK.md` §3: only level 3 halts come to the founder; two rows of the table say so.
+  9. `BUILD_NOTES.md` §1: "stop and flag … ask" names who answers by level.
+- **Not changed here, and why:** `docs/v2/build/specs/README.md` (builder rule 9 on halts, reviewer rule 6 on merges) can only change on a `spec/` branch, so it changes in the companion spec pull request for B04A–B04C. `AGENTS.md` and `.claude/agents/*` can change only in a build whose spec lists them, so B04A lists them. Hard rule 7 (protected changes) and the gate and `main` rules are not replaced: they are level 3.
+- **Recorded for the next build that touches `door.py`** (`BUILD_NOTES.md` §4): Codex's P2 on #196, stored-frame corruption escapes as `ValueError` instead of `DataIntegrityError`.
+- Until B04A–B04C are built, pass the trap test and the founder switches the director on, everything still reaches the founder as before.
+
+---
+
 ## 24 Dec 2026 — B15: file loaders (Kraken candles, Bitstamp minute set)
 
 - **What now exists.** Report: `docs/v2/build/reports/B15.md`.

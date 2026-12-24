@@ -18,15 +18,15 @@ Facts are tagged: [Certain] = verified · [Likely] · [Guessing]. Sources are at
 |---|---|---|
 | Be present for the **first five builds** (B01–B05), which build the loop and its walls | Once | Five to eight short sessions; B05 needs about 45 minutes of clicking in GitHub and Claude settings |
 | Approve a **gate** (end of each phase) | 6 times to the end of the acceptance test | 2–15 minutes each, two clicks on GitHub |
-| Approve a **rule change** (a corrected spec, a new library, the touchstones, a protected value) | Occasionally | One click after reading a short summary |
-| Answer a **halt** (a fork, a protected value, a build that needs splitting) | Sometimes | Usually one sentence |
+| Approve a **rule change** (a new library, the touchstones, a protected value, a level 3 spec) | Occasionally | One click after reading a short summary |
+| Answer a **level 3 halt** (money, costs, statistics, validation, risk, the seal, tokens, security, architecture, a loosened test; V2-D57). Other halts go to the director once it is switched on | Sometimes | Usually one sentence |
 | The **engine spike** (your broker account, your Mac) | Once, about a week of calendar time | A few short sessions |
 | Rent the **server**, hold the **API keys** | Once | 30 minutes |
 
 **The three rules that keep you safe:**
 1. Nothing reaches `main` without your approval, from your own GitHub account: code only at gates, documents when you approve them. Everything else happens on a working branch you can throw away.
 2. The session that writes code never grades it.
-3. If the loop is unsure, it stops. A stopped loop costs nothing. A loop that guessed costs weeks.
+3. If the loop is unsure, it treats the item as yours (level 3, V2-D57) and keeps the rest moving. A paused build costs little. A loop that guessed costs weeks.
 
 **What you should not assume.** Between gates, the automatic checks catch mistakes and shortcuts; they would not stop an AI session that set out to deceive. Three red-team passes made that plain. What you are guaranteed is narrower and firmer: nothing reaches `main` without you, every phase is re-checked from clean at its gate, and the worst case is redoing part of one phase. If you want more than that, G1 offers two ways (BLUEPRINT 2.5, last paragraph).
 
@@ -368,7 +368,7 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
 
 ## 3. When it halts
 
-A halt is the system working. You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M).
+A halt is the system working. **Under V2-D57 only level 3 halts come to you** (the director answers the rest once it is built and switched on; until then they all still come to you). You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M), and, from the director, its recommendation.
 
 **To answer, reply `/answer a` (or b, c) on that pull request.** Only your own reply counts, and only one written after the halt. Anything else is ignored and logged.
 - **An option that needs no spec change:** the halt clears, and the build carries on with its remaining ticks.
@@ -380,10 +380,10 @@ At any point `/chronos-status` tells you what is halted and what is waiting on y
 | It says | It means | You do |
 |---|---|---|
 | "B20 is waiting for your review" | The build is finished and reviewed, but it creates or changes something that is yours (the touchstones, a protected value, a rule). GitHub won't merge it without you | Open the pull request, read the first paragraph of the report, approve if it says what you expect |
-| "A spec correction is waiting for your review" | A build halted because its instructions were wrong; the fix to the instructions needs you | Read the two-line summary of what changed and why; approve, or ask |
+| "A spec correction is waiting for your review" | A build halted because its instructions were wrong, and the fix is level 3 (or the director is not switched on yet); the fix to the instructions needs you | Read the two-line summary of what changed and why; approve, or ask |
 | "B09 failed review twice" | The spec or the approach is wrong, not the typing | "Show me both reviews in plain words," then usually "correct the spec as you propose" |
 | "B14 overran its budget" | My size estimate was wrong | "Split it as proposed." The ladder is renumbered and the ledger records it |
-| "B07: two options that give different results" | A real fork | Read the two options and the recommendation; pick one. If you can't tell, say "explain the trade-off like I'm new" |
+| "B07: two options that give different results" | A real fork at level 3 (a level 2 fork is the director's once it is switched on) | Read the two options and the recommendation; pick one. If you can't tell, say "explain the trade-off like I'm new" |
 | "Checks are red on the working branch" | Something merged that shouldn't have | "Roll back to the last green commit and tell me what happened" |
 | "v1 guard tripped" | Something tried to edit frozen v1 code | "Revert it." Always |
 | "B23 has no spec" | A new phase is starting; its cards need turning into specs | Start the phase's spec-writing session (§4) |
