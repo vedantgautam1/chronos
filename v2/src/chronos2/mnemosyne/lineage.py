@@ -8,16 +8,21 @@ Two hypotheses are **siblings** when all four hold (B18 spec, "The rule"):
 
 1. the same ``strategy_class``;
 2. the same set of grid axis names;
-3. on every axis their value ranges overlap:
-   ``max(min_a, min_b) <= min(max_a, max_b)``;
+3. on every axis they overlap: for an axis of numbers, their value ranges
+   overlap, ``max(min_a, min_b) <= min(max_a, max_b)``; for an axis of words
+   (e.g. ``mode: ["fast", "slow"]``), they share at least one value (the
+   founder's answer (a) to B18's halt, 24 Dec 2026);
 4. registered within ``fragmentation_window_days`` of each other, inclusive
    (90, read from the protected file through ``core.protected``).
 
 A hypothesis with no grid has no parameter neighbourhood and is nobody's
-sibling. Grid values are compared as numbers: the store gives floats back as
-the text ``content_hash`` made of them (``"9.5"``), and compared as text
-``"9.5" > "11.0"``. A value that is not a number (or is a bool) has no order,
-so it raises ``UnorderedAxis`` rather than being guessed at.
+sibling. Numbers are compared as numbers: the store gives floats back as the
+text ``content_hash`` made of them (``"9.5"``), and compared as text
+``"9.5" > "11.0"``. So a string counts as a number exactly when it is text the
+store writes for one; any other string is a word. An axis the rule doesn't
+cover -- numbers and words mixed, numbers in one hypothesis and words in the
+other, or a value that is neither (a bool) -- raises ``UnorderedAxis`` rather
+than being guessed at.
 
 A **lineage** is a hypothesis with its **direct** siblings; a sibling of a
 sibling is not in it. ``union_n`` is the number of distinct ``trial_key`` values
@@ -27,8 +32,10 @@ counts once. The functions read only; each takes a ``chronos_app`` connection.
 
 from __future__ import annotations
 
+import math
+import re
 from datetime import timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 import psycopg
 
@@ -37,28 +44,54 @@ from chronos2.mnemosyne.ontology import Hypothesis, UnknownHypothesis, _hypothes
 
 
 class UnorderedAxis(ValueError):
-    """A grid value has no numeric order, so range overlap can't be judged."""
+    """A grid axis is neither all numbers nor all words, so rule 3 can't judge it."""
 
 
-def _number(axis: str, value) -> Decimal:
-    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
-        raise UnorderedAxis(f"grid axis {axis!r}: {value!r} is not a number")
-    try:
-        number = Decimal(str(value))
-    except InvalidOperation:
-        raise UnorderedAxis(f"grid axis {axis!r}: {value!r} is not a number") from None
-    if not number.is_finite():
-        raise UnorderedAxis(f"grid axis {axis!r}: {value!r} is not a finite number")
-    return number
+# The only text the store writes for a number: ``repr`` of a finite float or
+# ``str`` of a finite Decimal (``core.canonical``). Python's own readers accept
+# more ("1_000", "NaN", " 5"); those can only have been written as words.
+_NUMBER_TEXT = re.compile(r"-?\d+(\.\d+)?([eE][-+]?\d+)?")
 
 
-def _ranges(h: Hypothesis) -> dict[str, tuple[Decimal, Decimal]]:
-    """``{axis: (min, max)}`` of the hypothesis's grid."""
-    out = {}
-    for axis, values in h.grid.items():
-        numbers = [_number(axis, v) for v in values]
-        out[axis] = (min(numbers), max(numbers))
-    return out
+def _as_number(value) -> Decimal | None:
+    """The value as a number, or ``None`` if it isn't one."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float):
+        return Decimal(repr(value)) if math.isfinite(value) else None
+    if isinstance(value, int):
+        return Decimal(value)
+    if isinstance(value, str) and _NUMBER_TEXT.fullmatch(value):
+        return Decimal(value)
+    return None
+
+
+def _axis(axis: str, values) -> tuple[str, tuple | frozenset]:
+    """``("number", (min, max))`` or ``("word", {values})`` for one axis."""
+    numbers, words = [], []
+    for v in values:
+        number = _as_number(v)
+        if number is not None:
+            numbers.append(number)
+        elif isinstance(v, str):
+            words.append(v)
+        else:
+            raise UnorderedAxis(f"grid axis {axis!r}: {v!r} is neither a number nor a word")
+    if numbers and words:
+        raise UnorderedAxis(f"grid axis {axis!r} mixes numbers and words: {list(values)!r}")
+    if numbers:
+        return "number", (min(numbers), max(numbers))
+    return "word", frozenset(words)
+
+
+def _overlap(axis: str, a, b) -> bool:
+    """Rule 3 on one axis: number ranges overlap, or word sets share a value."""
+    (kind_a, va), (kind_b, vb) = _axis(axis, a), _axis(axis, b)
+    if kind_a != kind_b:
+        raise UnorderedAxis(f"grid axis {axis!r} holds numbers in one hypothesis, words in the other")
+    if kind_a == "number":
+        return max(va[0], vb[0]) <= min(va[1], vb[1])
+    return bool(va & vb)
 
 
 def window_days() -> int:
@@ -74,8 +107,7 @@ def are_siblings(a: Hypothesis, b: Hypothesis, days: int) -> bool:
         return False
     if abs(a.registered_at - b.registered_at) > timedelta(days=days):
         return False
-    ra, rb = _ranges(a), _ranges(b)
-    return all(max(ra[x][0], rb[x][0]) <= min(ra[x][1], rb[x][1]) for x in ra)
+    return all(_overlap(x, a.grid[x], b.grid[x]) for x in sorted(a.grid))
 
 
 def _get(conn: psycopg.Connection, hypothesis_id: str) -> Hypothesis:
