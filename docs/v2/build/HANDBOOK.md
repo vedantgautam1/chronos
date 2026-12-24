@@ -19,7 +19,8 @@ Facts are tagged: [Certain] = verified · [Likely] · [Guessing]. Sources are at
 | Be present for the **first five builds** (B01–B05), which build the loop and its walls | Once | Five to eight short sessions; B05 needs about 45 minutes of clicking in GitHub and Claude settings |
 | Approve a **gate** (end of each phase) | 6 times to the end of the acceptance test | 2–15 minutes each, two clicks on GitHub |
 | Approve a **rule change** (a new library, the touchstones, a protected value, a level 3 spec) | Occasionally | One click after reading a short summary |
-| Answer a **level 3 halt** (money, costs, statistics, validation, risk, the seal, tokens, security, architecture, a loosened test; V2-D57). Other halts go to the director once it is switched on | Sometimes | Usually one sentence |
+| Answer a **level 3 halt** (V2-D57: no workable option; real money or access; anything that makes it easier to pass or opens sealed data; replacing the broker, engine or a market; the director's own rules; gates and `main`). Other halts go to the director once it is switched on | Sometimes | One letter: the alert carries the director's recommendation |
+| Read the **gate list** (V2-D57): the director's level 2 decisions on statistics, costs, validation, risk and architecture, each with why, the alternatives and how to undo it | At each gate | 5–15 minutes |
 | The **engine spike** (your broker account, your Mac) | Once, about a week of calendar time | A few short sessions |
 | Rent the **server**, hold the **API keys** | Once | 30 minutes |
 
@@ -368,7 +369,7 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
 
 ## 3. When it halts
 
-A halt is the system working. **Under V2-D57 only level 3 halts come to you** (the director answers the rest once it is built and switched on; until then they all still come to you). You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M), and, from the director, its recommendation.
+A halt is the system working. **Under V2-D57 only level 3 halts come to you** (the director answers the rest once it is built and switched on; until then they all still come to you). You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M), and, from the director, its recommendation when one exists. You answer with one letter; everything else keeps moving while it waits.
 
 **To answer, reply `/answer a` (or b, c) on that pull request.** Only your own reply counts, and only one written after the halt. Anything else is ignored and logged.
 - **An option that needs no spec change:** the halt clears, and the build carries on with its remaining ticks.
