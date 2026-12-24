@@ -1,8 +1,13 @@
 {
   "build": "B18",
-  "state": "needs_review",
-  "ticks": 1,
+  "state": "halted",
+  "ticks": 2,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "Review round 1 (Codex P1 on #206): the sibling rule's part 3 says two hypotheses' setting ranges must overlap (lowest-to-highest), but B10 also lets a search grid hold settings that are words, e.g. mode: [\"fast\", \"slow\"], which have no lowest or highest. The spec doesn't say what overlap means for such a setting, and the choices give different answers (whether two hypotheses are siblings, and so the combined count and the warning). The build currently refuses to judge them (it raises UnorderedAxis), which is itself one of the choices, so it halts for the founder to pick. No hypothesis in the store has such a grid today.",
+  "halt_options": [
+    "Spec change: a word-valued setting overlaps when the two hypotheses share at least one value on it; number settings keep the lowest-to-highest rule.",
+    "Spec change: a word-valued setting never overlaps, so a hypothesis with one is nobody's sibling.",
+    "Spec change: word-valued settings are not allowed in search grids for this warning; it refuses them with an error, as the code does now.",
+    "Review: send the work to review as it stands, refusing word-valued settings with an error until such a grid first appears."
+  ]
 }
