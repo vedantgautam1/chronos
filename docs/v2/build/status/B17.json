@@ -1,8 +1,11 @@
 {
   "build": "B17",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "Tape B uses equal trade sizes, so different ways of weighting price gaps give the same answer there but different estimates on Tape A. Which volume should weight each gap between consecutive trades on opposite sides?",
+  "halt_options": [
+    "Spec change: Use the combined size of both trades, giving a half-spread of 11.847826 on Tape A.",
+    "Spec change: Use the later trade’s size, giving a half-spread of 11.538462 on Tape A."
+  ]
 }
