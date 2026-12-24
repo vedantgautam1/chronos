@@ -1,0 +1,27 @@
+{
+  "multiplier": {
+    "value": "0.02",
+    "source": "https://www.interactivebrokers.ca/en/index.php?f=49560",
+    "read_on": "2026-11-16"
+  },
+  "commission": {
+    "value": "0.25",
+    "source": "https://www.interactivebrokers.ca/en/index.php?f=49560",
+    "read_on": "2026-11-16"
+  },
+  "exchange_fee": {
+    "value": "0.35",
+    "source": "https://interactivebrokers.com/en/accounts/fees/CME.php",
+    "read_on": "2026-11-16"
+  },
+  "regulatory_fee": {
+    "value": "unknown",
+    "source": "https://interactivebrokers.com/en/accounts/fees/CME.php",
+    "read_on": "2026-11-16"
+  },
+  "funding": {
+    "value": "none",
+    "source": "https://www.interactivebrokers.ca/en/index.php?f=49560",
+    "read_on": "2026-11-16"
+  }
+}
