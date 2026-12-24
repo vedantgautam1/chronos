@@ -31,6 +31,9 @@ SEAL = datetime(2026, 4, 1, tzinfo=UTC)
 KEY = SeriesKey(instrument_id="XBTUSD", source="kraken", asset_class="crypto", timeframe=Timeframe.M1)
 
 
+assert int(FIRST.timestamp()) == 1772323200  # the literal seconds used in the bad rows below
+
+
 def row(i: int, first: datetime = FIRST) -> str:
     base = 60000.0 + 0.5 * i
     stamp = int((first + i * MINUTE).timestamp())
@@ -120,18 +123,19 @@ def test_the_seal_still_holds_bars_past_it_load_completely_but_cannot_be_read(tm
 
 
 @pytest.mark.parametrize(
-    "bad",
+    "bad, reason",
     [
-        "1772323200,60000,59990,59995,60001,1.0,3",  # high < low
-        "1772323200,60000,60002,59998,60001,-1.0,3",  # negative volume
-        "1772323200,60000,60002,59998,60001,1.0",  # six fields, not seven
-        "1772323200.5,60000,60002,59998,60001,1.0,3",  # a fraction of a second
-        "1772323200,60000,60002,59998,abc,1.0,3",  # not a number
+        # Each is the third row and carries the third row's own time (FIRST + 2 minutes).
+        ("1772323320,60000,59990,59995,60001,1.0,3", "ohlc"),  # high < low
+        ("1772323320,60000,60002,59998,60001,-1.0,3", "impossible_value"),  # negative volume
+        ("1772323320,60000,60002,59998,60001,1.0", "6 fields, expected 7"),  # six fields
+        ("1772323320.5,60000,60002,59998,60001,1.0,3", "timestamp is not whole seconds"),
+        ("1772323320,60000,60002,59998,abc,1.0,3", "close is not a number"),
     ],
 )
-def test_a_malformed_or_impossible_row_is_rejected_and_nothing_is_stored(tmp_path, bad):
+def test_a_malformed_or_impossible_row_is_rejected_and_nothing_is_stored(tmp_path, bad, reason):
     root = tmp_path / "store"
-    with pytest.raises(LoaderError, match=r"row 3\b"):
+    with pytest.raises(LoaderError, match=rf"row 3\b.*{reason}"):
         load(write(tmp_path, [row(0), row(1), bad]), root)
     assert not store_dir(root, KEY).exists()
 
