@@ -96,6 +96,13 @@ Tests in this build create `edge_config` hashes as plain strings (the table and 
 - `research` reads of BTC bars after the seal are still refused, series or no series.
 - A look by H3 at the `kraken-trades` block and a look by H3 at plain BTC don't block each other: both are stored (different `series_key`).
 
+## Known item, recorded here from B15 (the founder, 23 Dec)
+
+- **The footprint should name its source directly.** B15's spec asked for the Bitstamp footprint to name `source = "bitstamp"`, but B14's `Footprint` has no `source` field, and `door.py` was outside B15's `touches`.
+  - Today a footprint reaches its source only through its snapshot hash, which the loader's record (`v000N.source.json`) ties to `source`. Two series holding identical bars can't be told apart that way (Codex, P1 on #202).
+  - The founder cleared this as a B15 deviation on 23 Dec and asked for it to be done by a later build that touches `door.py`. This is the next spec that lists `door.py`, and it already adds a field to the footprint (the look id).
+  - **It isn't in Deliver yet.** Whether B46 takes it (a `source` field on `Footprint`, filled from the series key, with a test that two sources with identical bars give different footprints) is the founder's decision when this spec is next reviewed.
+
 ## Not in this build
 Deciding when to look (B47's verdict state) · running the candidate on the sealed block (B48) · recording which sealed dates other families' research has read on a confirm record (B48 reads the footprints) · O-14.
 
