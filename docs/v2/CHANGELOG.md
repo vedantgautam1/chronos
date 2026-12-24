@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 24 Dec 2026 — B18: the search-fragmentation warning
+
+- **What now exists.** Report: `docs/v2/build/reports/B18.md`.
+  - **`mnemosyne/lineage.py`**: `siblings`, `lineage`, `union_n`. Two hypotheses are siblings when they share a strategy class and grid axes, their ranges overlap on every axis (compared as numbers), and they were registered within 90 days of each other (from the protected file, inclusive). A lineage is a hypothesis with its direct siblings. `union_n` counts each distinct SEARCH try once.
+  - **`moirai/fragmentation.py`**: `fragmentation_warning` lists the siblings and shared axes, and gives DSR at the hypothesis's own N and at the union N (B06's `dsr`). It lists a chain (siblings of siblings) without counting it, and returns `None`, reported as "no siblings found", when there are no siblings. Warn-only (V2-D31). Nothing calls it yet (B47).
+  - **`moirai/legacy_grid.py`**: v1's strict grid-string parser, for reading old descriptions only.
+  - **`COMPONENTS.md`** §2: the search-fragmentation row says it was ported in B18, with the sibling rule.
+- **Deviations:** none that change a result. The functions take a database connection first, like every Mnemosyne function. The class is `FragmentationWarning`, with the spec's `Warning` as an alias. All of it is listed in the report.
+- **For the gate:** a grid with a category axis can't be judged by the overlap rule, and B18 refuses it rather than guess (options in the report). O-14, chains and sealed looks, is still open.
+- **Checks:** 41 new tests; full suite 1555 passed; ruff and guards clean. Tick 1 of 3. Status `needs_review`.
+
 ## 24 Dec 2026 — B15: file loaders (Kraken candles, Bitstamp minute set)
 
 - **What now exists.** Report: `docs/v2/build/reports/B15.md`.
