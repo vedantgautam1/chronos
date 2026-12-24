@@ -17,6 +17,8 @@ may_modify_tests: []
 
 # B16 — Costs
 
+*Amended 24 Dec 2026 (the founder's answer to B16's halt, option (a): "Require full breakdowns for trade pricing, stress and profit or loss results, while allowing venue loading and standalone fee calculations."). Deliver 7 as first written asked every public function in `costs/` to return a full `CostBreakdown`, which Deliver 3 (`fees_per_side`) and Deliver 6 (`fees_in_bps`, a number in basis points) cannot meet. Deliver 7 now covers trade pricing, stress and any profit-or-loss result; venue loading, `fees_per_side` and `fees_in_bps` are exempt.*
+
 ## Why
 At a few trades a day, costs are the same size as the edge. The fees on the contract we plan to trade are fixed dollars per contract, so in percentage terms they change with the BTC price: about 9.7 basis points a round trip at $64,000 and 6.2 at $100,000, before spread and slippage [Certain — arithmetic, pre-build audit]. A cost model that gets this wrong makes every later result wrong. Each cost is kept as its own number so the stress tests can double the right ones and only those (V2-D35).
 
@@ -35,7 +37,7 @@ At a few trades a day, costs are the same size as the edge. The fees on the cont
 4. `costs/model.py`: `CostBreakdown` with exactly these seven Decimal fields: `commission`, `exchange_fee`, `regulatory_fee`, `spread`, `slippage`, `funding`, `basis` (the same names B11's `Trade` uses; this build adds a test that the two sets of names are equal) and `price_trade(venue, side, contracts, entry_price, exit_price, hours_held, half_spread, slippage_per_side, funding_rate_path, basis_at_entry, basis_at_exit) -> CostBreakdown`.
 5. `costs/stress.py`: `stress(breakdown, mode, config)` for `mode` in `x1`, `x2_frictions`, `adverse_funding`.
 6. `costs/units.py`: `fees_in_bps(venue, price)`: round-trip fixed fees as basis points of notional at a given price.
-7. A test that every public function in `costs/` returns a full `CostBreakdown`: no function returns a P&L without one (the "no cost-free path" rule).
+7. A test that every public function in `costs/` that prices a trade, applies a stress or returns a profit or loss (`price_trade`, `stress`, and any later function that returns a P&L) returns a full `CostBreakdown`: no function returns a P&L without one (the "no cost-free path" rule). Venue loading and validation, `fees_per_side` and `fees_in_bps` are exempt: they return a venue, fees or a number in basis points, never a P&L.
 
 ## Steps
 1. Tests (red). 2. Venue files + loader. 3. `model.py`. 4. `stress.py`. 5. `units.py`. 6. Docs, report.
