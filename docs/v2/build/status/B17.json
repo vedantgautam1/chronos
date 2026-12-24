@@ -1,7 +1,7 @@
 {
   "build": "B17",
   "state": "building",
-  "ticks": 1,
+  "ticks": 2,
   "head": null,
   "halt_reason": null,
   "halt_options": [
