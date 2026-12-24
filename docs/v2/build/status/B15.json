@@ -1,10 +1,11 @@
 {
   "build": "B15",
-  "state": "halted",
+  "state": "needs_review",
   "ticks": 2,
   "head": null,
-  "halt_reason": "Codex review round 1 (P1) is right: B15 as built does not meet two spec requirements, and meeting them needs files outside the spec's touches. (1) The spec says the Bitstamp footprint names source = \"bitstamp\", but B14's Footprint has no source field (door.py is outside touches). (2) The spec says the file's SHA-256 goes in the stored snapshot's metadata, but B12's store writes only the series key into a version's metadata (store.py is outside touches); the build wrote a sidecar JSON file beside each version instead. These are different observable contracts, not equivalent ones, and I should have halted rather than submit them as needs_review. No code was changed in this round.",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-24 02:14 UTC: option (c), Review: send B15 to review as it stands, with the two substitutions accepted as written in deviations 1 and 2 of the report. Answered by hand in chat; deviations 1 and 2 cleared by the founder, 23 Dec. The halt's reason was: Codex review round 1 (P1) is right: B15 as built does not meet two spec requirements, and meeting them needs files outside the spec's touches. (1) The spec says the Bitstamp footprint names source = \"bitstamp\", but B14's Footprint has no source field (door.py is outside touches). (2) The spec says the file's SHA-256 goes in the stored snapshot's metadata, but B12's store writes only the series key into a version's metadata (store.py is outside touches); the build wrote a sidecar JSON file beside each version instead. These are different observable contracts, not equivalent ones, and I should have halted rather than submit them as needs_review. No code was changed in this round.",
     "Spec change: widen B15's touches to include v2/src/chronos2/oceanus/store.py and v2/src/chronos2/oceanus/door.py (and their tests), so the SHA-256 goes into the snapshot metadata and the footprint carries source; the sidecar record is then removed. Needs the spec and an extra tick.",
     "Spec change: reword the spec's two requirements to what was built (SHA-256 in a sidecar record beside each version; the footprint reaches bitstamp through its snapshot hash, which the record ties to source = bitstamp), and leave a later build to add the fields to the store and the door.",
     "Review: send B15 to review as it stands, with the two substitutions accepted as written in deviations 1 and 2 of the report."
