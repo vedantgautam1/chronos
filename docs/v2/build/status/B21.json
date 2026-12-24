@@ -1,8 +1,11 @@
 {
   "build": "B21",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "Neither Kraken nor Bitstamp minute data is available locally, and this build cannot download it. Which dataset can you provide for 2020 through 2025?",
+  "halt_options": [
+    "Supply the Kraken Bitcoin minute candles for those six years.",
+    "Supply the public Bitstamp Bitcoin minute dataset used by the audit."
+  ]
 }
