@@ -17,8 +17,11 @@ import pytest
 
 from chronos2.oceanus.door import SealedDataError, available_range, get_bars
 from chronos2.oceanus.instruments import UnknownInstrumentError
-from chronos2.oceanus.loaders.kraken_ohlcvt import VERIFIED_AGAINST_REAL_FILE, load_kraken_ohlcvt
 from chronos2.oceanus.loaders import LoaderError, read_provenance
+from chronos2.oceanus.loaders.kraken_ohlcvt import (
+    VERIFIED_AGAINST_REAL_FILE,
+    load_kraken_ohlcvt,
+)
 from chronos2.oceanus.schema import SeriesKey, Timeframe
 from chronos2.oceanus.store import store_dir
 

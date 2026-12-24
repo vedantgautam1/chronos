@@ -16,7 +16,10 @@ import pytest
 from chronos2.oceanus.door import SealedDataError, get_bars
 from chronos2.oceanus.instruments import seal_asset
 from chronos2.oceanus.loaders import LoaderError, read_provenance
-from chronos2.oceanus.loaders.bitstamp_minute import VERIFIED_AGAINST_REAL_FILE, load_bitstamp_minute
+from chronos2.oceanus.loaders.bitstamp_minute import (
+    VERIFIED_AGAINST_REAL_FILE,
+    load_bitstamp_minute,
+)
 from chronos2.oceanus.schema import SeriesKey, Timeframe
 from chronos2.oceanus.store import store_dir
 
