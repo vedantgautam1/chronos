@@ -88,3 +88,17 @@ def test_appending_past_a_missing_record_is_refused_and_stores_nothing(tmp_path)
     with pytest.raises(LoaderError, match=r"v0001\.parquet has no record.*Re-load that file first"):
         load(day2, root)
     assert [p.name for p in sorted(store_dir(root, KEY).glob("v*.parquet"))] == ["v0001.parquet"]
+
+
+def test_reloading_an_older_file_does_not_repair_a_newer_version(tmp_path):
+    """Codex's second P2 on #202, its exact case: day0, day1 (crash), then day0 again."""
+    root = tmp_path / "store"
+    day0, day1 = kraken_file(tmp_path, "day0.csv", 0, 120), kraken_file(tmp_path, "day1.csv", 120, 120)
+    load(day0, root)
+    load(day1, root)
+    crash_after_store(root)  # v0002 (day1) loses its record
+    with pytest.raises(LoaderError, match=r"v0002\.parquet has no record.*Re-load that file first"):
+        load(day0, root)
+    assert read_provenance(root, KEY) is None, "day0 must not be recorded as v0002's file"
+    load(day1, root)  # the right file repairs it
+    assert [f["file_name"] for f in read_provenance(root, KEY)["files"]] == ["day0.csv", "day1.csv"]
