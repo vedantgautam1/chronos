@@ -15,10 +15,14 @@ touches:
   - v2/tests/core/test_protected_edge.py
   - v2/tests/mnemosyne/test_looks_with_configs.py
   - docs/v2/COMPONENTS.md
+  - v2/src/chronos2/costs/stress.py                     # V2-D58: the adverse run charges max(observed, adverse)
+  - v2/tests/costs/test_stress_floor.py                 # new: V2-D58's known answers
 may_modify_tests: []
 ```
 
 # B47 — Edge check I: the decision core
+
+*Amended 24 Dec 2026 (V2-D58, the founder's decision on O-26): the adverse-funding run charges, per trade, the larger of the observed funding and the adverse charge. B16's `stress(…, "adverse_funding")` replaced observed funding with the adverse charge even when observed cost more (review of #200). This build is the first whose verdict uses the adverse run, so it carries the change: Deliver 5, two files added to `touches`, three known answers.*
 
 ## Why
 The edge check is the centre of Chronos: the one place that says "this strategy has shown an edge" or "it hasn't". Three things make such a verdict worth something, and this build is those three. **The rules are frozen before the result is seen** (choosing the test after the result raised false passes of a useless idea from 0.24% to 12.6%, BUILD_NOTES §2). **The decision is a plain table that code applies**, never a judgement (hard rule 1). **Every number the table needs is gathered by code that can be checked on its own.** This build writes the whole decision table, for all six criteria, and gathers the evidence for the first three. B48 gathers the other three.
@@ -57,7 +61,7 @@ The edge check is the centre of Chronos: the one place that says "this strategy 
 **C3, costs** (V2-D35), on the candidate's trades, in Decimal:
 - `net_x1 = Σ (gross_pnl − commission − exchange_fee − regulatory_fee − spread − slippage − funding − basis)`
 - `net_x2` = the same with B16's `stress(…, "x2_frictions")` applied to each trade: frictions multiplied by the protected `stress_friction_multiplier` (2.0), funding and basis unchanged. One source for the multiplier.
-- `net_adverse`, only where the venue's contract has funding: frictions at 1×, and funding replaced by B16's `stress(…, "adverse_funding")`. If the adverse level isn't set yet, it is unavailable.
+- `net_adverse`, only where the venue's contract has funding: frictions at 1×, and funding as B16's `stress(…, "adverse_funding")` gives it after Deliver 5: the larger of the trade's observed funding and the adverse charge (V2-D58). If the adverse level isn't set yet, it is unavailable.
 - Pass: all of those that apply are `> 0`. (`net_x1 > 0` can never fail on its own when frictions are non-negative. It is kept because the master doc states it, and noted here as deliberate redundancy.)
 
 **C4, C5, C6** take their numbers from B48 (the null's p-value and draw count; the neighbourhood rule's result; the sealed block's trade count and net results). Their pass rules are fixed here: C4 `null_p <= null_alpha` with `null_draws >= null_min_draws` · C5: if `neighbourhood_rule` is `null`, C5 is **unavailable**, whatever the grid (this is checked first, red team F24); otherwise the active rule says pass, and a lone spike (as defined by the protected `lone_spike` keys) is a fail **and** opens a look-ahead review · C6 at least `sealed_confirm_min_trades` trades in the sealed block, `net_x2 > 0` there, and `net_adverse > 0` there where funding applies.
@@ -86,12 +90,15 @@ Warnings (subperiods, trade count, capacity, fragmentation) are carried in the v
 2. `0006_edge_check.sql`: `mnemosyne.hypothesis_target`; `mnemosyne.edge_config` (`config_hash` primary key, `hypothesis_id`, `candidate_trial_id` unique together, `payload jsonb`, `created_at`) and `mnemosyne.edge_verdict` (`config_hash` foreign key, `stage` in `pre_look|final`, `verdict`, `criteria jsonb`, `evidence jsonb`, `warnings jsonb`, `created_at`); both append-only, hashed and journaled with B09's machinery.
 3. `moirai/edge/config.py` (`EdgeConfig`, `freeze`, `load_frozen`), `evidence.py` (`Evidence`: a frozen record of plain numbers, one group per criterion, each group optional), `criteria.py` (one pure function per criterion returning `pass | fail | unavailable` and a one-line reason), `decide.py` (`decide(evidence, edge, validation) -> Verdict`, pure, no I/O).
 4. `moirai/edge/gather.py`: `gather_c1`, `gather_c2`, `gather_c3` from the store and the cost model. `moirai/edge/run.py`: `run_edge_check(config_hash)`, which gathers C1–C3, leaves C4–C6 empty (so every real run ends `INCOMPLETE` until B48), decides, and stores the verdict.
-5. Tests.
+5. **V2-D58 in `costs/stress.py`:** in mode `adverse_funding`, a trade's funding becomes `max(observed funding, adverse charge)`, where the adverse charge is computed as now (never below zero, charged whatever the side). No funding (MBT): unchanged, the 1× breakdown. `FundingLevelNotSet`: unchanged. `test_costs.py`'s `test_adverse` keeps passing unmodified: its trades' observed funding (+0.15 long, −0.15 short) is below the 0.60 adverse charge. New tests in `v2/tests/costs/test_stress_floor.py`.
+6. Tests.
 
 ## Steps
 1. The decision table and the known answers below, as tests (red). 2. Protected file and loader. 3. Migration; `config.py`. 4. `criteria.py`, `decide.py` → the table is green. 5. `gather.py`, `run.py`. 6. Report.
 
 ## Known answers and checks
+
+**V2-D58, the adverse run's floor** (adverse rate 0.004% an hour, 3 contracts of 0.01 BTC at 100,000, 5 hours, so the adverse charge is 0.60, as B16's spec): observed funding 0.90 (a cost) → 0.90; observed 0.15 → 0.60; observed −0.15 (income) → 0.60. Frictions are untouched in every case.
 
 **The decision table** (`decide`, pure). Unless a row says otherwise: years 8.0 available, 6.18 needed; `dsr 0.97`; `net_x1 +7`, `net_x2 +3`, no funding; `null_p 0.01` with 1,000 draws; rule `test_rule` passes, no lone spike; sealed: 250 trades, `net_x2 +2`.
 
