@@ -24,6 +24,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 - **Not proven:** no real file has been read. Both `VERIFIED_AGAINST_REAL_FILE` flags are `False`, and a test fails if one is set without an evidence file.
 - **Deviations (2, not founder-cleared, in the report):** the footprint has no source field, so the test ties it to `bitstamp` through the snapshot hash in the loader's record; and the file record is a JSON file beside each version, not Parquet metadata, because `store.py` is outside this build's paths.
 - **Checks:** see the report's final run. Tick 1 of 2. Status `needs_review`.
+## 24 Dec 2026 — B16 futures costs and stress tests
+
+The cost model now reports seven separate dollar amounts for a round trip. The three-contract nano BTC example nets $12.78 at normal costs and $10.71 with doubled frictions. The adverse scenario requires a protected hourly rate for funded contracts. The rate table remains empty.
+
+The offline build uses 16 November fees. ETH fees await verification, the MBT regulatory fee is approximate, and BFF pricing is blocked by its unknown fee. See the [B16 report](build/reports/B16.md).
+
+---
 
 ## 23 Dec 2026 — B14: the data door and the seal's date guard
 

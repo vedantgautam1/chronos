@@ -52,7 +52,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | 1–2 | 1 | | | | | 2026-12-21 23:02 |
 | B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | 1–2 | 1 | | | | | 2026-12-22 15:30 |
 | B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | 1–2 | 1 | | | | | |
-| B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | 1–2 | 1 | | | | | |
+| B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | 1–2 | 1 | | | | | 2026-12-23 22:43 |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | | | | | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | | | | | 2026-12-16 20:15 |
@@ -65,7 +65,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B13 | Data II: validate and clean | M | 2–3 | 1 | 2 | 1 — r1 by hand (CI showed `lint` red: two test files' import order, sorted before `clean.py` existed; fixed with `ruff --fix`, no logic change); then Codex, on the founder's request: no findings | 466 / 510 (raw; strict 300 / 311) | none | 2026-12-15 01:48 |
 | B14 | Data III: the data door, seal guard, footprints | M | 2–3 | 1 | | | | | 2026-12-24 00:57 |
 | B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | 1–2 | 1 | | | | | 2026-12-24 18:20 |
-| B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | |
+| B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | 2026-12-24 18:36 |
 | B17 | Slippage and spread measurement method | S | 1–2 | 1 | | | | | |
 | B18 | Search-fragmentation warning | M | 2–3 | 1 | | | | | |
 | B19 | Synthetic world generator | S | 1–2 | 1 | 2 | 1 — r1 by hand (CI showed exact-hash parity can't hold across machines; spec amended in #89, parity within 1e-12); then Codex, on the founder's request: no major issues | 445 / 293 (raw; strict 275 / 182; plus a 5.2 MB Parquet oracle, not counted) | none | 2026-12-14 20:37 |
