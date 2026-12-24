@@ -13,10 +13,12 @@ bars and every file that fed the series.
 
 Storing the bars and writing their record are two steps, so a load can stop
 between them (Codex, #202). Before storing, a load checks that the latest
-version has its record. If it hasn't, a load that adds nothing (the same file
-again) writes the missing record, marked ``repaired``, and a load that would add
-bars is refused before anything is stored, so a version's ``files`` is always
-the whole history.
+version has its record. If it hasn't, only the file that made that version can
+repair it: merged into the version before it, as ``store_bars`` merges, it must
+give exactly the unrecorded version. That load writes the missing record, marked
+``repaired``. Any other load is refused before anything is stored (Codex's
+second P2: an older file is already stored too, but didn't make the version). So
+a version's ``files`` is always the whole history.
 """
 
 from __future__ import annotations
@@ -31,11 +33,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 from chronos2.oceanus.door import HARD_FAILURES
 from chronos2.oceanus.instruments import seal_asset
-from chronos2.oceanus.schema import BAR_COLUMNS, SeriesKey
+from chronos2.oceanus.schema import BAR_COLUMNS, SeriesKey, validate_frame_shape
 from chronos2.oceanus.store import (
+    _check_key,
     _number,
     _versions,
     load_stored,
@@ -76,7 +80,8 @@ def load_candles(path: Path, *, key: SeriesKey, loader: str, names: list[str], h
     versions = _versions(store_dir(root, key))
     if versions and not _record_path(versions[-1]).is_file():  # a load stopped after storing
         latest = versions[-1]
-        if not _adds_nothing(load_stored(root, key), frame):
+        before = _read_version(versions[-2], key) if len(versions) > 1 else load_stored(root, key).iloc[0:0]
+        if not _made(before, frame, load_stored(root, key)):
             raise LoaderError(
                 f"{latest.name} has no record of the file that made it: a load stopped after storing its bars. "
                 "Re-load that file first, which repairs the record; nothing was stored."
@@ -106,16 +111,28 @@ def _record_of(version: Path) -> dict:
     return json.loads(_record_path(version).read_text())
 
 
-def _adds_nothing(stored: pd.DataFrame, frame: pd.DataFrame) -> bool:
-    """Whether ``store_bars`` would write no version for ``frame``: the same merge, the same test."""
+def _made(before: pd.DataFrame, frame: pd.DataFrame, version: pd.DataFrame) -> bool:
+    """Whether ``store_bars``, given ``before`` stored, would have written exactly ``version`` for ``frame``."""
     final_only = frame.loc[frame["is_final"].to_numpy(), BAR_COLUMNS]
-    merged = (
-        pd.concat([stored, final_only])
-        .drop_duplicates(subset="open_time", keep="last")
-        .sort_values("open_time", kind="stable")
-        .reset_index(drop=True)
-    )
-    return snapshot_hash(merged) == snapshot_hash(stored)
+    if before.empty:
+        merged = final_only.reset_index(drop=True)
+    else:
+        merged = (
+            pd.concat([before, final_only])
+            .drop_duplicates(subset="open_time", keep="last")
+            .sort_values("open_time", kind="stable")
+            .reset_index(drop=True)
+        )
+    return snapshot_hash(merged) == snapshot_hash(version)
+
+
+def _read_version(path: Path, key: SeriesKey) -> pd.DataFrame:
+    """One stored version, read and checked as ``load_stored`` reads the latest."""
+    table = pq.read_table(path)
+    _check_key(table.schema.metadata, key, path)
+    frame = table.to_pandas()
+    validate_frame_shape(frame)
+    return frame
 
 
 def _write_record(root: Path, key: SeriesKey, version: Path, loader: str, stamp: dict) -> None:
