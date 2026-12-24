@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 24 Dec 2026 — B16 futures costs and stress tests
+
+The cost model now reports seven separate dollar amounts for a round trip. The three-contract nano BTC example nets $12.78 at normal costs and $10.71 with doubled frictions. The adverse scenario requires a protected hourly rate for funded contracts. The rate table remains empty.
+
+The offline build uses 16 November fees. ETH fees await verification, the MBT regulatory fee is approximate, and BFF pricing is blocked by its unknown fee. See the [B16 report](build/reports/B16.md).
+
+---
+
 ## 23 Dec 2026 — B14: the data door and the seal's date guard
 
 - **What now exists.** Report: `docs/v2/build/reports/B14.md`.
