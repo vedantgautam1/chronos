@@ -41,7 +41,7 @@ def load(path: Path, root: Path):
 
 def crash_after_store(root: Path) -> Path:
     """The state a load leaves when it stops after ``store_bars``: the version, no record."""
-    version = sorted(store_dir(root, KEY).glob("v*.parquet"))[-1]
+    version = max(store_dir(root, KEY).glob("v*.parquet"))
     version.with_name(version.stem + ".source.json").unlink()
     return version
 
@@ -85,6 +85,6 @@ def test_appending_past_a_missing_record_is_refused_and_stores_nothing(tmp_path)
     day1, day2 = kraken_file(tmp_path, "day1.csv", 0, 120), kraken_file(tmp_path, "day2.csv", 120, 120)
     load(day1, root)
     crash_after_store(root)
-    with pytest.raises(LoaderError, match=r"v0001\.parquet has no record.*re-load"):
+    with pytest.raises(LoaderError, match=r"v0001\.parquet has no record.*Re-load that file first"):
         load(day2, root)
     assert [p.name for p in sorted(store_dir(root, KEY).glob("v*.parquet"))] == ["v0001.parquet"]

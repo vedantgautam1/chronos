@@ -10,6 +10,13 @@ only the series key into a version's Parquet metadata and may not be changed
 here, and a stored version is never rewritten, so the loader writes its record
 beside it. It names the loader, the source, the snapshot hash of the stored
 bars and every file that fed the series.
+
+Storing the bars and writing their record are two steps, so a load can stop
+between them (Codex, #202). Before storing, a load checks that the latest
+version has its record. If it hasn't, a load that adds nothing (the same file
+again) writes the missing record, marked ``repaired``, and a load that would add
+bars is refused before anything is stored, so a version's ``files`` is always
+the whole history.
 """
 
 from __future__ import annotations
@@ -29,6 +36,7 @@ from chronos2.oceanus.door import HARD_FAILURES
 from chronos2.oceanus.instruments import seal_asset
 from chronos2.oceanus.schema import BAR_COLUMNS, SeriesKey
 from chronos2.oceanus.store import (
+    _number,
     _versions,
     load_stored,
     snapshot_hash,
@@ -58,15 +66,25 @@ def load_candles(path: Path, *, key: SeriesKey, loader: str, names: list[str], h
     raw = Path(path).read_bytes()
     sha256 = hashlib.sha256(raw).hexdigest()
     frame = _frame(raw, names, header, key)
+    stamp = {
+        "file_name": Path(path).name,
+        "sha256": sha256,
+        "rows": len(frame),
+        "first_open": frame["open_time"].iloc[0].isoformat(),
+        "last_open": frame["open_time"].iloc[-1].isoformat(),
+    }
+    versions = _versions(store_dir(root, key))
+    if versions and not _record_path(versions[-1]).is_file():  # a load stopped after storing
+        latest = versions[-1]
+        if not _adds_nothing(load_stored(root, key), frame):
+            raise LoaderError(
+                f"{latest.name} has no record of the file that made it: a load stopped after storing its bars. "
+                "Re-load that file first, which repairs the record; nothing was stored."
+            )
+        _write_record(root, key, latest, loader, {**stamp, "repaired": True})
+        return LoadResult(None, len(frame), sha256, snapshot_hash(load_stored(root, key)))
     written = store_bars(root, key, frame)
     if written is not None:
-        stamp = {
-            "file_name": Path(path).name,
-            "sha256": sha256,
-            "rows": len(frame),
-            "first_open": frame["open_time"].iloc[0].isoformat(),
-            "last_open": frame["open_time"].iloc[-1].isoformat(),
-        }
         _write_record(root, key, written, loader, stamp)
     return LoadResult(written, len(frame), sha256, snapshot_hash(load_stored(root, key)))
 
@@ -88,9 +106,23 @@ def _record_of(version: Path) -> dict:
     return json.loads(_record_path(version).read_text())
 
 
+def _adds_nothing(stored: pd.DataFrame, frame: pd.DataFrame) -> bool:
+    """Whether ``store_bars`` would write no version for ``frame``: the same merge, the same test."""
+    final_only = frame.loc[frame["is_final"].to_numpy(), BAR_COLUMNS]
+    merged = (
+        pd.concat([stored, final_only])
+        .drop_duplicates(subset="open_time", keep="last")
+        .sort_values("open_time", kind="stable")
+        .reset_index(drop=True)
+    )
+    return snapshot_hash(merged) == snapshot_hash(stored)
+
+
 def _write_record(root: Path, key: SeriesKey, version: Path, loader: str, stamp: dict) -> None:
-    older = _versions(version.parent)[:-1]
-    files = _record_of(older[-1])["files"] if older and _record_path(older[-1]).is_file() else []
+    older = [v for v in _versions(version.parent) if _number(v) < _number(version)]
+    if older and not _record_path(older[-1]).is_file():  # never start a history from nothing
+        raise LoaderError(f"{older[-1].name} has no record, so {version.name}'s file history would be incomplete")
+    files = _record_of(older[-1])["files"] if older else []
     record = {
         "loader": loader,
         "source": key.source,
