@@ -22,7 +22,11 @@ from chronos2.core.protected import load_validation
 from chronos2.mnemosyne import ids, ontology
 from chronos2.mnemosyne.audit import audit
 from chronos2.mnemosyne.lineage import UnorderedAxis, lineage, siblings, union_n
-from chronos2.moirai.fragmentation import NO_SIBLINGS, fragmentation_warning, report_line
+from chronos2.moirai.fragmentation import (
+    NO_SIBLINGS,
+    fragmentation_warning,
+    report_line,
+)
 from chronos2.stats.core import dsr
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
