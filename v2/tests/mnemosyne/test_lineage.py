@@ -221,9 +221,81 @@ def test_float_values_compare_as_numbers_not_as_stored_text(app):
     assert siblings(app, a) == [b]
 
 
-def test_a_value_with_no_order_raises_rather_than_guessing(app):
+# Amended rule 3 (the founder's answer (a) to B18's halt): a word-valued axis
+# overlaps when the two hypotheses share at least one value on it.
+
+
+def test_a_word_axis_sharing_a_value_overlaps(app):
     a = register(app, "A", {"mode": ["fast", "slow"]}, at=T0)
+    b = register(app, "B", {"mode": ["slow"]}, at=T0 + DAY)
+    assert siblings(app, a) == [b]
+    assert siblings(app, b) == [a]
+
+
+def test_a_word_axis_sharing_no_value_does_not_overlap(app):
+    a = register(app, "A", {"mode": ["fast"]}, at=T0)
     register(app, "B", {"mode": ["slow"]}, at=T0 + DAY)
+    assert siblings(app, a) == []
+
+
+def test_words_are_not_compared_as_a_text_range(app):
+    """Text order would put "b" inside "a".."c"; sharing a value says no."""
+    a = register(app, "A", {"mode": ["a", "c"]}, at=T0)
+    register(app, "B", {"mode": ["b"]}, at=T0 + DAY)
+    assert siblings(app, a) == []
+
+
+def test_a_word_that_looks_like_a_python_number_is_a_word(app):
+    """Decimal reads "1_000" and "NaN"; the store never writes a number that way."""
+    a = register(app, "A", {"mode": ["1_000", "NaN"]}, at=T0)
+    b = register(app, "B", {"mode": ["NaN", "auto"]}, at=T0 + DAY)
+    c = register(app, "C", {"mode": ["1_000"]}, at=T0 + DAY)
+    register(app, "D", {"mode": ["Infinity"]}, at=T0 + DAY)
+    assert siblings(app, a) == sorted([b, c])
+
+
+def test_number_and_word_axes_in_one_grid(app):
+    a = register(app, "A", {"fast": [5, 10], "mode": ["fast", "slow"]}, at=T0)
+    b = register(app, "B", {"fast": [10, 20], "mode": ["slow", "turbo"]}, at=T0 + DAY)
+    register(app, "C", {"fast": [10, 20], "mode": ["turbo"]}, at=T0 + DAY)
+    register(app, "D", {"fast": [11, 20], "mode": ["slow"]}, at=T0 + DAY)
+    assert siblings(app, a) == [b]
+
+
+def test_a_word_axis_reaches_the_warning(app):
+    """The join: word-axis siblings feed union_n and the warning's DSR."""
+    a = register(app, "A", {"fast": [5, 10], "mode": ["fast", "slow"]}, at=T0)
+    b = register(app, "B", {"fast": [10, 20], "mode": ["slow"]}, at=T0 + DAY)
+    search(app, a, [0, 1])
+    search(app, b, [100, 101, 102])
+    assert union_n(app, a) == 5
+    warning = fragmentation_warning(app, a, 0.05, 1000, 0.0004)
+    assert warning.sibling_ids == [b]
+    assert warning.shared_axes == ["fast", "mode"]
+    assert warning.union_n == 5
+    assert warning.dsr_at_union_n == pytest.approx(dsr(0.05, 1000, 0.0004, 5), abs=1e-12, rel=0)
+
+
+# Neither numbers nor words: the amended rule doesn't cover them, so refused.
+
+
+def test_an_axis_mixing_numbers_and_words_is_refused(app):
+    a = register(app, "A", {"stop": [1, "auto"]}, at=T0)
+    register(app, "B", {"stop": [1, 2]}, at=T0 + DAY)
+    with pytest.raises(UnorderedAxis):
+        siblings(app, a)
+
+
+def test_an_axis_of_numbers_against_an_axis_of_words_is_refused(app):
+    a = register(app, "A", {"stop": [1, 2]}, at=T0)
+    register(app, "B", {"stop": ["tight", "wide"]}, at=T0 + DAY)
+    with pytest.raises(UnorderedAxis):
+        siblings(app, a)
+
+
+def test_a_true_false_axis_is_refused(app):
+    a = register(app, "A", {"trail": [True, False]}, at=T0)
+    register(app, "B", {"trail": [True]}, at=T0 + DAY)
     with pytest.raises(UnorderedAxis):
         siblings(app, a)
 
