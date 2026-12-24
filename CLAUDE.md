@@ -27,7 +27,7 @@ Don't extend v1 code. Port pieces into v2 as `COMPONENTS.md` §2 describes. If a
 6. **No high-frequency trading** (V2-D22): no sub-minute holds, queue strategies, market making or latency-dependent edges. Order-flow and order-book data may be inputs to strategies that hold for a minute or more (V2-D56).
 7. **Protected changes — show the diff and wait for the founder's approval:** validation thresholds, risk limits, promotion of any strategy to live (V2-D11). Everything else moves normally.
 8. **Read files fresh before editing. Never loosen a test to make it pass.** "Tests green" ≠ "it works": run the end-to-end path after structural changes.
-9. **Stop and flag** when a change forks into non-equivalent options, or when a request conflicts with the master doc. Present the options; the founder decides. Only the founder locks decisions.
+9. **Stop and flag** when a change forks into non-equivalent options, or when a request conflicts with the master doc. Present the options with a recommendation. **Who decides follows the levels of V2-D57:** level 3 (V2-D57's short list: 3a no workable option; 3b real money or access, meaning spending, accounts, tokens, security, anything live; 3c making it easier to pass, meaning loosening a test, an acceptance check, a validation threshold or a risk limit, or opening sealed data; 3d replacing the broker, the trading engine or a market; 3e the director's own rules, code, workflows and permissions; 3f gates and `main`), and anything unsure whether it is on that list, waits for the founder; everything else, statistics, costs and architecture details included, is decided once by the director, once it is built and switched on, choosing alone only where the result is equally strict or stricter; until then the founder decides. Only the founder locks decisions.
 10. **No seed shopping, no verdict-fitting.** State asymmetric findings asymmetrically.
 
 ## Conventions
@@ -42,6 +42,7 @@ Builds follow `docs/v2/build/`: the build's spec (`specs/Bnn-*.md`) and the rule
 - **Unattended sessions never merge into `main`, never approve a pull request, and never change a founder-owned file.** A scheduled prompt is not the founder's approval.
 - Builder and reviewer are different sessions. The session that wrote the code doesn't review it.
 - Never create a `CLAUDE.md`, `AGENTS.md` or `.claude` folder below the repository root.
+- **Merges into `v2-build` follow V2-D57's levels:** a plain script merges a pull request when every check passes, the other vendor has no open P0 or P1, it follows its merged spec and it touches nothing on the level 3 list; P2 and P3 findings are logged and never hold it. Level 3 waits for the founder. The director's text is never an approval: it holds no token and acts only through that script.
 
 ### The commands, and who runs the work (built in B04)
 
