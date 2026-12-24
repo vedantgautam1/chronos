@@ -1,10 +1,11 @@
 {
   "build": "B17",
-  "state": "halted",
+  "state": "building",
   "ticks": 1,
   "head": null,
-  "halt_reason": "Tape B uses equal trade sizes, so different ways of weighting price gaps give the same answer there but different estimates on Tape A. Which volume should weight each gap between consecutive trades on opposite sides?",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-24 21:31 UTC: option (a), Spec change: Use the combined size of both trades, giving a half-spread of 11.847826 on Tape A.; spec amended by #213. The halt's reason was: Tape B uses equal trade sizes, so different ways of weighting price gaps give the same answer there but different estimates on Tape A. Which volume should weight each gap between consecutive trades on opposite sides?",
     "Spec change: Use the combined size of both trades, giving a half-spread of 11.847826 on Tape A.",
     "Spec change: Use the later trade’s size, giving a half-spread of 11.538462 on Tape A."
   ]
