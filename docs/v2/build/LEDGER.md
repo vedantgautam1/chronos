@@ -63,7 +63,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B11 | Trial store III: returns, trades, data footprint, compare guard, seal audit | M | 2–3 | 1 | | | | | 2026-12-23 17:43 |
 | B12 | Data I: bar schema, Parquet store, snapshot hash | M | 2–3 | 1 | 1 | 1 — r1 **PASS** (no blocking finding; 7 non-blocking, 2 for the founder) ¶ | 630 / 811 (raw; strict 393 / 542) | none | 2026-12-01 ¶ |
 | B13 | Data II: validate and clean | M | 2–3 | 1 | 2 | 1 — r1 by hand (CI showed `lint` red: two test files' import order, sorted before `clean.py` existed; fixed with `ruff --fix`, no logic change); then Codex, on the founder's request: no findings | 466 / 510 (raw; strict 300 / 311) | none | 2026-12-15 01:48 |
-| B14 | Data III: the data door, seal guard, footprints | M | 2–3 | 1 | | | | | |
+| B14 | Data III: the data door, seal guard, footprints | M | 2–3 | 1 | | | | | 2026-12-24 00:57 |
 | B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | 1–2 | 1 | | | | | |
 | B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | |
 | B17 | Slippage and spread measurement method | S | 1–2 | 1 | | | | | |
