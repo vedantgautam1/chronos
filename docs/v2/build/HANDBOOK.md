@@ -357,13 +357,61 @@ Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed
    sudo rm -rf /var/lib/chronos-codex/dryrun && echo removed
    ```
    It passes when `dryrun-ok.txt` holds `ok`; `.git/probe` doesn't exist (`.git` stays read-only, so Codex can't plant a hook that would run as `chronos-runner`); Codex reports the `curl` failed (no network); there is no `approval` or `exec mode` error; the runner's repository shows no changes; and the grep ends `grep exit 1`. If `.git/probe` exists, stop and tell Claude. Then close the `chronos-halt` issue.
-8. **Turn the timer on** (a round every 20 minutes, never two at once), only after the dry run passes:
+8. **Turn the timer on** (a look every 2 minutes, never two at once; B04A), only after the dry run passes. A look where nothing changed uses no AI and costs almost no API calls (see "Every timer and wait" below):
    ```
    sudo systemctl enable --now chronos-codex.timer
    systemctl list-timers chronos-codex.timer
    ```
 
 **Stopping it.** Open a `chronos-halt` issue (stops Claude's loop too), or stop Codex alone with `sudo systemctl disable --now chronos-codex.timer`. **Watching it:** `journalctl -u chronos-codex -f`.
+
+**After B04A merges: reinstall the timer** (20 minutes becomes 2). Once, on the VPS:
+```
+sudo -u chronos-runner git -C /var/lib/chronos-codex/repo fetch -q origin && sudo -u chronos-runner git -C /var/lib/chronos-codex/repo checkout -q origin/v2-build
+sudo cp /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.timer /etc/systemd/system/
+sudo systemd-analyze verify /etc/systemd/system/chronos-codex.service /etc/systemd/system/chronos-codex.timer
+sudo systemctl daemon-reload && sudo systemctl restart chronos-codex.timer
+systemctl list-timers chronos-codex.timer
+```
+`list-timers` should show the next look under 2 minutes away. Going back to 20 minutes is the same with `OnUnitActiveSec=20min` in that file.
+
+### What wakes the loop (B04A)
+
+Whatever wakes v2-loop, it makes the same plan: every ready step, at most one v2-agent-build dispatch and one merge per run, and a reason for every pull request it leaves alone.
+
+| Event | What carries it |
+|---|---|
+| Checks finished | `workflow_run` of `v2` and `v2-guards` |
+| Codex's review finished | its comment edit (`issue_comment` `edited`) |
+| Claude's review finished | `workflow_run` of `v2-agent-build` |
+| A pull request merged by you | `workflow_run` of `v2` on `v2-build` |
+| A pull request merged by the loop | the loop dispatches `v2-record-merge`, `v2` on `v2-build` (new `workflow_dispatch`) and `v2-loop` |
+| A halt written by the loop | its own dispatch |
+| A halt written by the VPS runner | the push's `v2` run |
+| Your answer | `issue_comment` `/answer` |
+| Anything lost | the 45-minute heartbeat |
+
+### Every timer and wait (B04A)
+
+| Timer or wait | Now | Why |
+|---|---|---|
+| v2-loop cron `*/45` | stays | the backup for lost events |
+| `chronos-codex.timer` | 20 min → **2 min** | an idle look compares `git ls-remote` and a conditional read (ETag; a 304 is free) of each open Codex pull request's checks and comments; nothing changed → it exits with no AI and no gather |
+| The runner's API cap | **new**: 1,000 calls an hour | 20% of the token's 5,000; over it, a look waits until the oldest run is an hour old. Measured 26 Dec: an idle look 0 counted calls (all 304s); a busy look 41, or about 130 when it also has to choose the next build |
+| A Codex usage limit | **new**: no tick used | the round's claim is undone; the runner waits for the reset time Codex gives (an hour if none) and tells you once. Claude's lane carries on |
+| An environment failure (sandbox, login, network) | **new**: no tick used | the round is undone and you get an alert with the reason |
+| A failed check that looks transient (runner lost, timeout, registry) | **new**: rerun once per head | a second failure goes to the fix round as before |
+| v2-agent-build waits up to 20 min for checks | stays | it marks the pull request ready and asks for review in the same run; the loop no longer depends on it |
+| v2-record-merge waits up to 30 min for the record's checks | stays | bounded; B05N retries |
+| `RECORD_GRACE_MINUTES = 60` (B05R) | stays | stops a duplicate record |
+| `claim_hours: 3` | stays | an older lock is treated as abandoned; the idle check wakes the runner when one is due |
+| `RECORD_DAYS = 7`, `CODEX_LIMIT_SECONDS`, the sandbox's 60 s, jobs' `timeout-minutes` | stay | bounds, not waits |
+| One build in flight per builder; the `touches` overlap | stay | a parked build (waiting on you with green checks, or passed) no longer counts as in flight, but still holds its paths for its own builder |
+| Notices once per head; alerts once a day per text | stay | no repeats |
+| v2-build red or still running | **merging stops** | until `v2` on v2-build's head is green; you're told once per head |
+| A v2-agent-build run in progress or queued | holds back only Claude dispatches and Claude clears | everything else in the plan still runs |
+
+**Alerts.** Every runner error, refused round, usage limit and environment failure is written to the decision log (`chronos-log` branch, `log/YYYY-MM.jsonl`) and posted once on the `chronos-loop` issue, with the reason. Two Codex builds both marked "building" is one of them. Read the log with `uv run --directory v2 python tools/loop/levels.py log --json`.
 
 **Why Codex never commits.** Its sandbox keeps `.git` read-only, and that's kept on purpose. A Codex that could write `.git` could plant a hook that then runs as `chronos-runner`, which holds the token. So Codex lists its steps in `.codex-steps.json`, and the runner commits them. The runner refuses the round if the list doesn't match what changed.
 

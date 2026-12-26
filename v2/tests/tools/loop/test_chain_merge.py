@@ -59,7 +59,7 @@ def test_switch_on_with_every_condition_met_merges():
         ({"checks": {**GREEN, "tests": "pending"}}, "required checks"),
         ({"codex": "running"}, "Codex"),
         ({"codex": "none", "asked_since_head": True}, "Codex"),
-        ({"codex_comments": 1}, "Codex"),
+        ({"blocking": 1}, "P0/P1"),  # B04A (V2-D57): a P2/P3 comment no longer blocks; a P0/P1 does
         ({"size": "L"}, "size"),
         ({"size": ""}, "size"),
         ({"files": ("v2/src/chronos2/x.py", ".github/workflows/v2.yml")}, "founder-owned"),
@@ -70,7 +70,9 @@ def test_each_condition_failing_on_its_own_is_named(over, named):
     assert blocker is not None and named in blocker, blocker
 
 
-@pytest.mark.parametrize("over", [{"codex_comments": 1}, {"size": "L"}, {"files": (".github/CODEOWNERS",)}])
+# B04A (V2-D57): {"codex_comments": 1} merges now; an existing test changed without "Easier to pass: no" labels.
+@pytest.mark.parametrize("over", [{"modified_tests": ("v2/tests/trials/test_ids.py",)}, {"size": "L"},
+                                  {"files": (".github/CODEOWNERS",)}])
 def test_a_failing_condition_labels_and_names_it_in_the_notice(over):
     step = decide(facts(pull(**over)))
     assert (step.kind, step.notice) == ("LABEL", "ready-to-merge")
@@ -83,10 +85,11 @@ def test_red_checks_never_merge_even_with_the_switch_on():
 
 
 def test_a_p3_only_codex_comment_labels():
-    # Zero inline comments of any severity: a P3 is not a P0/P1, so B05G's
-    # chain would not fix it, but the switch still refuses to merge.
-    step = decide(facts(pull(codex_comments=1, blocking=0)))
-    assert step.kind == "LABEL"
+    # B04A (V2-D57): P2/P3 findings never hold a pull request. A P3-only comment now
+    # merges, and the finding travels with the MERGE step to be logged.
+    finding = "Codex P3 v2/config/venues/x.yaml:3 typo in the fee table's comment"
+    step = decide(facts(pull(codex_comments=1, blocking=0, minor=(finding,))))
+    assert step.kind == "MERGE" and step.minor == (finding,)
 
 
 def test_a_codex_review_of_an_older_commit_labels_not_merges():
