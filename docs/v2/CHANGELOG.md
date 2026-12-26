@@ -4,6 +4,19 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 26 Dec 2026 — B04A: nothing waits without a reason; the level script; level 1 (V2-D57)
+
+Built by hand (`who: founder`). Report: `docs/v2/build/reports/B04A.md`.
+
+- **`chain.py`:** `plan()` returns every ready step, at most one v2-agent-build dispatch and one merge per run, with a reason for every pull request left alone. The V2-D57 merge rule: P0/P1 count, level 3 paths, code owners, and a changed test needs "Easier to pass: no". Settled threads resolved (outdated and the same vendor finds no P0/P1, or the founder's "accepted"). Transient check failures rerun once per head. v2-build red or running stops merging. Runner alerts posted once.
+- **`next_action.py`:** a parked build (waiting on the founder with green checks, or passed) no longer counts as in flight, and still holds its paths for its own builder.
+- **`levels.py`, `level3.yaml`:** the level script and the hard path rules (no word list; `oceanus/door.py`, the dependency files and the loop's own tests are hard), and the decision log on `chronos-log`.
+- **`codex_runner.py`, the timer:** a look every 2 minutes; an idle look uses no AI and no counted API call; an hourly cap of 1,000 calls. A halt keeps the halt and discards leftovers; a refused round, a usage limit (no tick), an environment failure (no tick) and any runner error reach the founder as an alert with the reason. Claude-built CHANGELOG-only conflicts are synced.
+- **Workflows:** v2-loop carries out the whole plan and, after a merge, dispatches v2-record-merge, v2 on v2-build and itself; `v2.yml` gains `workflow_dispatch`.
+- **HANDBOOK §2A:** the 2-minute timer and its reinstall commands; what wakes the loop; every timer and wait.
+
+---
+
 ## 24 Dec 2026 — V2-D57: the director, and the rules it replaces; V2-D58: adverse funding
 
 On the founder's two instructions in chat, 24 Dec; the second narrowed level 3 to a short list and answered O-26. Documents only; no code. **Merging this pull request is the lock on V2-D57 and V2-D58.**

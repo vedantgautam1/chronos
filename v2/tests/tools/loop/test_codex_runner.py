@@ -263,7 +263,7 @@ def test_the_units_say_what_the_spec_says():
     for line in ("Type=oneshot", "User=chronos-runner", "EnvironmentFile=/etc/chronos-codex.env",
                  "ProtectSystem=strict"):
         assert line in service
-    assert "OnUnitActiveSec=20min" in timer
+    assert "OnUnitActiveSec=2min" in timer
 
 
 def test_codex_is_run_through_sudo_as_the_agent_in_the_sandbox():

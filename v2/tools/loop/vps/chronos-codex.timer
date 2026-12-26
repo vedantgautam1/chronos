@@ -1,10 +1,10 @@
-# B05Q: a Codex round every 20 minutes. Installed as /etc/systemd/system/chronos-codex.timer.
+# B05Q: a Codex round every 2 minutes (B04A; was 20). An idle look uses no AI (codex_runner.idle). Installed as /etc/systemd/system/chronos-codex.timer.
 [Unit]
-Description=Chronos: a Codex round every 20 minutes (B05Q)
+Description=Chronos: a Codex round every 2 minutes (B05Q, B04A)
 
 [Timer]
 OnBootSec=5min
-OnUnitActiveSec=20min
+OnUnitActiveSec=2min
 Unit=chronos-codex.service
 
 [Install]

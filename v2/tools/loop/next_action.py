@@ -58,13 +58,20 @@ class Action:
         return {**dataclasses.asdict(self), "waiting_on_founder": list(self.waiting_on_founder)}
 
 
-def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime, builder: str = "claude") -> Action:
+def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime, builder: str = "claude",
+           parked: frozenset[str] = frozenset()) -> Action:
     """The first thing the loop should do, and why, in one line of plain words.
 
     B05L: for one builder. Only its builds are started, resumed, reviewed or
     counted in flight (gates and the founder's builds are Claude's); every
     build counts for ``needs``. A start waits while the other builder's build
-    in flight touches a path this one touches."""
+    in flight touches a path this one touches.
+
+    B04A: ``parked`` names builds whose pull request waits only on a person (halted with
+    its notice sent, or ready-to-merge sent and not merged; ``chain`` decides which). A
+    parked build is not in flight, so it never stops another build starting, and it is
+    still not done for ``needs``. A new build waits while a parked build of the same
+    builder touches what it touches (B05L's rule, RECORD_FILES aside)."""
     if facts.halted:
         return Action(
             "NONE",
@@ -87,6 +94,9 @@ def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime, builder: str 
     actionable: Action | None = None
     others = [e for e in ladder if not e.gate and e.builder != builder and not e.needs_the_founder
               and not _is_done(e, facts) and _in_flight(e, facts)]
+    # B04A: a parked build of the same builder still holds its paths.
+    others += [e for e in ladder if not e.gate and e.builder == builder and e.id in parked
+               and not _is_done(e, facts)]
 
     for entry in ladder:
         if _is_done(entry, facts):
@@ -104,6 +114,9 @@ def decide(ladder: ladder_mod.Ladder, facts: Facts, now: datetime, builder: str 
             action = Action(
                 "WAIT_FOUNDER", entry.id, reason=f"{entry.id} needs you present; the loop never runs it."
             )
+        elif entry.id in parked:  # B04A: waiting only on a person; not in flight, not done
+            action = Action("WAIT_FOUNDER", entry.id,
+                            reason=f"{entry.id} is parked: its pull request waits only on you.")
         elif _in_flight(entry, facts):
             in_flight.append(entry)
             continue
