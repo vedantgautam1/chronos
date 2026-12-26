@@ -1,0 +1,12 @@
+{
+  "build": "B21",
+  "state": "halted",
+  "ticks": 2,
+  "head": null,
+  "halt_reason": "This build used all 2 of its ticks without finishing (a required check failed, and all 2 ticks are used). Should it get more?",
+  "halt_options": [
+    "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).",
+    "Spec change: give this build two more ticks (extra_ticks: 2 on its ladder row).",
+    "RECORD of the halt and the founder's answer, 2026-12-26 17:25 UTC: option (b), Supply the public Bitstamp Bitcoin minute dataset used by the audit. The halt's reason was: Neither Kraken nor Bitstamp minute data is available locally, and this build cannot download it. Which dataset can you provide for 2020 through 2025?"
+  ]
+}

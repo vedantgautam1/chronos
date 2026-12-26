@@ -8,6 +8,7 @@ Rules followed (V2-D25): pass/fail rules written down **before** running (`PRERE
 
 | Folder | Item | What it tests | Needs |
 |---|---|---|---|
+| [cost-feasibility](cost-feasibility/RESULTS.md) | B21 · P-12 | BTC moves against nano BTC and MBT costs, Bitstamp, not Kraken. No qualifying hold through 24 h. | Real minute data through Oceanus and B16 |
 | `s10-deep-pass/` | S10: QuantFrame "4 GitHub repos" (arch, tick, MAPIE, PySR) | arch's Newey–West, bootstrap coverage, SPA/StepM size, power and blind spot; tick's Hawkes recovery and seasonality trap; MAPIE coverage after a volatility break; a formula-search stand-in for PySR | `pip install arch tick numpydoc mapie scikit-learn` (each in its own environment) |
 | `s11-deep-pass/` | S11: Arwaz Az, "Self-Improving AI Trading Agent" Part 1 (memory) | (A) false-lesson rate of the corrected lesson miner over 300 no-structure worlds; (C) how much of the memory's benefit survives when its lookup keys are mis-specified or diluted | The author's `agentlab-lab` code pack (Part 1 or later) |
 | `s12-deep-pass/` | S12: same series, Part 2 (experiment ledger) | (P-3 → V2-D31) false finds when a search is split across families; (P-4 → V2-D32) a change check with and without "the candidate must make money" | The author's `agentlab-lab` code pack (Part 2 or later) |
