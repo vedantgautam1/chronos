@@ -1,10 +1,11 @@
 {
   "build": "B18",
-  "state": "halted",
+  "state": "needs_review",
   "ticks": 3,
   "head": null,
-  "halt_reason": "This build used all 3 of its ticks without finishing (1 open Codex P0/P1 finding(s)). Should it get more?",
+  "halt_reason": null,
   "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-26 18:05 UTC: Review: send B18 to review as it stands. Answered by hand in chat, 26 Dec: the one open Codex P1 was the outdated thread on 68b6fe1 (word-valued settings), which the founder's answer (a) of 24 Dec and spec #212 settled and round 3 built; the thread is resolved. Codex found no major issues on fcd72c5. No more ticks are needed, so ticks stay 3. Codex's P2 on 2d24c50 (zero-padded strings such as \"001\" read as numbers, lineage.py:53) is logged as a follow-up and does not hold the PR. The halt's reason was: This build used all 3 of its ticks without finishing (1 open Codex P0/P1 finding(s)). Should it get more?",
     "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).",
     "Spec change: give this build two more ticks (extra_ticks: 2 on its ladder row).",
     "RECORD of the halt and the founder's answer, 2026-12-24 21:08 UTC: option (a), Spec change: a word-valued setting overlaps when the two hypotheses share at least one value on it; number settings keep the lowest-to-highest rule.; spec amended by #212. The halt's reason was: Review round 1 (Codex P1 on #206): the sibling rule's part 3 says two hypotheses' setting ranges must overlap (lowest-to-highest), but B10 also lets a search grid hold settings that are words, e.g. mode: [\"fast\", \"slow\"], which have no lowest or highest. The spec doesn't say what overlap means for such a setting, and the choices give different answers (whether two hypotheses are siblings, and so the combined count and the warning). The build currently refuses to judge them (it raises UnorderedAxis), which is itself one of the choices, so it halts for the founder to pick. No hypothesis in the store has such a grid today."
