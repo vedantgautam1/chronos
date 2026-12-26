@@ -4,6 +4,12 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 26 Dec 2026 — B21 · BTC moves and trading costs
+
+[Bitstamp, not Kraken](research/cost-feasibility/RESULTS.md) reproduces the 2024 hourly audit. Neither nano BTC nor MBT meets the provisional 55% symmetric break-even limit through 24 hours across 2022–2025 at doubled costs with 2, 5 or 10 bps assumed spread and slippage. Recheck after the spike. No strategy trial.
+
+---
+
 ## 24 Dec 2026 — V2-D57: the director, and the rules it replaces; V2-D58: adverse funding
 
 On the founder's two instructions in chat, 24 Dec; the second narrowed level 3 to a short list and answered O-26. Documents only; no code. **Merging this pull request is the lock on V2-D57 and V2-D58.**
