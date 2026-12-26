@@ -59,7 +59,7 @@ def test_switch_on_with_every_condition_met_merges():
         ({"checks": {**GREEN, "tests": "pending"}}, "required checks"),
         ({"codex": "running"}, "Codex"),
         ({"codex": "none", "asked_since_head": True}, "Codex"),
-        ({"blocking": 1}, "P0/P1"),  # B04A (V2-D57): a P2/P3 comment no longer blocks; a P0/P1 does
+        ({"blocking": 1}, "Codex"),  # B04A (V2-D57): a P2/P3 comment no longer blocks; a P0/P1 does (same test id)
         ({"size": "L"}, "size"),
         ({"size": ""}, "size"),
         ({"files": ("v2/src/chronos2/x.py", ".github/workflows/v2.yml")}, "founder-owned"),
