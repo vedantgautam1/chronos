@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 26 Dec 2026 — B17 measures slippage separately from spread
+
+Chronos can now replay a market order against synthetic trades, flag insufficient
+volume and summarize slippage by order size. The spread estimate weights each
+change of side by both trades’ combined size. Real venue measurements remain
+pending. B16 and its tests are unchanged. See the [build report](build/reports/B17.md).
+
+---
+
 ## 24 Dec 2026 — V2-D57: the director, and the rules it replaces; V2-D58: adverse funding
 
 On the founder's two instructions in chat, 24 Dec; the second narrowed level 3 to a short list and answered O-26. Documents only; no code. **Merging this pull request is the lock on V2-D57 and V2-D58.**
