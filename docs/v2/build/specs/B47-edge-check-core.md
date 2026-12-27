@@ -83,6 +83,7 @@ The edge check is the centre of Chronos: the one place that says "this strategy 
 **C4, C5, C6** take their numbers from B48 (the null's p-value, draw count and early stop; the idea's N, place and R; the neighbourhood rule's result; the sealed block's trade count, net results and p-value, and the look's number k). Their pass rules are fixed here:
 - **C4** (V2-D64):
   - **unavailable** if the idea has no place (`no_idea_place`), or if the run didn't stop on its hits and made fewer than `cap` draws;
+  - **fail** if the idea's bar is 0 (`no_bar_left`: placed after `lond.gamma_terms`), decided before any cap is computed or any draw made;
   - **fail** if another config of the same hypothesis already wrote the idea's outcome (`idea_already_decided`: an idea is tested once; a reworked idea is a new hypothesis);
   - otherwise **pass** iff `null_p <= null_alpha` **and** `p_idea <= bar_t`.
 - **C5:** if `neighbourhood_rule` is `null`, C5 is **unavailable**, whatever the grid (this is checked first, red team F24); otherwise the active rule says pass, and a lone spike (as defined by the protected `lone_spike` keys) is a fail **and** opens a look-ahead review.
@@ -153,6 +154,7 @@ Warnings (subperiods, trade count, capacity, fragmentation) are carried in the v
 | 11b | stopped on its hits after 300 draws, `null_p` = 11/301 | `FAIL` (only C4: `p_idea` = 0.731; never `INCOMPLETE`) |
 | 11c | the idea has no place | `INCOMPLETE` (`no_idea_place`) |
 | 11d | another config of the same hypothesis already wrote the idea's outcome | `FAIL` (only C4, `idea_already_decided`) |
+| 11e | the idea at place 300,001 (bar 0), no null evidence | `FAIL` (only C4, `no_bar_left`; no cap is computed, nothing divides by zero) |
 | 12 | rule says fail, no lone spike | `FAIL` (only C5); `lookahead_review_required` false |
 | 13 | lone spike | `FAIL`; `lookahead_review_required` true |
 | 14 | `neighbourhood_rule` is `null` | `INCOMPLETE` |
