@@ -84,13 +84,14 @@ import subprocess
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import branch_ops
 import chain
+import director
 import facts as facts_mod
 import ladder as ladder_mod
 import levels
@@ -203,7 +204,10 @@ def claude_sync_for(pulls) -> Work:
     whose only conflict with v2-build is the CHANGELOG is brought up to date by this runner,
     whose push (unlike the loop's GITHUB_TOKEN) starts the checks. Any other conflict keeps
     B05Z's notice. Kept out of ``work_for``, whose Codex-only answer B05Z's tests pin."""
+    who = chain.Facts(halt_open=False, agent_build_active=False, pulls=())
     for p in pulls:
+        if chain.sync_waits(p, pulls, who):  # B04B: syncing a parked one would put two in flight
+            continue
         if p.builder == "claude" and p.state in chain.REVIEW_READY and p.conflict == "changelog":
             return Work("ROUND", "a Claude-built pull request conflicts with v2-build in the CHANGELOG only",
                         p.build, "sync-claude", p.number, p.head, p.ticks_allowed)
@@ -281,7 +285,10 @@ def alert(repo: Path, text: str, *, build: str | None = None, kind: str = "error
     try:
         levels.log({"actor": "runner", "action": "alert", "id": aid, "kind": kind, "build": build,
                     "item": build or "runner", "text": text[:900]}, repo=repo, remote=remote, now=now)
-    except (levels.LevelError, OSError) as exc:
+        # B04B: the same alert as data; v2-loop's notice adds its link under the same id.
+        director.save_alerts([director.record("2", build, None, kind, text[:900], {}, None, None, now, aid=aid)],
+                             repo=repo, remote=remote, now=now)
+    except (levels.LevelError, director.DirectorError, OSError) as exc:
         print(f"the alert couldn't be written to the decision log: {exc}")
         return False
     sent = {k: v for k, v in sent.items() if now.timestamp() - float(v) < ALERT_REPEAT_SECONDS}
@@ -662,11 +669,19 @@ def _no_tick(repo: Path, work: Work, remote: str, why: str, kind: str) -> bool:
 def _wait_for_usage(repo: Path, output: str, now: datetime | None = None) -> None:
     """B04A: Codex waits for its reset; level 1 and the other vendor carry on."""
     now = now or datetime.now(UTC)
-    found = re.search(r"(?:try again|resets?)\D{0,20}in\s+(\d+)\s*(minute|hour|min|h)", output, re.IGNORECASE)
-    wait = USAGE_WAIT_SECONDS
-    if found:
-        wait = int(found.group(1)) * (3600 if found.group(2).lower().startswith("h") else 60)
-    save_state(repo, {**load_state(repo), "usage_until": now.timestamp() + wait})
+    until = chain.limit_until(output, now)  # B04B: the printed reset, or five hours for a usage limit
+    if until is None:
+        found = re.search(r"(?:try again|resets?)\D{0,20}in\s+(\d+)\s*(minute|hour|min|h)", output, re.IGNORECASE)
+        wait = USAGE_WAIT_SECONDS
+        if found:
+            wait = int(found.group(1)) * (3600 if found.group(2).lower().startswith("h") else 60)
+        until = now + timedelta(seconds=wait)
+    save_state(repo, {**load_state(repo), "usage_until": until.timestamp()})
+    try:  # B04B: the wait is in the log, for the daily summary and the director
+        levels.log({"actor": "runner", "action": "vendor-wait", "item": "codex", "until": until.isoformat(), "level": 1,
+                    "reasons": ["Codex's usage limit was reached"]}, repo=repo, now=now)
+    except (levels.LevelError, OSError) as exc:
+        print(f"the wait couldn't be written to the decision log: {exc}")
 
 
 def _halt_of(repo: Path, build: str, data: object, changed: list[str]) -> dict | None:
@@ -909,6 +924,10 @@ def _full_run(repo: Path, args) -> int:
         print(f"{work.build}: Codex's usage limit resets in {int(waiting // 60)} minute(s); no round.")
         return 0
     entry = next(e for e in ladder if e.id == work.build)
+    try:  # B04B: when a round last started, so an idle Codex can be told from a busy one
+        levels.log({"actor": "runner", "action": "round", "item": work.build, "level": 1, "reasons": [work.reason]}, repo=repo)
+    except (levels.LevelError, OSError) as exc:
+        print(f"the round couldn't be written to the decision log: {exc}")
     return 0 if run_round(repo, work, session=session, spec=f"docs/v2/build/{entry.spec}") else 1
 
 

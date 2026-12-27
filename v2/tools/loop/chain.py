@@ -80,12 +80,21 @@ from github-actions[bot]'s summary markers for the head; its blocking findings
 are the bot's unresolved threads starting ``**[P0]`` or ``**[P1]``. Blocking ->
 wait (B05Q's runner fixes them); clean -> LABEL or MERGE, as for any build,
 with the Claude review standing where Codex's does.
+
+The director (B04B, V2-D57). With the repository variable DIRECTOR exactly ``on``, a
+halt waits for the director instead of notifying at once: its answer, a hidden marker by
+github-actions[bot], counts only for a level 1-2 halt on the marker's own head, and the
+founder's answer always wins. A halt the director has left for DIRECTOR_GRACE_HOURS goes
+to the founder as before. After an alert the founder may answer with one letter. A failed
+automation run is re-run once, then the founder is told; a vendor at its usage limit gets
+no new work until its reset.
 """
 
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import importlib.util
 import json
 import os
@@ -94,7 +103,7 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import branch_ops
@@ -144,6 +153,18 @@ TRANSIENT = ("Data limit exceeded", "toomanyrequests", "TLS handshake timeout", 
 ACCEPTED = re.compile(r"^\s*accepted\b", re.IGNORECASE)
 AGENT_MODES = ("build", "fix-checks", "fix-review", "review", "amend-spec")  # what v2-agent-build runs
 ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
+# B04B: one option letter alone, with or without brackets or a full stop: an answer after an alert.
+ONE_LETTER = re.compile(r"(?:\(([a-z])\)|([a-z]))\.?", re.IGNORECASE)
+DIRECTOR_ANSWER = re.compile(r"<!-- chronos-director:answer:([a-z]):([0-9a-f]{40}) -->")
+DIRECTOR_ALERT = re.compile(r"<!-- chronos-director:alert:[0-9a-f]{40}:([0-9a-f]{40}) -->")
+DIRECTOR_GRACE_HOURS = 6           # a halt the director leaves this long goes to the founder
+RERUN_WORKFLOWS = ("v2-agent-build.yml", "v2-record-merge.yml", "v2-director.yml")  # v2-loop's: the director's run
+RERUN_HOURS = 24                   # a failed run older than this is history
+CHECKS_STEP = "Review request"     # v2-agent-build fails here when the pull request's checks are red: a fix round's work
+MODEL_STEPS = ("Build", "Decide")  # the steps that run Claude: the only ones whose log is read for a usage limit
+LIMIT_WAIT_HOURS = 5               # a usage limit that prints no reset time
+LIMIT = re.compile(r"(?:usage|session|weekly) limit", re.IGNORECASE)
+LANE_WAIT = "CHANGELOG sync waits; another Claude build holds the one Claude lane"
 SPEC_CHANGE = branch_ops.SPEC_CHANGE
 REVIEW = branch_ops.REVIEW  # B05W
 REASON_WORDS, OPTION_WORDS = 50, 25
@@ -188,6 +209,9 @@ class Pull:
     flaky: tuple[tuple[str, str], ...] = ()  # B04A: (failed check, its workflow run id) whose log is a known transient
     modified_tests: tuple[str, ...] = ()  # B04A: existing test files the pull request changes or removes
     easier: str | None = None          # B04A: the other vendor's "Easier to pass:" answer for the head
+    halt_level: int = 3                # B04B: the halt's level from what its options change; unjudged is the founder's
+    director_answers: tuple[dict, ...] = ()  # B04B: the director's markers: letter, head
+    alerted_at: str = ""               # B04B: when the founder was alerted about this head
 
 
 @dataclass(frozen=True)
@@ -224,6 +248,10 @@ class Facts:
     loop_notices: frozenset[str] = frozenset()  # B04A: markers already on the chronos-loop issue
     alerts: tuple[dict, ...] = ()      # B04A: the runner's alerts from the decision log: id, text, build
     parked_next: tuple[str, ...] = ()  # B04A: the builds chain handed next_action as parked
+    director: bool = False             # B04B: DIRECTOR is exactly "on"
+    claude_until: str | None = None    # B04B: Claude's usage limit resets then: no Claude dispatch before it
+    failed_runs: tuple[dict, ...] = ()  # B04B: automation runs whose newest run failed (failed_runs())
+    base_rerun: str | None = None      # B04B: v2's failed run on v2-build's head, if a transient line explains it
 
 
 @dataclass(frozen=True)
@@ -245,6 +273,8 @@ class Step:
     run: str | None = None             # B04A: RERUN's workflow run id
     level: int | None = None           # B04A: the level script's level for this step
     minor: tuple[str, ...] = ()        # B04A: P2/P3 findings logged before a MERGE
+    by: str | None = None              # B04B: who answered a halt: founder | director
+    options: tuple[str, ...] = ()      # B04B: a halt notice's options, for the alert's data
 
     def as_dict(self) -> dict:
         return dataclasses.asdict(self)
@@ -284,28 +314,95 @@ def halt_notice(build: str, reason: str, options, pr_url: str, owner: str = "ved
     return "\n".join([*lines, pr_url])
 
 
-def answer_of(p: Pull, owner: str) -> tuple[str | None, list[str]]:
-    """(the founder's latest valid answer, or None; every ignored /answer, as a log line)."""
-    letter, ignored = None, []
+def _founder_answer(p: Pull, owner: str) -> tuple[dict | None, str | None, list[str]]:
+    """(the comment holding the founder's latest valid answer, its letter, every ignored one)."""
+    chosen, letter, ignored = None, None, []
     lettered = branch_ops.lettered(p.options)
     for c in sorted(p.answers, key=lambda c: c.get("created_at") or ""):
-        found = ANSWER.fullmatch((c.get("body") or "").strip())
+        body, at = (c.get("body") or "").strip(), c.get("created_at") or ""
+        found, short = ANSWER.fullmatch(body), ONE_LETTER.fullmatch(body)
+        said = (found.group(1) if found else (short.group(1) or short.group(2)) if short else "").lower()
         why = None
-        if found is None:
+        if not said:
             why = "not '/answer <letter>' alone"
         elif c.get("login") != owner or c.get("association") != "OWNER":
             why = "not the owner"
         elif p.state != "halted":
             why = f"{p.build} is not halted"
-        elif (c.get("created_at") or "") <= p.head_date:
+        elif at <= p.head_date:
             why = "written before the halt's head commit"
-        elif ord(found.group(1).lower()) - ord("a") >= len(lettered):
-            why = f"there is no option ({found.group(1).lower()})"
+        elif short and not (p.alerted_at and at > p.alerted_at):
+            why = "one letter alone counts only after an alert"
+        elif ord(said) - ord("a") >= len(lettered):
+            why = f"there is no option ({said})"
         if why:
             ignored.append(f"ignored /answer from {c.get('login')} ({c.get('association')}) on #{p.number}: {why}")
         else:
-            letter = found.group(1).lower()
-    return letter, ignored
+            chosen, letter = c, said
+    return chosen, letter, ignored
+
+
+def _director_answer(p: Pull, director: bool) -> str | None:
+    """B04B: the director's letter: only with DIRECTOR on, on a level 1-2 halt, for this head."""
+    if not director or p.state != "halted" or p.halt_level > 2:
+        return None
+    count = len(branch_ops.lettered(p.options))
+    letters = [m["letter"] for m in p.director_answers
+               if m.get("head") == p.head and ord(m["letter"]) - ord("a") < count]
+    return letters[-1] if letters else None
+
+
+def answer_of(p: Pull, owner: str, director: bool = False) -> tuple[str | None, list[str]]:
+    """(the latest valid answer, or None; every ignored /answer, as a log line). The founder's
+    own answer always wins over the director's on the same head (B04B)."""
+    _, letter, ignored = _founder_answer(p, owner)
+    return letter or _director_answer(p, director), ignored
+
+
+def _letter(p: Pull, facts: Facts) -> tuple[str | None, str | None]:
+    """(the answer, who gave it)."""
+    _, letter, _ = _founder_answer(p, facts.owner)
+    if letter:
+        return letter, "founder"
+    letter = _director_answer(p, facts.director)
+    return letter, "director" if letter else None
+
+
+def founder_answers(facts: Facts) -> list[dict]:
+    """B04B: each halt the founder has answered, for the alert's data."""
+    out = []
+    for p in facts.pulls:
+        comment, letter, _ = _founder_answer(p, facts.owner)
+        if comment:
+            out.append({"build": p.build, "head": p.head, "letter": letter,
+                        "at": comment.get("created_at"), "link": comment.get("url")})
+    return out
+
+
+def halt_hard(options, touches) -> tuple[str, ...]:
+    """B04B: the level 3 rules a halt's options reach. A halt's level comes from what an
+    option would change (levels.py): a spec change, that spec's touches; anything else, no
+    path. A touches folder that contains a hard path counts as reaching it."""
+    if not any(o.startswith(SPEC_CHANGE) for o in branch_ops.lettered(options)):
+        return ()
+    out = list(levels.hard_matches(touches))
+    for pattern, reason, why in levels.rules(str(levels.LIST_FILE))[0]:
+        stem = re.split(r"[*?]", pattern)[0]
+        out += [f"{reason}: {t} ({why})" for t in touches or () if stem and "*" in t and levels._glob(t).fullmatch(stem)]
+    return tuple(dict.fromkeys(out))
+
+
+def halt_level(options, touches) -> int:
+    return 3 if halt_hard(options, touches) else 2
+
+
+def _with_the_director(p: Pull, facts: Facts) -> bool:
+    """B04B: this unanswered halt is the director's to answer or to alert the founder about."""
+    if not facts.director or f"halted:{p.head}" in p.notices:
+        return False
+    if facts.now is None or not p.head_date:
+        return True
+    return facts.now - datetime.fromisoformat(p.head_date) < timedelta(hours=DIRECTOR_GRACE_HOURS)
 
 
 def _auto_tick(p: Pull) -> str | None:
@@ -327,7 +424,7 @@ def _halted(p: Pull, facts: Facts) -> Step | None:
                 + "; ".join(_clean(x, OPTION_WORDS) for x in problems)
                 + ". No answer to it will be acted on. Rewrite the options on the branch.\n\n" + p.url)
         return _notice(p, "halt-malformed", f"{p.build}'s halt options are malformed", text=text)
-    letter, _ = answer_of(p, facts.owner)
+    letter, by = _letter(p, facts)
     auto = _auto_tick(p) if letter is None else None
     if auto == "due":
         return Step("DISPATCH", build=p.build, pr=p.number, head=p.head, letter="a", mode="amend-spec",
@@ -337,15 +434,19 @@ def _halted(p: Pull, facts: Facts) -> Step | None:
     if auto == "given-here":
         letter = "a"
     if letter is None:
+        if _with_the_director(p, facts):
+            return None
         text = halt_notice(p.build, p.reason, p.options, p.url, facts.owner)
-        return _notice(p, "halted", f"{p.build} halted", text=text)
+        return _notice(p, "halted", f"{p.build} halted", text=text, options=tuple(branch_ops.lettered(p.options)),
+                       level=p.halt_level)
     option = branch_ops.lettered(p.options)[ord(letter) - ord("a")]
-    step = {"build": p.build, "pr": p.number, "head": p.head, "letter": letter}
+    step = {"build": p.build, "pr": p.number, "head": p.head, "letter": letter, "by": by}
+    who = "the director" if by == "director" else "the founder"
     if option.startswith(REVIEW):
         return Step("CLEAR", **step, review=True,
-                    reason=f"the founder answered ({letter}): send it to review as it stands")
+                    reason=f"{who} answered ({letter}): send it to review as it stands")
     if not option.startswith(SPEC_CHANGE):
-        return Step("CLEAR", **step, reason=f"the founder answered ({letter}), which needs no spec change")
+        return Step("CLEAR", **step, reason=f"{who} answered ({letter}), which needs no spec change")
     if p.spec_pr_state == "merged":
         return Step("CLEAR", **step, spec_pr=p.spec_pr,
                     reason=f"the spec change #{p.spec_pr} for ({letter}) is merged")
@@ -357,7 +458,7 @@ def _halted(p: Pull, facts: Facts) -> Step | None:
                             f"merging; {p.build} stays halted.")
     if f"spec-amend-{letter}:{p.head}" not in p.notices and auto != "given-here":
         return Step("DISPATCH", **step, mode="amend-spec", notice=f"spec-amend-{letter}",
-                    reason=f"the founder answered ({letter}), which needs a spec change")
+                    reason=f"{who} answered ({letter}), which needs a spec change")
     return _notice(p, "spec-amend-missing", f"no spec pull request for ({letter})",
                    text=f"The spec change for option ({letter}) wasn't opened. The run is linked.")
 
@@ -486,12 +587,16 @@ def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
 def _why_waiting(p: Pull, facts: Facts) -> str:
     """B04A: one plain reason for a Claude-built pull request the plan doesn't act on."""
     if p.state == "halted":
-        letter, _ = answer_of(p, facts.owner)
+        letter, _ = _letter(p, facts)
         if letter is None and _auto_tick(p) != "given-here":
+            if _with_the_director(p, facts):
+                return "halted: the director answers it, or alerts the founder"
             return "parked: waiting on the founder's answer"
         if p.spec_pr_state == "open":
             return f"parked: waiting on the founder to merge the spec change #{p.spec_pr}"
         return "halted; its notice is sent"
+    if sync_waits(p, facts.pulls, facts):
+        return LANE_WAIT
     if p.state in REVIEW_READY and p.conflict in CONFLICTS:
         return f"conflicts with v2-build ({p.conflict}); its notice is sent"
     if p.state not in REVIEW_READY:
@@ -517,11 +622,22 @@ def parked(p: Pull, facts: Facts) -> bool:
     answer yet (or its answer's spec change open for the founder to merge); or labelled
     ready-to-merge and not merged. A parked pull request never stops another build starting."""
     if p.state == "halted":
-        letter, _ = answer_of(p, facts.owner)
+        letter, _ = _letter(p, facts)
         if letter is None and _auto_tick(p) != "given-here":
+            if _with_the_director(p, facts) and _auto_tick(p) != "due":
+                return True  # B04B: it waits on the director, and holds no other build
             return any(f"{k}:{p.head}" in p.notices for k in ("halted", "halt-malformed")) and _auto_tick(p) != "due"
         return p.spec_pr_state == "open"
     return p.state in REVIEW_READY and f"ready-to-merge:{p.head}" in p.notices
+
+
+def sync_waits(p: Pull, pulls, facts: Facts) -> bool:
+    """B04B (Codex P2 on #217): ``p`` is a parked Claude pull request with a CHANGELOG conflict
+    and another Claude build holds the lane. Syncing it would unpark it: two in flight."""
+    if p.builder != "claude" or p.conflict != "changelog" or not parked(p, facts):
+        return False
+    return any(q.builder == "claude" and q.number != p.number and q.state != "halted" and not parked(q, facts)
+               for q in pulls)
 
 
 def _record(facts: Facts) -> Step | None:
@@ -586,6 +702,38 @@ def _resolve(p: Pull) -> Step | None:
                        "review of the head has no P0/P1, or accepted by the founder in the thread")
 
 
+def failed_run_text(run: Mapping, owner: str) -> str:
+    """B04B: the alert for a run that failed and can't be retried again, in plain words."""
+    title = str(run.get("title") or "")
+    build = re.search(r"\bB\d+[A-Z]?\b", title)
+    about = f" for {build.group(0)}" if build else ""
+    again = "GitHub refused to run it again" if run.get("refused") else "it failed again after one retry"
+    return (f"@{owner} The {run['workflow']} run{about} failed and {again}. The step that failed: "
+            f"{_clean(run.get('step') or 'unknown', 15)}. Its last error: {_clean(run.get('error') or 'none printed', 35)}. "
+            f"Nothing else has stopped. {run.get('url') or ''}").rstrip()
+
+
+def _failed_run(run: Mapping, facts: Facts) -> Step | None:
+    """B04B: a failed automation run is re-run once, then the founder is told, once per run id."""
+    head = hashlib.sha1(f"run|{run['id']}".encode()).hexdigest()
+    if run["attempt"] > 1 or run["refused"]:
+        if f"run-failed:{head}" in facts.loop_notices:
+            return None
+        return Step("NOTIFY", mode=run["workflow"], head=head, notice="run-failed", level=2,
+                    reason=f"{run['workflow']} run {run['id']} failed after its one retry",
+                    text=failed_run_text(run, facts.owner))
+    if run["rerun"]:
+        return None  # asked for already; GitHub hasn't finished it
+    return Step("RERUN", mode=run["workflow"], head=head, notice="run-rerun", run=run["id"], level=1,
+                reason=f"{run['title'] or run['workflow']} failed ({run.get('step') or 'unknown step'}); re-run once")
+
+
+def _limited(facts: Facts) -> bool:
+    """B04B: Claude is at its usage limit now."""
+    return bool(facts.claude_until) and (
+        facts.now is None or datetime.fromisoformat(facts.claude_until) > facts.now)
+
+
 def _loop_notices(facts: Facts) -> list[Step]:
     """B04A: notices that belong to no pull request, on the chronos-loop issue, once each."""
     out = []
@@ -598,9 +746,16 @@ def _loop_notices(facts: Facts) -> list[Step]:
                         reason="the Codex runner reported an error",
                         text=f"@{facts.owner} The Codex runner on the VPS reported a problem"
                              f"{' with ' + build if build else ''}: {alert.get('text', '')}"))
+    for run in facts.failed_runs:
+        step = _failed_run(run, facts)
+        if step is not None:
+            out.append(step)
     if not facts.base_run and facts.base_head:
         out.append(Step("WAKE", mode="v2", head=facts.base_head, level=1,
                         reason="v2-build's head has no v2 run (a merge made with GITHUB_TOKEN starts none)"))
+    elif facts.base_red and facts.base_rerun:
+        out.append(Step("RERUN", mode="v2", head=facts.base_head, notice="base-rerun", run=facts.base_rerun, level=1,
+                        reason="v2 on v2-build failed on a known transient error; re-run once before any red notice"))
     elif facts.base_red and facts.base_head and f"base-red:{facts.base_head}" not in facts.loop_notices:
         out.append(Step("NOTIFY", head=facts.base_head, notice="base-red",
                         reason="v2 on v2-build is red",
@@ -653,8 +808,12 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
     codex_lane = any(p.builder != "claude" and p.state == "building" for p in facts.pulls)  # the same for Codex
     for s in steps:
         claude_pull = s.pr in by_pr and by_pr[s.pr].builder == "claude"
-        who = f"#{s.pr} {s.build}" if s.pr is not None else f"{s.build}"
-        if facts.agent_build_active and (s.kind == "DISPATCH" or (s.kind == "CLEAR" and claude_pull)):
+        who = f"#{s.pr} {s.build}" if s.pr is not None else f"{s.build or s.mode}"
+        agent_run = s.kind == "DISPATCH" or (s.kind == "RERUN" and s.mode == "v2-agent-build")
+        if agent_run and _limited(facts):
+            waits.append(f"{who}: waits, Claude is at its usage limit until {facts.claude_until}")
+            continue
+        if facts.agent_build_active and (agent_run or (s.kind == "CLEAR" and claude_pull)):
             waits.append(f"{who}: {s.kind.lower()} {s.mode or ''} waits on the v2-agent-build run in "
                          "progress or queued".replace("  ", " "))
             continue
@@ -670,7 +829,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
                 waits.append(f"{who}: clear waits; another Codex build holds the one Codex lane")
                 continue
             codex_lane = True
-        if s.kind == "DISPATCH":
+        if agent_run:
             if dispatched:
                 waits.append(f"{who}: {s.mode} waits; one v2-agent-build dispatch per run")
                 continue
@@ -873,6 +1032,129 @@ def flaky_checks(repo: str, runs: list[dict], read=None) -> tuple[tuple[str, str
     return tuple(out)
 
 
+def director_marks(comments: list[dict], head: str) -> tuple[tuple[dict, ...], str]:
+    """B04B: (the director's answers for ``head``, when the founder was first alerted about it),
+    from github-actions[bot]'s comments only: anyone else's marker is ignored."""
+    answers, alerted = [], []
+    for c in comments:
+        if (c.get("user") or {}).get("login") != NOTICE_AUTHOR:
+            continue
+        body = c.get("body") or ""
+        answers += [{"letter": x, "head": h} for x, h in DIRECTOR_ANSWER.findall(body) if h == head]
+        alerted += [c.get("created_at") or "" for h in DIRECTOR_ALERT.findall(body) if h == head]
+    return tuple(answers), min(alerted, default="")
+
+
+def codex_easier(reviews: list[str], comments: list[str], head: str) -> str | None:
+    """B04B: Codex's "Easier to pass" answer for ``head``: from its reviews of it, or, when it
+    found nothing and so posted none, from its summary comment about it (seen on #226)."""
+    answer = levels.easier_to_pass("\n".join(reviews))
+    if answer is None:
+        for body in comments:
+            found = STATE.search(body)
+            if found and (json.loads(found.group(1)).get("code_review") or {}).get("commit_sha") == head:
+                answer = levels.easier_to_pass(body) or answer
+    return answer
+
+
+def limit_until(text: str | None, now: datetime) -> datetime | None:
+    """B04B: when a vendor's usage limit resets, from its message; LIMIT_WAIT_HOURS from now if
+    it prints no time; None if the text is no usage limit message."""
+    found = LIMIT.search(text or "")
+    if not found:
+        return None
+    text = text[found.start():]
+    epoch = re.match(r"[^\n|]{0,60}\|(\d{10})\b", text)
+    if epoch:
+        return datetime.fromtimestamp(int(epoch.group(1)), UTC)
+    wait = re.search(r"(?:try again|resets?)\D{0,20}in\s+(\d+)\s*(minute|hour|min|h)", text, re.IGNORECASE)
+    if wait:
+        hours = wait.group(2).lower().startswith("h")
+        return now + (timedelta(hours=int(wait.group(1))) if hours else timedelta(minutes=int(wait.group(1))))
+    at = re.search(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*\(?UTC", text, re.IGNORECASE)
+    if at and int(at.group(1)) < 24:
+        hour = int(at.group(1))
+        if at.group(3):
+            hour = hour % 12 + (12 if at.group(3).lower() == "pm" else 0)
+        when = now.astimezone(UTC).replace(hour=hour, minute=int(at.group(2) or 0), second=0, microsecond=0)
+        return when if when > now else when + timedelta(days=1)
+    return now + timedelta(hours=LIMIT_WAIT_HOURS)
+
+
+def vendor_until(log: list[dict], vendor: str) -> str | None:
+    """B04B: the newest logged reset time for ``vendor``, or None."""
+    return next((e.get("until") for e in reversed(log)
+                 if e.get("action") == "vendor-wait" and e.get("item") == vendor), None)
+
+
+def _rerun_ids(log: list[dict], action: str) -> set[str]:
+    return {i for e in log if e.get("action") == action for i in str(e.get("made") or "").split(",")}
+
+
+def run_failure(repo: str, run: int | str) -> tuple[str, str, str]:
+    """B04B: a failed run's (first failed step, last error line, failed jobs' log text)."""
+    jobs = json.loads(_gh("api", f"repos/{repo}/actions/runs/{run}/jobs")).get("jobs") or []
+    bad = [j for j in jobs if j.get("conclusion") not in (None, *PASS)]
+    step = next((s.get("name") or "" for j in bad for s in j.get("steps") or []
+                 if s.get("conclusion") not in (None, *PASS)), "")
+    text = ""
+    for j in bad:
+        try:
+            text += _gh("api", f"repos/{repo}/actions/jobs/{j['id']}/logs")
+        except ChainError:
+            continue  # the log is gone or not there yet: the step's name still says where
+    errors = [e.strip() for e in re.findall(r"##\[error\](.*)", text)]
+    told = [e for e in errors if e and not e.startswith("Process completed with exit code")]
+    return step, (told or errors or [""])[-1], text
+
+
+def failed_runs(repo: str, now: datetime, log: list[dict], workflows=RERUN_WORKFLOWS) -> tuple[dict, ...]:
+    """B04B: the newest run of each title (workflow, mode and build) in ``workflows`` that ended in
+    failure or timed out in the last RERUN_HOURS, and what was already done about it."""
+    asked, refused = _rerun_ids(log, "rerun"), _rerun_ids(log, "rerun-refused")
+    out = []
+    for workflow in workflows:
+        try:
+            got = json.loads(_gh("api", f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=50"))
+        except ChainError as exc:
+            if "404" in str(exc) or "Not Found" in str(exc):
+                continue  # GitHub knows a workflow only once its file has landed
+            raise
+        seen: set[str] = set()
+        for r in sorted(got.get("workflow_runs") or [], key=lambda r: r["id"], reverse=True):
+            title = r.get("display_title") or workflow
+            if title in seen:
+                continue
+            seen.add(title)
+            ended = datetime.fromisoformat(r["updated_at"])
+            if r.get("conclusion") not in ("failure", "timed_out") or now - ended > timedelta(hours=RERUN_HOURS):
+                continue
+            step, error, text = run_failure(repo, r["id"])
+            if step == CHECKS_STEP:
+                continue
+            until = limit_until(text, ended) if step in MODEL_STEPS else None
+            out.append({"id": str(r["id"]), "workflow": workflow.removesuffix(".yml"), "title": title,
+                        "attempt": int(r.get("run_attempt") or 1), "url": r.get("html_url") or "",
+                        "rerun": str(r["id"]) in asked, "refused": str(r["id"]) in refused,
+                        "step": step, "error": error, "until": until.isoformat() if until else None})
+    return tuple(out)
+
+
+def base_transient(repo: str, head: str, log: list[dict]) -> str | None:
+    """B04B: the id of v2's failed run on v2-build's head, if its log holds a known transient
+    line and it was never re-run; else None (a real failure keeps B04A's red rule)."""
+    got = json.loads(_gh("api", f"repos/{repo}/actions/workflows/v2.yml/runs?branch=v2-build&per_page=20"))
+    mine = [r for r in got.get("workflow_runs") or [] if r.get("head_sha") == head]
+    if not mine:
+        return None
+    run = max(mine, key=lambda r: r["id"])
+    if (run.get("status") != "completed" or run.get("conclusion") in PASS or int(run.get("run_attempt") or 1) > 1
+            or str(run["id"]) in _rerun_ids(log, "rerun")):
+        return None
+    text = run_failure(repo, run["id"])[2]
+    return str(run["id"]) if any(line in text for line in TRANSIENT) else None
+
+
 def _gh(*args: str) -> str:
     done = subprocess.run(("gh", *args), capture_output=True, text=True, check=False)
     if done.returncode != 0:
@@ -950,7 +1232,8 @@ def _allowed(entry) -> int:
     return int(getattr(entry, "allowed", None) or entry.ticks or 0)
 
 
-def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "vedantgautam1") -> Pull:
+def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "vedantgautam1",
+          director: bool = False) -> Pull:
     number, head = pr["number"], pr["head"]["sha"]
     raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
               f"repos/{repo}/contents/docs/v2/build/status/{entry.id}.json?ref={head}")
@@ -962,8 +1245,11 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     nodes = review_threads(repo, number)
     answers = tuple(
         {"login": c["user"]["login"], "association": c.get("author_association"),
-         "body": c["body"], "created_at": c["created_at"]}
-        for c in comments if (c.get("body") or "").lstrip().lower().startswith("/answer"))
+         "body": c["body"], "created_at": c["created_at"], "url": c.get("html_url")}
+        for c in comments if (c.get("body") or "").lstrip().lower().startswith("/answer")
+        or ONE_LETTER.fullmatch((c.get("body") or "").strip()))
+    marks, alerted_at = director_marks(comments, head)
+    options = tuple(str(o) for o in status.get("halt_options") or ())
     inline = _items(repo, f"pulls/{number}/comments?per_page=100") if auto_merge else []
     builder = getattr(entry, "builder", "claude")
     codex = codex_state([c["body"] for c in by[CODEX]], head)
@@ -995,7 +1281,8 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
         codex_comments=codex_comments_on(inline, head),
         files=changed_files(repo, number) if auto_merge else None,
         reason=status.get("halt_reason") or "",
-        options=tuple(str(o) for o in status.get("halt_options") or ()),
+        options=options, halt_level=halt_level(options, getattr(entry, "touches", ())),
+        director_answers=marks, alerted_at=alerted_at,
         answers=answers, head_date=when, url=pr.get("html_url", ""),
         builder=builder,
         claude_blocking=claude_blocking_threads(counted) if builder != "claude" else 0,
@@ -1007,9 +1294,11 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
                             and c.get("original_commit_id") == head),
         settled=settled, minor=minor_findings(nodes),
         flaky=flaky_checks(repo, runs) if failed else (),
-        modified_tests=modified, easier=levels.easier_to_pass("\n".join(reviews)),
+        modified_tests=modified,
+        easier=(codex_easier(reviews, [c["body"] for c in by[CODEX]], head) if vendor == "Codex"
+                else levels.easier_to_pass("\n".join(reviews))),
     )
-    letter, _ = answer_of(pull, owner)
+    letter, _ = answer_of(pull, owner, director)
     if letter is None and f"extra-tick:{head}" in pull.notices:
         letter = "a"  # B04A: the script's own answer to a ticks halt
     if letter and pull.state == "halted":
@@ -1112,10 +1401,10 @@ def loop_issue_notices(repo: str) -> frozenset[str]:
     return notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR])
 
 
-def runner_alerts(repo: str, now: datetime, hours: int = 48) -> tuple[dict, ...]:
-    """B04A: the Codex runner's alerts from the decision log on ``chronos-log`` (this month
-    and last), younger than ``hours``. No branch or no file yet: none."""
-    months = {f"{now:%Y-%m}", f"{datetime.fromtimestamp(now.timestamp() - hours * 3600, UTC):%Y-%m}"}
+def recent_log(repo: str, now: datetime, hours: int = 48) -> list[dict]:
+    """The decision log on ``chronos-log`` (this month's file, and last month's when ``hours``
+    reaches into it), oldest first. No branch or no file yet: none."""
+    months = {f"{now:%Y-%m}", f"{now - timedelta(hours=hours):%Y-%m}"}
     out = []
     for month in sorted(months):
         done = subprocess.run(("gh", "api", "-H", "Accept: application/vnd.github.raw+json",
@@ -1127,18 +1416,26 @@ def runner_alerts(repo: str, now: datetime, hours: int = 48) -> tuple[dict, ...]
             raise ChainError(f"the decision log can't be read: {done.stderr.strip()[:200]}")
         for line in done.stdout.splitlines():
             try:
-                entry = json.loads(line)
+                out.append(json.loads(line))
             except json.JSONDecodeError:
                 continue
-            at = entry.get("at") or ""
-            fresh = bool(at) and now.timestamp() - datetime.fromisoformat(at).timestamp() < hours * 3600
-            if entry.get("action") == "alert" and entry.get("actor") == "runner" and fresh:
-                out.append(entry)
-    return tuple(out)
+    return out
+
+
+def runner_alerts(repo: str, now: datetime, hours: int = 48) -> tuple[dict, ...]:
+    """B04A: the Codex runner's alerts from the decision log, younger than ``hours``."""
+    return _alerts_in(recent_log(repo, now, hours), now, hours)
+
+
+def _alerts_in(log: list[dict], now: datetime, hours: int = 48) -> tuple[dict, ...]:
+    def fresh(at: str) -> bool:
+        return bool(at) and now.timestamp() - datetime.fromisoformat(at).timestamp() < hours * 3600
+    return tuple(e for e in log if e.get("action") == "alert" and e.get("actor") == "runner"
+                 and fresh(e.get("at") or ""))
 
 
 def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", auto_merge: bool = False,
-           for_runner: bool = False) -> Facts:
+           for_runner: bool = False, director: bool = False) -> Facts:
     """Every fact ``plan`` needs. ``for_runner`` (B04A): only the open pull requests, which is
     all the Codex runner reads; no records, no next_action for Claude, no v2-build state, no
     notices or alerts. It keeps a busy runner run within the API budget."""
@@ -1154,12 +1451,12 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
         ref = pr["head"]["ref"]
         entry = next((e for e in ladder if not e.gate and ladder.branch_for(e.id) == ref), None)
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
-            p = _pull(repo, pr, entry, auto_merge, owner)
+            p = _pull(repo, pr, entry, auto_merge, owner, director)
             pulls.append(dataclasses.replace(p, conflict=conflict_with_base(repo_dir, ref)))
     nxt: dict = {}
-    who = Facts(halt_open=False, agent_build_active=False, pulls=(), owner=owner)
+    who = Facts(halt_open=False, agent_build_active=False, pulls=(), owner=owner, now=now, director=director)
     if for_runner:
-        return Facts(halt_open=False, agent_build_active=False, pulls=tuple(pulls), owner=owner, now=now)
+        return dataclasses.replace(who, pulls=tuple(pulls))
     held = frozenset(p.build for p in pulls if parked(p, who))  # B04A: waiting only on a person
     own = [p for p in pulls if p.builder == "claude" and p.build not in held]  # B05L: Claude's start
     if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
@@ -1167,12 +1464,18 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
                                  datetime.now(UTC), parked=held).as_dict()
     owners = Path(repo_dir) / ".github/CODEOWNERS"
     green, base_head, base_run, base_red = base_state(repo)
+    log = recent_log(repo, now)
+    failed = failed_runs(repo, now, log)
+    until = max((u for u in (vendor_until(log, "claude"), *(r["until"] for r in failed)) if u),
+                key=datetime.fromisoformat, default=None)
     return Facts(halt_open=False, agent_build_active=active, pulls=tuple(pulls),
                  next_kind=nxt.get("kind"), next_id=nxt.get("id"), next_reason=nxt.get("reason", ""),
                  auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None,
                  merged=merged, record_run_active=record_active, now=now,
                  base_green=green, base_head=base_head, base_run=base_run, base_red=base_red, loop_notices=loop_issue_notices(repo),
-                 alerts=runner_alerts(repo, now), parked_next=tuple(sorted(held)))
+                 alerts=_alerts_in(log, now), parked_next=tuple(sorted(held)),
+                 director=director, claude_until=until, failed_runs=failed,
+                 base_rerun=base_transient(repo, base_head, log) if base_red else None)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1184,20 +1487,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ignore-run", default="", help="this run's id, when run from v2-agent-build")
     parser.add_argument("--auto-merge", default=os.environ.get("AUTO_MERGE", ""),
                         help="the AUTO_MERGE repository variable; only exactly 'on' turns the switch on")
+    parser.add_argument("--director", default=os.environ.get("DIRECTOR", ""),
+                        help="the DIRECTOR repository variable (B04B); only exactly 'on' turns the director on")
     parser.add_argument("--plan", action="store_true", help="print every ready step (B04A), not just the first")
     args = parser.parse_args(argv)
 
     ladder = ladder_mod.load(args.ladder, spec_root=Path(args.ladder).parent)
     facts = dataclasses.replace(
         gather(ladder, Path(args.repo), args.github_repo, args.owner, args.ignore_run,
-               switch_on(args.auto_merge)),
+               switch_on(args.auto_merge), director=switch_on(args.director)),
         owner=args.owner)
     for p in facts.pulls:  # B05M: every ignored /answer is logged, never acted on
         for line in answer_of(p, args.owner)[1]:
             print(line, file=sys.stderr)
     steps = plan(facts)
     if args.plan:  # B04A: every ready step, for v2-loop to carry out in order
-        print(json.dumps({"steps": [s.as_dict() for s in steps], "none": decide(facts).reason if not steps else ""},
+        print(json.dumps({"steps": [s.as_dict() for s in steps], "none": decide(facts).reason if not steps else "",
+                          "answers": founder_answers(facts),
+                          "waits": [{"vendor": "claude", "until": r["until"]} for r in facts.failed_runs if r["until"]]},
                          indent=2))
         return 0
     print(json.dumps(decide(facts).as_dict(), indent=2))

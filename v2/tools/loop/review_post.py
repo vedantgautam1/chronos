@@ -17,6 +17,11 @@ finding. Every finding becomes a comment, and ``merge_blocker`` refuses
 auto-merge on any comment, so a mandatory "what I broke" finding blocked every
 Codex-built pull request.
 
+B04B: on a spec change, or a build that modifies an existing test, the file also has
+``"easier": "no" | "yes" | "unsure"`` (does this make it easier to pass?). Any other value
+refuses the review; the answer is the summary's line ``Easier to pass: <answer>``, which
+chain.py's merge rule reads.
+
 Everything is posted with this workflow's own token, so it is authored by
 github-actions[bot], the only author chain.py believes. A file that fails any
 check -- another head, a head that moved, a severity outside P0-P3, a path
@@ -36,6 +41,7 @@ import sys
 
 SEVERITIES = ("P0", "P1", "P2", "P3")
 BLOCKING = ("P0", "P1")
+EASIER = ("no", "yes", "unsure")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -73,6 +79,8 @@ def validate(data: object, head: str, pr_head: str, files: dict[str, set[int]]) 
         raise ReviewError(f"the file reviews head {data.get('head')!r}, not this run's head {head}")
     if pr_head != head:
         raise ReviewError(f"the pull request's head moved to {pr_head} since the review began")
+    if "easier" in data and data["easier"] not in EASIER:
+        raise ReviewError(f"easier is {data['easier']!r}, not one of {', '.join(EASIER)}")
     findings = data.get("findings")
     if not isinstance(findings, list):
         raise ReviewError("the file has no findings list")
@@ -131,7 +139,8 @@ def plan(findings: list[dict], files: dict[str, set[int]], head: str) -> tuple[d
     return review, loose
 
 
-def summary(findings: list[dict], head: str, model: str, size: str, mutation: dict | None = None) -> str:
+def summary(findings: list[dict], head: str, model: str, size: str, mutation: dict | None = None,
+            easier: str | None = None) -> str:
     blocking = sum(1 for f in findings if f["severity"] in BLOCKING)
     counts = ", ".join(f"{sum(1 for f in findings if f['severity'] == s)} {s}" for s in SEVERITIES)
     line = ""
@@ -140,6 +149,8 @@ def summary(findings: list[dict], head: str, model: str, size: str, mutation: di
         if not mutation["caught_by"]:
             blocking += 1
             line += " That counts as blocking."
+    if easier is not None:
+        line += f"\n\nEasier to pass: {easier}"
     marker = json.dumps({"head": head, "blocking": blocking})
     return (f"Claude review ({model}, for a size {size} build) of {head[:7]}: {counts}. "
             f"{blocking} blocking.{line}\n\n<!-- chronos-claude-review:v1 {marker} -->")
@@ -179,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     for comment in loose:
         _gh("api", "-X", "POST", f"{base}/pulls/{args.pr}/comments", "--input", "-", input=json.dumps(comment))
     _gh("api", "-X", "POST", f"{base}/issues/{args.pr}/comments", "--input", "-",
-        input=json.dumps({"body": summary(findings, args.head, args.tier, args.size, mutation)}))
+        input=json.dumps({"body": summary(findings, args.head, args.tier, args.size, mutation,
+                                               data.get("easier"))}))
     print(f"Posted the Claude review of {args.head[:7]} on #{args.pr}: {len(findings)} finding(s).")
     return 0
 

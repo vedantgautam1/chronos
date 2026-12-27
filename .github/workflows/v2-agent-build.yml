@@ -1,4 +1,6 @@
 name: v2-agent-build
+# B04B: the run's title names the mode and build, so a failed run can be retried and reported by name.
+run-name: v2-agent-build ${{ inputs.mode }} ${{ inputs.build }}
 
 # B05D: start ONE named build from the Actions tab. The Opus builder does it on
 # GitHub's machines under the same rules as any build (CLAUDE.md,
@@ -709,6 +711,11 @@ jobs:
               where (broke), and the id of the test that went red (caught_by). It goes in the
               summary, not in findings. If no test went red, set caught_by to null; the plain
               step then posts the P1 for it.
+            - Only if the pull request changes a spec, or modifies, renames or deletes a test file
+              that exists on v2-build, add "easier": "no", "yes" or "unsure" to that object,
+              answering: does this make it easier for a strategy or a build to pass, or open sealed
+              data? "unsure" when you can't tell. Otherwise leave the field out. Any other value
+              posts nothing. Report a deviation from the merged spec as P1.
             - A plain step posts the file as a review on the pull request; a file naming another
               head, a path outside the diff or another severity posts nothing. Never push, never
               comment, never change a status file or a tick, and edit no file except to break one
