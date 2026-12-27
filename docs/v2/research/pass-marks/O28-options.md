@@ -1,45 +1,94 @@
 # A pass mark that gets stricter with the number of ideas tested (P-28, for O-28)
 
-*Written 27 Dec 2026 for the founder's G2 answer to O-28. A proposal, not a decision: the founder approves one option before build B47 is built. Every option only makes passing harder: each new bar is applied **on top of** the existing ones, never instead of them.*
+*Written 27 Dec 2026; revised the same day after the founder's review (LOND's bar falls below what 1,000 null draws can show; dependence between ideas; plain Sharpe terms). A proposal, not a decision. Every option only adds a bar: the existing criteria all stay.*
+
+**How the choice is made (founder, 27 Dec; V2-D60):** the option is chosen on planted, fake data only (the acceptance test's planted-edge and pure-noise worlds), and locked before any real idea is tested. No switching to an easier option afterwards.
 
 ## The problem
 
-The founder chose no limit on the number of ideas (V2-D60). The edge check's criterion 2 (DSR at honest N) counts the trials **inside one hypothesis**, and the search-fragmentation warning (V2-D31) only adds siblings from the last 90 days, and only as a warning. So the bar for the 500th idea is the same as for the 1st. Test enough unrelated junk and some of it passes by luck. S12's noise test showed the size of the effect: 12 candidates counted together gave 1% false finds; one per family, 28%.
+V2-D60 allows any number of ideas. Criterion 2 (DSR at honest N) counts trials only inside one hypothesis, and the fragmentation check (V2-D31) only warns. So the 500th idea faces the same bar as the 1st, and an endless search passes junk by luck. The sealed look (criterion 6) has no significance bar: 200 trades and net positive after 2× costs.
 
-The sealed look (criterion 6) has no significance bar at all: at least 200 trades, net positive after 2× costs (V2-D38). That is a fair filter for one candidate, but if hundreds of lineages each get their one look, some junk will come out positive by chance.
+## Assumptions behind every number below
 
-## Three options
+- **Research history: 8.25 years** of pre-seal hourly data (2018-01-01 to the seal), as in B48's planted-edge world [Certain — read, B48 spec].
+- **20 variants per idea** (the screen's grid), all counted in that idea's DSR [Guessing: a typical grid].
+- Sharpe is yearly, after 1× costs. Its standard error over T years is √((1 + SR²/2)/T), the usual large-sample formula for an i.i.d. Sharpe ratio [Likely: fat tails and serial dependence make it wider]. So the pass chances are best cases.
+- "Pass chance" is the chance that a strategy with that true Sharpe clears the bar on the research history alone. The sealed look is a separate, later step (last section).
+- **Today's bar** already demands a lot: DSR ≥ 0.95 at 20 variants needs a yearly **Sharpe of about 1.23** over 8.25 years. The null test at p ≤ 0.05 is weaker. So a new bar only matters once it rises above 1.23.
 
-The numbers below are the bar each option sets, computed 27 Dec [Certain — run]. "sd" means standard deviations of the trial Sharpe ratios (what DSR measures against). "p" is the probability of a result at least this good from an idea with no edge.
+## 1. Option B as first written breaks: from which idea
 
-| | **A. One global count (DSR at all-ideas N)** | **B. Online false-discovery control (LOND)** | **C. Alpha spending (family-wise)** |
-|---|---|---|---|
-| How it works | Besides today's DSR inside the hypothesis, compute DSR again with N = **every trial of every idea ever tested** (and the variance of all their Sharpe ratios). Both must reach 0.95. | Each idea, in the order it is tested, gets its own p-value bar α_i from a fixed budget of 5%. Each discovery earns some budget back. Guarantees that, on average, at most 5% of everything ever passed is junk, however many ideas follow. | Like B, but no budget comes back: guarantees that the chance of passing even one junk idea, ever, stays under 5%. |
-| 1st idea | sd bar 0 (as today) | p ≤ 0.0056 | p ≤ 0.030 |
-| 10th | 1.57 sd | p ≤ 0.00041 (0.0016 after 3 passes) | p ≤ 0.0003 |
-| 100th | 2.53 sd | p ≤ 0.00004 | p ≤ 0.000003 |
-| 1000th | 3.26 sd | p ≤ 0.000004 | p ≤ 0.00000003 |
-| Gets stricter | slowly (like the square root of the logarithm of N) | quickly at first, then steadily; eases after discoveries | very quickly; no way back |
-| Guarantee | none formal; the same logic as DSR, and S12's "combined N back to 1%" | formal: false discoveries ≤ 5% on average, for an endless stream (valid when the ideas' p-values are independent; dependent ideas need a stricter variant) | formal and strongest |
-| What it needs | a global trial counter and all trials' Sharpe ratios: Mnemosyne already stores every counted trial (V2-D33) | one p-value per idea (the null benchmark's, B45, or 1 − DSR), and the order ideas were tested in, from Mnemosyne | the same as B |
-| Cost to build | smallest: B47 already computes DSR; one more call | small: about 30 lines and a stored "budget" history | small |
-| Risk | may be too gentle for a truly endless search | very strict for the first ideas: a real edge needs a strong p-value | after a few dozen ideas nothing can pass |
+B45's p-value is `(1 + G + E/2) / (1 + B)`, so with its default B = 1,000 draws the smallest p-value it can return is 1/1001 ≈ 0.001 [Certain — read, B45 spec]. With no idea passed yet:
 
-## The sealed look
-
-Today: at least 200 sealed trades and net positive after 2× costs; no significance bar. The proposal adds one bar that rises with the number of sealed looks taken so far (k, across all lineages): the sealed block's net return after 2× costs, as a t-statistic over its trades, must reach the expected best of k pure-noise looks. That is the same formula as option A, applied to looks instead of trials:
-
-| Sealed looks so far (k) | Bar (t-statistic of sealed net after 2× costs) |
+| Version | Bar falls below 0.001 at |
 |---|---|
-| 1 | 0 (as today: just positive) |
-| 10 | 1.57 |
-| 100 | 2.53 |
-| 1000 | 3.26 |
+| LOND as first written | **idea 4** |
+| LOND after 3 ideas have passed | idea 13 |
+| Reshaped LOND (needed for dependence, §2) | **idea 2** |
+| Alpha spending (option C) | idea 6 |
 
-With 200 trades, a t-statistic of 1.57 means an average net profit per trade of about 0.11 of its standard deviation: reachable by a real edge, rare by luck after many looks. Under option B, the sealed look would instead get its own LOND sequence (its own 5% budget).
+From that idea on, nothing could pass, whatever its edge. So any option on the null test's p-value needs one of these fixes:
+
+**Fix 1: enough draws for the current bar, stopping early when an idea is clearly failing (recommended).** Draw in batches and stop as soon as 10 draws beat the candidate. The p-value is then 10 / (draws so far), the standard sequential Monte Carlo p-value of Besag and Clifford (1991) [Likely: standard, not re-read today]. A junk idea (p near 0.5) stops after about 20 draws. Only an idea near the bar runs up to the cap of 10 ÷ bar draws. The cap keeps the Monte Carlo error small next to the bar. B45's "at least 1,000 draws" is then a floor for ideas that run to the end, and stopping a clearly failing idea early would need a one-line change to the B45/B47 specs, made with the P-28 approval.
+
+Compute, at 5.4 ms per draw (measured 27 Dec on a prototype: 8.25 years of minute bars, 6,000 trades, summed in Decimal as B45 does) [Certain — run, on the prototype, not B45's code, which isn't built]:
+
+| Idea | Reshaped LOND bar | Cap (draws), only for an idea near the bar | Time at the cap, 1 core | On the VPS's 6 cores | A clearly failing idea |
+|---|---|---|---|---|---|
+| 1st | p ≤ 0.0055 | 1,829 | 10 s | 2 s | about 20 draws, under 1 s |
+| 10th | p ≤ 0.00014 | 73,533 | 6.6 min | 1.1 min | under 1 s |
+| 100th | p ≤ 0.0000082 | 1.22 million | 1.8 h | 18 min | under 1 s |
+| 1,000th | p ≤ 0.00000053 | 19 million | 29 h | 4.8 h | under 1 s |
+
+**Fix 2: the p-value from 1 − DSR.** No draws and no compute. But DSR's p-value comes from a normal approximation (with skew and kurtosis terms), which isn't reliable at p-values of one in a million on fat-tailed crypto returns [Likely]. It also tests something else: DSR asks whether the best variant beats luck across variants, and the null asks whether the timing beats random entries. Using it would quietly turn the null test back into a fixed 0.05 check. Not recommended, except as a second bar on top.
+
+## 2. Dependence: our ideas share the same BTC history
+
+**The source:** Zrnic, Ramdas and Jordan, *Asynchronous Online Testing of Multiple Hypotheses*, JMLR 2021, Theorem 4 [Certain — read, arXiv 1812.05068, the HTML version]:
+- (a) "The LOND algorithm satisfies FDR(t) ≤ α for all t under positive dependence (PRDS)."
+- (b) "Reshaped LOND satisfies FDR(t) ≤ α for all t under arbitrary dependence." Its bar is LOND's, divided by the harmonic number H_t = 1 + 1/2 + … + 1/t (the Benjamini–Yekutieli reshaping).
+
+In that paper LOND's bar is α·γ_t·max(passes so far, 1).
+
+**Is our dependence positive (PRDS)?** Not reliably. Two ideas on the same history are often positively related (two trend rules), but a long rule and its short mirror, or a trend rule and a mean-reversion rule, are negatively related. PRDS can't be assumed, so plain LOND's guarantee doesn't hold for us. **Reshaped LOND does**, at the cost of a stricter bar: divided by 2.9 at the 10th idea, 5.2 at the 100th and 7.5 at the 1,000th. All the B numbers here are the reshaped ones.
+
+Option C (alpha spending) rests on the union bound, which holds under any dependence. Option A has no formal guarantee under any dependence.
+
+## 3. In plain terms: the Sharpe each option demands, and the chance a good strategy passes
+
+The bar is the stricter of today's (1.23) and the option's. Research history only; the sealed look is §4. No idea has passed yet in this table, which is B's strictest case.
+
+| Idea | Option | Yearly Sharpe needed | Pass chance, true Sharpe 1.0 | Pass chance, true Sharpe 1.5 |
+|---|---|---|---|---|
+| **1st** | A, B, C (today's bar decides) | 1.23 | 29% | 70% |
+| **10th** | A. Global DSR count | 1.54 | 10% | 47% |
+| | B. Reshaped LOND | 1.27 | 27% | 68% |
+| | C. Alpha spending | 1.23 | 29% | 70% |
+| **100th** | A | 1.77 | 3% | 30% |
+| | B | 1.50 | 12% | 50% |
+| | C | 1.57 | 9% | 44% |
+| **1,000th** | A | 1.97 | 1% | 17% |
+| | B | 1.70 | 5% | 35% |
+| | C | 1.89 | 2% | 22% |
+
+A strategy with a real yearly Sharpe of 1.0 is already more likely to fail than pass on 8.25 years, even under today's bar. That's the price of honest counting on a short history, not something an option can fix.
+
+## 4. The sealed look
+
+Today it has no significance bar. Two ways to make it rise with the number of sealed looks taken so far (k, all lineages); each adds a bar and removes none. Sealed block assumed one year long (it began on 1 Apr 2026).
+
+| Sealed looks so far | **S1. Best of k noise looks** (first proposal): t ≥ | Pass chance, Sharpe 1.0 / 1.5 | **S2. Reshaped budget 0.5/H_k**: p ≤ (t ≥) | Pass chance, Sharpe 1.0 / 1.5 |
+|---|---|---|---|---|
+| 1 | 0 (as today) | 79% / 85% | 0.50 (0) | 79% / 85% |
+| 10 | 1.57 | 32% / 48% | 0.17 (0.95) | 52% / 65% |
+| 100 | 2.53 | 11% / 24% | 0.096 (1.30) | 40% / 55% |
+
+On a block this short, S1 throws away most good strategies by the 10th look. S2 still tightens, holds under any dependence (the same reshaping as §2), and halves the false-pass rate of a junk candidate by the 10th look. Only candidates that already passed the research bar get a sealed look, so k grows slowly.
 
 ## Recommendation
 
-**Option B (LOND), on the null benchmark's p-value, plus the rising sealed-look bar.** It's the only option with a guarantee that holds for an endless stream of ideas, which is exactly what V2-D60 allows, and it eases off when ideas really do pass. Its cost is that the first ideas need a strong result (p ≤ 0.0056 for the first), which suits a strategy that has to beat doubled costs anyway. Option A is the fallback if B proves too strict in the acceptance test's planted-edge cases (step 5): it's the gentlest, and needs the least new code. Option C is too strict to use.
+**Reshaped LOND on the null test's p-value (Fix 1: sequential draws with a cap of 10 ÷ bar), plus S2 for the sealed look.** It's the only option with a guarantee that holds for an endless stream of dependent ideas, and it costs the least power of the three at 100 and 1,000 ideas. Compute stays small: failing ideas stop in under a second, and only an idea near the bar costs minutes to hours.
 
-How it fits: the new bars sit in B47 (criterion 2) and B48 (sealed-look confirm), their numbers in the protected file `v2/config/protected/edge_check.yaml` (P-22a), and the acceptance test gets a known-answer case: 200 pure-noise ideas through the full check pass at most about 5% junk among those passed (B), and a planted edge still passes.
+The final choice between A, B and C is made on planted, fake data only (pure-noise worlds: the share of junk among passes; planted-edge worlds: the share of real edges found), then locked before any real idea is tested.
+
+**Where it goes:** the bars in B47 (criterion 2's companion) and B48 (the sealed confirm); the numbers (α = 0.05, the γ sequence, 0.5 for the sealed look, 10 hits, the cap rule) in the protected file `v2/config/protected/edge_check.yaml` (P-22a). B47's spec halts until P-28 is approved.
