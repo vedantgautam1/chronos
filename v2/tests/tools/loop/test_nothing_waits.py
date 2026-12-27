@@ -420,7 +420,7 @@ def _thread(tid, *, sev="P1", login="chatgpt-codex-connector", outdated=False, r
             "comments": {"nodes": [first, *rest]}}
 
 
-def _canned_pull(monkeypatch, nodes, codex_head=HEAD):
+def _canned_pull(monkeypatch, nodes, codex_head=HEAD, builder="claude", extra=()):
     codex_body = ('<!-- codex-review-state:v1 {"code_review":{"commit_sha":"' + codex_head
                   + '","status":"completed"}} -->')
 
@@ -436,9 +436,9 @@ def _canned_pull(monkeypatch, nodes, codex_head=HEAD):
     monkeypatch.setattr(chain, "_gh", gh)
     monkeypatch.setattr(chain, "_items", lambda repo, path: [
         {"user": {"login": "chatgpt-codex-connector[bot]"}, "body": codex_body,
-         "created_at": "2026-12-26T17:10:00Z"}] if "issues/" in path else [])
+         "created_at": "2026-12-26T17:10:00Z"}, *extra] if "issues/" in path else [])
     monkeypatch.setattr(chain, "review_threads", lambda repo, number: nodes)
-    entry = type("E", (), {"id": "B18", "size": "M", "builder": "claude", "allowed": 3, "ticks": 3})()
+    entry = type("E", (), {"id": "B18", "size": "M", "builder": builder, "allowed": 3, "ticks": 3})()
     return chain._pull("o/r", {"number": 206, "head": {"sha": HEAD}, "html_url": ""}, entry)
 
 
@@ -767,3 +767,32 @@ def test_a_resumed_build_with_no_pull_request_gets_one(open_prs, created):
 
     cr._open_pr(cr.Work("ROUND", "resume", "B98", "build", new=False), gh, "B98", BRANCH)
     assert any(a[:2] == ("pr", "create") for a in calls) is created
+
+
+def test_an_accepted_claude_finding_settles_the_review_for_the_runner_too(monkeypatch):
+    """Codex P2 on #217: on a Codex-built pull request, the founder's "accepted" on a Claude P1
+    settles the review marker as well, so the runner doesn't spend a tick changing accepted code."""
+    claude_p1 = {"id": "T9", "isResolved": False, "isOutdated": False, "path": "v2/src/x.py", "line": 3,
+                 "comments": {"nodes": [{"author": {"login": "github-actions"}, "body": "**[P1]** a finding"},
+                                        {"author": {"login": "vedantgautam1"}, "body": "accepted, as specced"}]}}
+    marker = {"user": {"login": "github-actions[bot]"}, "created_at": "2026-12-26T17:20:00Z",
+              "body": '<!-- chronos-claude-review:v1 {"head": "' + HEAD + '", "blocking": 1} -->'}
+    p = _canned_pull(monkeypatch, [claude_p1], builder="codex", extra=(marker,))
+    assert p.settled == ("T9",) and p.claude_blocking == 0 and p.claude_review == "completed"
+    assert cr.work_for((p,), {}, frozenset()).mode != "fix-review"
+    unsettled = dict(claude_p1, comments={"nodes": claude_p1["comments"]["nodes"][:1]})
+    q = _canned_pull(monkeypatch, [unsettled], builder="codex", extra=(marker,))
+    assert q.claude_review == "blocking=1" and cr.work_for((q,), {}, frozenset()).mode == "fix-review"
+
+
+def test_two_answered_claude_halts_clear_one_at_a_time():
+    """Codex P2 on #217: two Claude CLEARs in one plan would leave two Claude builds building,
+    and the next run's next_action raises LoopError. The second waits for the lane."""
+    def answered(number, build):
+        return pull(number=number, build=build, state="halted", options=("Carry on.",),
+                    head_date="2026-12-26T10:00:00Z",
+                    answers=({"login": "vedantgautam1", "association": "OWNER", "body": "/answer a",
+                              "created_at": "2026-12-26T11:00:00Z"},))
+    steps, waits = chain._plan(facts(answered(5, "B15"), answered(6, "B16")))
+    assert [s.kind for s in steps].count("CLEAR") == 1
+    assert any("one Claude lane" in w for w in waits)

@@ -647,6 +647,9 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
         waits.append(f"the ladder: next_action {facts.next_kind} {facts.next_id or ''} {facts.next_reason}".rstrip())
     out: list[Step] = []
     dispatched = merged = False
+    # One Claude build building at a time: a CLEAR or a new start takes the lane (Codex P2 on #217).
+    # A halted build doesn't hold it; it is what a CLEAR brings back.
+    lane = any(p.builder == "claude" and p.state != "halted" and not parked(p, facts) for p in facts.pulls)
     for s in steps:
         claude_pull = s.pr in by_pr and by_pr[s.pr].builder == "claude"
         who = f"#{s.pr} {s.build}" if s.pr is not None else f"{s.build}"
@@ -654,6 +657,13 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
             waits.append(f"{who}: {s.kind.lower()} {s.mode or ''} waits on the v2-agent-build run in "
                          "progress or queued".replace("  ", " "))
             continue
+        takes_lane = (s.kind == "CLEAR" and claude_pull) or (
+            s.kind == "DISPATCH" and s.mode == "build" and s.pr is None and s.build == facts.next_id)
+        if takes_lane:
+            if lane:
+                waits.append(f"{who}: {s.kind.lower()} waits; another Claude build holds the one Claude lane")
+                continue
+            lane = True
         if s.kind == "DISPATCH":
             if dispatched:
                 waits.append(f"{who}: {s.mode} waits; one v2-agent-build dispatch per run")
@@ -982,8 +992,11 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
         options=tuple(str(o) for o in status.get("halt_options") or ()),
         answers=answers, head_date=when, url=pr.get("html_url", ""),
         builder=builder,
-        claude_review=claude_review,
         claude_blocking=claude_blocking_threads(counted) if builder != "claude" else 0,
+        # Settled Claude findings settle the review too, so the runner (which reads this marker) and
+        # the plan agree: no fix-review round on accepted code (Codex P2 on #217).
+        claude_review=("completed" if builder != "claude" and settled and claude_review.startswith("blocking=")
+                       and not claude_blocking_threads(counted) else claude_review),
         claude_comments=sum(1 for c in inline if (c.get("user") or {}).get("login") in BOT_LOGINS
                             and c.get("original_commit_id") == head),
         settled=settled, minor=minor_findings(nodes),
