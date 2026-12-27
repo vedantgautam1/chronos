@@ -159,6 +159,7 @@ Rows 4, 6, 7, 9, 12, 20 and 21 are the "one fixture that only this criterion cat
 Evidence for C4–C6, the warnings, end-to-end worlds (B48) · the basis check (proposal P-15, not yet accepted by the founder) · choosing the neighbourhood rule (B52, B53).
 
 ## Halt if
+- **P-28 isn't approved** (V2-D60, the founder, 27 Dec): before writing any code, read `docs/v2/CHRONOS_V2.md` §12. If P-28's status doesn't say the founder approved one option, halt at once with no commits but the status file. The pass mark that tightens with the total number of ideas (and the sealed-look bar in B48) must be settled before this build, and its approval will amend this spec.
 - The protected file would need a key not in the table above.
 - B46's `sealed_look` table can't take the foreign key and trigger without changing B46's migration (then the design needs the founder).
 - The size budget won't hold (propose: `gather.py` and `run.py` move to a follow-up build).
