@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27 Dec 2026 — Gate G2: the foundations audited; the write-up
+
+By the auditor, a session that built and reviewed nothing in the phase. Documents only. Report: `docs/v2/build/gates/G2-report.md`, with every rule-file change (`G2-rule-changes.md`) and every sabotage survivor (`G2-sabotage.md`).
+
+- **Held:** G1's 416 tests from `main`'s own copy on today's code; v1's 315; the statistics against four papers, statsmodels and scipy; v2 bit for bit equal to v1 on fresh inputs; B21's 288 rows rebuilt from the raw prices; the seal; one run of the whole path on real data.
+- **Broke:** the move of `main` fails `frozen_files` (O-29); the data door marks a short read complete (O-30); most refusals of bad input have no test; the automation acts partly through the founder's account (V2-D53 not done); the level 3 list omits the fee files and the statistics code (O-31); `earlier-tests` was taken off `v2-build`'s required checks for 25 minutes on 21 Dec and that was not recorded.
+- **`CHRONOS_V2.md`:** §1, §2 and §12 brought up to date. Nothing added to §10. Next proposal P-28, next open question O-32.
+- **Also:** four traps in `BUILD_NOTES.md`; the Bitstamp licence in `COMPONENTS.md`; the new folders in `CODEBASE.md`; the empty actuals in `LEDGER.md`, and B10's merge date.
+
+---
+
 ## 27 Dec 2026 — B04D: CI uses the runner's own PostgreSQL 16, no registry pull
 
 On the founder's instruction (27 Dec): fix the Postgres outage at its source, first. `v2` tests, `v2-guards` earlier-tests and `v2-agent-build` run on `ubuntu-24.04` and start its built-in PostgreSQL 16.16 instead of pulling `public.ecr.aws/docker/library/postgres:16` on every run (which refused for hours on 26–27 Dec). Pinned, because `ubuntu-latest` (26.04) has PostgreSQL 18. No test changed; 1724 passed before and after. Report: `docs/v2/build/reports/B04D.md`.
