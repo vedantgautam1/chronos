@@ -237,6 +237,10 @@ if mode == "halt-leftover":
     (wt / ".codex-steps.json").write_text(json.dumps({"steps": [
         {"subject": "B98: halt for the costs/ conflict", "paths": ["docs/v2/build/status/B98.json"]}]}))
 elif mode == "usage":
+    import subprocess
+    seen = subprocess.run(["git", "-C", str(wt), "ls-remote", "origin", "refs/heads/claude/b98"],
+                          capture_output=True, text=True).stdout
+    (wt.parent / "seen-during-round.txt").write_text(seen)
     print("ERROR: You've hit your usage limit. Try again in 42 minutes.")
     sys.exit(1)
 elif mode == "envfail":
@@ -329,6 +333,19 @@ def test_a_usage_limit_uses_no_tick_pushes_nothing_and_waits_for_the_reset(world
     assert remote_log(origin) == ["B98: claim, status building"], "no tick was pushed"
     assert json.loads(git(origin, "show", f"{BRANCH}:{STATUS}"))["ticks"] == 1
     assert 41 * 60 <= cr.usage_waiting(work) <= 42 * 60
+    assert alerts(origin)[-1]["kind"] == "usage-limit"
+
+
+def test_a_new_builds_claim_is_published_before_codex_runs_and_withdrawn_if_no_tick_is_used(world):
+    """Codex P2 on #217: while Codex works on a new build, its branch must exist, or the other
+    builder's touches-overlap check can't see it. A round that then uses no tick leaves no branch."""
+    origin, work, run = world
+    git(work, "checkout", "-q", "--detach", "origin/v2-build")
+    git(work, "push", "-q", "origin", f":{BRANCH}")
+    git(work, "branch", "-q", "-D", BRANCH)
+    assert run("usage", new=True) is False
+    assert "refs/heads/claude/b98" in (work.parent / "seen-during-round.txt").read_text()
+    assert git(origin, "ls-remote", ".", f"refs/heads/{BRANCH}") == "", "the claim is withdrawn"
     assert alerts(origin)[-1]["kind"] == "usage-limit"
 
 
@@ -638,13 +655,14 @@ def dry(tmp_path):
     bin_dir.mkdir()
     for name in ("gh", "uv", "python3"):
         (bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\n'
-                                    'case "$*" in *"issue list"*) echo 41;; esac\nexit 0\n')
+                                    'case "$*" in *"issue list"*) echo 41;; '
+                                    f'*sys.executable*) echo "{bin_dir}/python3";; esac\nexit 0\n')
         (bin_dir / name).chmod(0o755)
     (bin_dir / "git").write_text("#!/bin/sh\nexit 0\n")
     (bin_dir / "git").chmod(0o755)
     loop = tmp_path / "v2/tools/loop"
     loop.mkdir(parents=True)
-    for name in ("branch_ops.py", "lock.py"):
+    for name in ("branch_ops.py", "lock.py", "levels.py", "level3.yaml"):
         (loop / name).write_text("")
 
     def run(steps):
@@ -694,3 +712,44 @@ def test_every_step_is_logged(dry):
     steps = plan(facts(codex_pull(8, "B21"), codex_pull(9, "B22")))
     lines = dry(steps)
     assert sum("levels.py log" in x for x in lines) == len(steps)
+
+
+def test_lifting_the_emergency_stop_wakes_an_idle_runner():
+    """Codex P1 on #217: the open chronos-halt issues are always among the idle reads, so
+    closing one changes the fingerprint even with no Codex pull request open."""
+    assert cr.HALT_READ in cr.idle_reads({})
+    assert cr.HALT_READ in cr.idle_reads({"watch": [[7, HEAD]]})
+
+
+def test_an_environment_refusal_is_looked_at_again_on_the_next_look(tmp_path, monkeypatch):
+    repo = tmp_path / "runner" / "repo"
+    repo.mkdir(parents=True)
+    remembered = []
+    monkeypatch.setattr(cr, "remember", lambda *a, **k: remembered.append(a))
+    monkeypatch.setattr(cr, "alert", lambda *a, **k: True)
+    monkeypatch.setattr(cr, "sandbox_status", lambda r: "ok")
+    monkeypatch.setattr(cr.ladder_mod, "load", lambda *a, **k: None)
+    monkeypatch.setattr(cr.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess([], 1, stdout="Not logged in", stderr=""))
+    args = cr.argparse.Namespace(ladder="x", github_repo="o/r", owner="f")
+    for halt_open, want in ((False, 0), (True, 1)):
+        remembered.clear()
+        monkeypatch.setattr(cr.chain, "gather", lambda *a, h=halt_open, **k: Facts(
+            halt_open=h, agent_build_active=False, pulls=()))
+        assert cr._full_run(repo, args) == 0
+        assert len(remembered) == want
+
+
+@pytest.mark.parametrize(("files", "want"), [
+    ([{"filename": "v2/tests/stats/test_a.py", "status": "modified"}], ("v2/tests/stats/test_a.py",)),
+    ([{"filename": "v2/tests/stats/test_a.py", "status": "removed"}], ("v2/tests/stats/test_a.py",)),
+    ([{"filename": "v2/tests/stats/archived.txt", "previous_filename": "v2/tests/stats/test_old.py",
+       "status": "renamed"}], ("v2/tests/stats/test_old.py",)),
+    ([{"filename": "docs/old_test.py", "previous_filename": "v2/tests/x/test_b.py", "status": "renamed"}],
+     ("v2/tests/x/test_b.py",)),
+    ([{"filename": "v2/tests/stats/test_new.py", "status": "added"}], ()),
+    ([{"filename": "v2/src/x.py", "status": "modified"}], ()),
+])
+def test_a_renamed_test_counts_by_its_old_path(files, want):
+    """Codex P2 on #217: moving a test away can't skip "Easier to pass: no"."""
+    assert chain.modified_tests(files) == want

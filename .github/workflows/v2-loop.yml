@@ -187,7 +187,10 @@ jobs:
           url="${PUSH_URL:-https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${R}.git}"
           git remote add loop-push "$url"
           lib=$(mktemp -d "$RUNNER_TEMP/branch-ops.XXXXXX")
-          cp v2/tools/loop/branch_ops.py v2/tools/loop/lock.py "$lib/"
+          # levels.py and its list too, with v2-build's interpreter: branch_ops.py leaves a
+          # build branch checked out, which may predate them (Codex P2 on #217).
+          cp v2/tools/loop/branch_ops.py v2/tools/loop/lock.py v2/tools/loop/levels.py v2/tools/loop/level3.yaml "$lib/"
+          py=$(cd v2 && uv run -q python -c 'import sys; print(sys.executable)')
           trap 'git remote remove loop-push 2>/dev/null || true; rm -rf "$lib"' EXIT
           field() { jq -r ".$1 // empty" "$STEP"; }
           log_step() {  # B04A: the decision log; actor script, the step, what it produced, how to undo it
@@ -195,8 +198,7 @@ jobs:
               '{actor: "script", item: (($s[0].build // "") + (if $s[0].pr then " #\($s[0].pr)" else "" end)),
                 level: $s[0].level, reasons: [$s[0].reason], action: $action, made: $made, undo: $undo, run: $run}' \
               > "$RUNNER_TEMP/log.json"
-            uv run -q --project v2 python v2/tools/loop/levels.py log --repo . --remote loop-push \
-              --json "$(cat "$RUNNER_TEMP/log.json")" > /dev/null
+            "$py" -I "$lib/levels.py" log --repo . --remote loop-push --json "$(cat "$RUNNER_TEMP/log.json")" > /dev/null
           }
           loop_issue() {
             gh label create chronos-loop --repo "$R" --color 5319e7 --force > /dev/null
@@ -279,7 +281,7 @@ jobs:
                 jq -c '.minor // [] | .[]' "$STEP" | while read -r f; do
                   jq -nc --arg f "$(jq -r . <<<"$f")" --arg item "$build #$pr" \
                     '{actor: "script", action: "finding-logged", item: $item, level: 1, reasons: [$f], undo: "none needed"}' > "$RUNNER_TEMP/f.json"
-                  uv run -q --project v2 python v2/tools/loop/levels.py log --repo . --remote loop-push --json "$(cat "$RUNNER_TEMP/f.json")" > /dev/null
+                  "$py" -I "$lib/levels.py" log --repo . --remote loop-push --json "$(cat "$RUNNER_TEMP/f.json")" > /dev/null
                 done
                 gh pr merge "$pr" --repo "$R" --squash --match-head-commit "$head"
                 # A merge made with GITHUB_TOKEN starts no workflow: wake what the founder's merge would.

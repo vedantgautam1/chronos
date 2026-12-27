@@ -782,6 +782,24 @@ def _severe(first: dict) -> str | None:
     return None
 
 
+def modified_tests(files: list[dict]) -> tuple[str, ...]:
+    """Existing test files a pull request changes, removes or renames, from GitHub's file list.
+    A rename counts by its old path too, so moving a test away can't skip the review question
+    (Codex P2 on #217)."""
+    def is_test(path: str | None) -> bool:
+        return bool(path) and path.startswith("v2/tests/") and path.endswith(".py")
+
+    out: list[str] = []
+    for f in files:
+        status = f.get("status")
+        if status in ("added", None):
+            continue
+        old = f.get("previous_filename") if status == "renamed" else f.get("filename")
+        if is_test(old):
+            out.append(old)
+    return tuple(out)
+
+
 def settled_threads(nodes: list[dict], vendor: str, owner: str, review_clean: bool) -> tuple[str, ...]:
     """B04A: the ids of unresolved P0/P1 threads by ``vendor`` that are already settled:
     (i) outdated, and that vendor's review of the head reports no P0/P1 (``review_clean``);
@@ -943,8 +961,7 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     states = check_states(runs)
     failed = any(states.get(n) == "fail" for n in REQUIRED_CHECKS)
     records = _items(repo, f"pulls/{number}/files?per_page=100") if auto_merge else []
-    modified = tuple(f["filename"] for f in records if f.get("status") not in ("added", None)
-                     and f["filename"].startswith("v2/tests/") and f["filename"].endswith(".py"))
+    modified = modified_tests(records)
     reviews = [r.get("body") or "" for r in _items(repo, f"pulls/{number}/reviews?per_page=100")
                if (r.get("user") or {}).get("login") in CODEX and r.get("commit_id") == head] if (
         auto_merge and builder == "claude") else [c["body"] for c in by[(NOTICE_AUTHOR,)]

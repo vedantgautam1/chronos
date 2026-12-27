@@ -301,12 +301,16 @@ def _conditional(repo_name: str, path: str, etag: str | None) -> tuple[int, str 
     return (int(found.group(1)) if found else 0), (tag.group(1) if tag else etag)
 
 
+HALT_READ = "issues?labels=chronos-halt&state=open&per_page=100"
+
+
 def idle_reads(state: dict) -> list[str]:
     """B04A: what can change for the runner without moving a ref: for each open Codex-built
     pull request the last full run saw, its head's check runs and the pull request itself
     (a new comment, such as the Claude review, changes it). Every push, merge, lock and halt
-    moves a ref, which ``git ls-remote`` sees."""
-    out = []
+    moves a ref, which ``git ls-remote`` sees. The open ``chronos-halt`` issues are always
+    read, so lifting the emergency stop wakes the runner (Codex P1 on #217)."""
+    out = [HALT_READ]
     for number, head in state.get("watch") or []:
         out += [f"commits/{head}/check-runs?per_page=100", f"issues/{number}"]
     return out
@@ -525,6 +529,8 @@ def run_round(repo: Path, work: Work, *, session: str, spec: str, codex_cmd: lis
     try:
         if not (lock.acquire(f"codex {work.mode}") or lock.take_over(f"codex {work.mode}")):
             raise RunnerError(f"the lock for {build} is held by a live session")
+        if work.new:  # the claim is public while Codex works, so the other builder sees the paths (#217)
+            _push(lock, repo, remote, branch)
         prompt = prompt_for(work, (repo / spec).read_text())
         argv = [a.replace("{worktree}", str(repo)) for a in (codex_cmd or codex_argv(repo))]
         codex_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
@@ -625,7 +631,12 @@ def _reset_to_remote(repo: Path, branch: str, remote: str) -> None:
 def _no_tick(repo: Path, work: Work, remote: str, why: str, kind: str) -> bool:
     """B04A: a round that failed for a usage limit or the environment: nothing pushed, no
     tick used, the founder told."""
-    _reset_to_remote(repo, f"claude/{work.build.lower()}", remote)
+    branch = f"claude/{work.build.lower()}"
+    if work.new:  # the claim pushed for this round only: withdrawn, so nothing of it is left
+        _git(repo, "push", "-q", remote, f":refs/heads/{branch}")
+        _git(repo, "checkout", "-q", "-f", "--detach", f"{remote}/{BASE}")
+        _git(repo, "update-ref", "-d", f"refs/remotes/{remote}/{branch}")
+    _reset_to_remote(repo, branch, remote)
     print(f"{work.build}: no tick used: {why}")
     alert(repo, f"{work.build}'s {work.mode} round didn't run: {why} No tick was used.", build=work.build,
           kind=kind, remote=remote)
@@ -840,9 +851,10 @@ def _full_run(repo: Path, args) -> int:
     why = refusal(os.environ, login.stdout + login.stderr, facts.halt_open, sandbox=sandbox)
     if why:
         print(why)
-        if not facts.halt_open:  # B04A: the environment, told; the emergency stop is the founder's own
+        if facts.halt_open:  # the founder's own stop: idle until the halt issues change (HALT_READ)
+            remember(repo)
+        else:  # B04A: the environment, told, and looked at again on every look until it is fixed
             alert(repo, why, kind="environment")
-        remember(repo)
         return 0
     who = chain.Facts(halt_open=False, agent_build_active=False, pulls=(), owner=args.owner)
     held = frozenset(p.build for p in facts.pulls if chain.parked(p, who))  # B04A
