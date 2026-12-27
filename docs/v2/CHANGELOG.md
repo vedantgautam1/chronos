@@ -20,6 +20,9 @@ Chronos can now replay a market order against synthetic trades, flag insufficien
 volume and summarize slippage by order size. The spread estimate weights each
 change of side by both trades’ combined size. Real venue measurements remain
 pending. B16 and its tests are unchanged. See the [build report](build/reports/B17.md).
+## 26 Dec 2026 — B21 · BTC moves and trading costs
+
+[Bitstamp, not Kraken](research/cost-feasibility/RESULTS.md) reproduces the 2024 hourly audit. Neither nano BTC nor MBT meets the provisional 55% symmetric break-even limit through 24 hours across 2022–2025 at doubled costs with 2, 5 or 10 bps assumed spread and slippage. Recheck after the spike. No strategy trial.
 
 ---
 
