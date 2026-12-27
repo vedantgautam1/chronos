@@ -81,27 +81,30 @@ jobs:
 
   earlier-tests:
     name: earlier-tests (the base's tests, this branch's package)
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        # B05J: the Docker Official Image from its Amazon ECR Public mirror, not
-        # Docker Hub, whose pull failed agent-build #13 (16 Dec). Same image: both
-        # registries served index sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
-        # for postgres:16 that day. It still follows the tag, as before.
-        image: public.ecr.aws/docker/library/postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+    # B04D: pinned, not ubuntu-latest (26.04, whose built-in PostgreSQL is 18):
+    # the tests run against 16. Moving to 26.04 is a decision, not a cleanup.
+    runs-on: ubuntu-24.04
     env:
       TZ: UTC
       CHRONOS2_TEST_DSN: postgresql://postgres@localhost:5432/postgres
     steps:
+      # B04D: the runner's own PostgreSQL 16 (ubuntu-24.04 ships 16.16, service off
+      # until started), not an image pulled from a public registry on every run:
+      # public.ecr.aws answered "Data limit exceeded" for hours on 26-27 Dec, and
+      # Docker Hub failed the same way on 16 Dec (B05J). Trust on localhost, as the
+      # container had (test_postgres_select_1 sends no password). Not 16: fail here.
+      # No '|' anywhere: a frozen test counts piped steps in v2-guards.yml.
+      - name: Start the runner's PostgreSQL 16 (no registry pull)
+        run: |
+          sudo sed -i -E -e 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+127\.0\.0\.1\/32[[:space:]]+)[^[:space:]]+/\1trust/' \
+            -e 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+::1\/128[[:space:]]+)[^[:space:]]+/\1trust/' \
+            /etc/postgresql/16/main/pg_hba.conf
+          sudo systemctl start postgresql.service
+          pg_isready -h localhost -p 5432 -t 60
+          version="$(psql -h localhost -U postgres -tAc 'show server_version')"
+          echo "PostgreSQL $version"
+          case "$version" in 16.*) ;; *) echo "::error::expected PostgreSQL 16, got $version"; exit 1 ;; esac
+
       - name: Check out the pull request with full history
         uses: actions/checkout@v4
         with:

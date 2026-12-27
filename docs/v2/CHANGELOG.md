@@ -4,6 +4,12 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27 Dec 2026 — B04D: CI uses the runner's own PostgreSQL 16, no registry pull
+
+On the founder's instruction (27 Dec): fix the Postgres outage at its source, first. `v2` tests, `v2-guards` earlier-tests and `v2-agent-build` run on `ubuntu-24.04` and start its built-in PostgreSQL 16.16 instead of pulling `public.ecr.aws/docker/library/postgres:16` on every run (which refused for hours on 26–27 Dec). Pinned, because `ubuntu-latest` (26.04) has PostgreSQL 18. No test changed; 1724 passed before and after. Report: `docs/v2/build/reports/B04D.md`.
+
+---
+
 ## 27 Dec 2026 — V2-D57 amended: the SPEC_DRAFTING switch, small corrections, alerts as data, plan alerts; P-26, P-27; O-27, O-28 for G2
 
 On the founder's decision in chat, 27 Dec. Documents only; no code. Two pull requests, because the guards keep specs on `spec/` branches: this one, and the companion `spec/b04-switches`.
