@@ -796,3 +796,34 @@ def test_two_answered_claude_halts_clear_one_at_a_time():
     steps, waits = chain._plan(facts(answered(5, "B15"), answered(6, "B16")))
     assert [s.kind for s in steps].count("CLEAR") == 1
     assert any("one Claude lane" in w for w in waits)
+
+
+def test_two_answered_codex_halts_clear_one_at_a_time():
+    """Codex P2 on #217: the one-build rule holds for Codex clears too."""
+    def answered(number, build):
+        return codex_pull(number, build, state="halted", options=("Carry on.",), head_date="2026-12-26T10:00:00Z",
+                          answers=({"login": "vedantgautam1", "association": "OWNER", "body": "/answer a",
+                                    "created_at": "2026-12-26T11:00:00Z"},))
+    steps, waits = chain._plan(facts(answered(8, "B21"), answered(9, "B17")))
+    assert [s.kind for s in steps].count("CLEAR") == 1
+    assert any("one Codex lane" in w for w in waits)
+
+
+def test_a_no_tick_round_gets_a_retry_time_so_idle_wakes(world):
+    """Codex P2 on #217: an environment fix or a usage reset changes nothing on GitHub, so the
+    idle check must wake by itself: 10 minutes after an environment failure, at the reset after a limit."""
+    _, work, run = world
+    assert run("envfail") is False
+    state = cr.load_state(work)
+    assert 590 <= state["retry_at"] - datetime.now(UTC).timestamp() <= 600
+    refs = subprocess.CompletedProcess([], 0, stdout="abc\trefs/heads/v2-build\n", stderr="")
+    look = {"ls_remote": lambda: refs, "get": lambda path, etag: (304, "W/\"t\"")}
+    cr.idle(work, "o/r", **look)  # reads the fingerprint
+    same = cr.load_state(work)["seen"]
+    future = datetime.now(UTC).timestamp() + 300
+    cr.save_state(work, {**cr.load_state(work), "fingerprint": same, "retry_at": future})
+    assert cr.idle(work, "o/r", **look) is True, "nothing changed and the retry isn't due"
+    cr.save_state(work, {**cr.load_state(work), "retry_at": future - 600})
+    assert cr.idle(work, "o/r", **look) is False, "the retry is due"
+    assert run("usage") is False
+    assert cr.load_state(work)["retry_at"] == cr.load_state(work)["usage_until"]

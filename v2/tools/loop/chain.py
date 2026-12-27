@@ -650,6 +650,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
     # One Claude build building at a time: a CLEAR or a new start takes the lane (Codex P2 on #217).
     # A halted build doesn't hold it; it is what a CLEAR brings back.
     lane = any(p.builder == "claude" and p.state != "halted" and not parked(p, facts) for p in facts.pulls)
+    codex_lane = any(p.builder != "claude" and p.state == "building" for p in facts.pulls)  # the same for Codex
     for s in steps:
         claude_pull = s.pr in by_pr and by_pr[s.pr].builder == "claude"
         who = f"#{s.pr} {s.build}" if s.pr is not None else f"{s.build}"
@@ -664,6 +665,11 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
                 waits.append(f"{who}: {s.kind.lower()} waits; another Claude build holds the one Claude lane")
                 continue
             lane = True
+        if s.kind == "CLEAR" and s.pr in by_pr and not claude_pull:
+            if codex_lane:
+                waits.append(f"{who}: clear waits; another Codex build holds the one Codex lane")
+                continue
+            codex_lane = True
         if s.kind == "DISPATCH":
             if dispatched:
                 waits.append(f"{who}: {s.mode} waits; one v2-agent-build dispatch per run")

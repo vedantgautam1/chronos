@@ -118,6 +118,7 @@ USAGE_LIMIT = re.compile(r"usage limit|rate limit|too many requests|\b429\b|quot
 USAGE_WAIT_SECONDS = 60 * 60   # B04A: a usage limit with no reset time given waits an hour
 ALERT_REPEAT_SECONDS = 24 * 3600  # B04A: the same alert at most once a day
 CLAIM_SECONDS = 3 * 3600       # the ladder's claim_hours: a lock older than this is stale
+ENV_RETRY_SECONDS = 600        # B04A: after an environment failure, look again in 10 minutes even if nothing changed
 API_BUDGET = 1000              # B04A: the runner's REST calls in any hour, 20% of the token's 5,000
 
 
@@ -350,7 +351,9 @@ def idle(repo: Path, repo_name: str, now: datetime | None = None, ls_remote=None
     digest, tags = found
     save_state(repo, {**state, "etags": tags, "seen": digest})
     due = float(state.get("stale_due") or 0)
-    return digest == state.get("fingerprint") and not (due and now.timestamp() >= due)
+    retry = float(state.get("retry_at") or 0)  # a no-tick round's retry time (Codex P2 on #217)
+    return digest == state.get("fingerprint") and not (due and now.timestamp() >= due) \
+        and not (retry and now.timestamp() >= retry)
 
 
 def remember(repo: Path, stale_due: float | None = None, watch=None) -> None:
@@ -359,6 +362,8 @@ def remember(repo: Path, stale_due: float | None = None, watch=None) -> None:
     look reads a different set, so it isn't idle."""
     state = load_state(repo)
     new = {**state, "fingerprint": state.get("seen"), "stale_due": stale_due}
+    if float(state.get("retry_at") or 0) <= datetime.now(UTC).timestamp():
+        new.pop("retry_at", None)  # its retry is this run
     if watch is not None and sorted(map(list, watch)) != sorted(state.get("watch") or []):
         new.update(watch=sorted(map(list, watch)), fingerprint=None)
     save_state(repo, new)
@@ -646,6 +651,11 @@ def _no_tick(repo: Path, work: Work, remote: str, why: str, kind: str) -> bool:
     print(f"{work.build}: no tick used: {why}")
     alert(repo, f"{work.build}'s {work.mode} round didn't run: {why} No tick was used.", build=work.build,
           kind=kind, remote=remote)
+    # Nothing on GitHub changes when the environment is fixed or the limit resets, so the idle
+    # check gets a time to look again (Codex P2 on #217).
+    state = load_state(repo)
+    retry = state.get("usage_until") if kind == "usage-limit" else None
+    save_state(repo, {**state, "retry_at": float(retry or datetime.now(UTC).timestamp() + ENV_RETRY_SECONDS)})
     return False
 
 
