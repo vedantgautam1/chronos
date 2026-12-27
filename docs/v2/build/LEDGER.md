@@ -33,50 +33,50 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05D | A build started from the Actions tab: one workflow runs the Opus builder on GitHub and asks Codex to review | S | 2 | 1 | 2 | 1 — r1: Codex, one P1 (Postgres for the full suite), fixed in round 1 | 112 / 0 (strict; raw 150; the check script is in the report) | none | 2026-12-14 16:14 |
 | B05E | The agent build workflow, fixed from the B19 trial: the workflow, not the builder, waits for green checks, marks the PR ready and asks Codex | M | 2–3 | 1 | 1 | 0 — Codex: one P1 (the workflow token lacks `checks: read`), merged without a fix round; B13's run (#93) then read the checks without error | 277 / 66 (strict; tests: the lock helpers, +66 / −3; the check script is in the report) | none | 2026-12-14 19:45 |
 | B05F | The agent build workflow, fixed from the B13 run: the builder checks its final tree, a fix-checks mode, merges recorded automatically, the lock always released | M | 2–3 | 1 | 1 | 0 — Codex: two P2 (the concurrency group can cancel a pending record run; no LEDGER row for B05F, which made its own record fail), merged without a fix round | 451 / 0 (strict; raw 535; over the M cap of 400, cleared by the founder 15 Dec; the check script is in the report) | none | 2026-12-15 02:33 |
-| B05G | The continuous loop: each step dispatches the next, a 45-minute heartbeat, one build at a time, the founder notified | M | 2–3 | 1 | | | | | 2026-12-16 00:57 |
-| B05H | The loop's merge end: an auto-merge switch (off by default), the record dispatches the next build, the record-merge fixes | M | 2–3 | 1 | | | | | 2026-12-16 01:51 |
-| B05I | v2-agent-build accepts the loop's own dispatch (allowed_bots: github-actions); the merge gate checks both paths of a rename | S | 1–2 | 1 | | | | | 2026-12-16 02:35 |
-| B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | 1–2 | 1 | | | | | 2026-12-16 22:20 |
-| B05K | v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round | M | 2–3 | 1 | | | | | 2026-12-17 00:16 |
-| B05M | A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one | M | 2–3 | 1 | | | | | 2026-12-17 01:00 |
-| B05N | The loop re-dispatches a merge record that never happened (Codex P2 on #95) | S | 1–2 | 1 | | | | | 2026-12-17 17:21 |
-| B05L | Two builders on the ladder: a build is Claude's or Codex's, one in flight each, and the reviewer is always the other vendor | M | 2–3 | 1 | | | | | 2026-12-17 17:57 |
-| B05P | A Claude review mode for Codex-built pull requests: findings posted as a review with severity tags, read by the chain; the review's model follows the build's size | M | 2–3 | 1 | | | | | 2026-12-21 02:28 |
-| B05Q | Codex builds on the VPS: a plain runner does every git step, Codex (ChatGPT sign-in, no API key) only writes code, and never sees a GitHub credential | M | 2–3 | 1 | | | | | 2026-12-21 04:31 |
-| B05R | The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed; the Claude review's mutation evidence moves to its summary | S | 1–2 | 1 | | | | | 2026-12-21 04:49 |
-| B05S | The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository | S | 1–2 | 1 | | | | | 2026-12-21 02:14 |
-| B05T | The Codex runner runs Codex's code only as a third user with no token, no ChatGPT sign-in and no access to the repository: tests, ruff and dependency installs, in a throwaway copy | M | 2–3 | 1 | | | | | 2026-12-21 17:30 |
-| B05U | A commit-msg hook in v2-agent-build keeps the session's Chronos-Role line in the commit's final trailer block, so a halt commit with a co-author line passes the roles guard | S | 1–2 | 1 | | | | | 2026-12-21 17:02 |
-| B05W | A 'Review:' halt answer sends the build to review without a tick, the first round after any answer is never stopped by the tick limit, a ticks halt's 'one more tick' answer can be written, and every halt's options carry the prefix the loop acts on | M | 2–3 | 1 | | | | | 2026-12-22 04:55 |
-| B05V | The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit | M | 2–3 | 1 | | | | | 2026-12-23 17:42 |
-| B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | 1–2 | 1 | | | | | 2026-12-21 23:02 |
-| B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | 1–2 | 1 | | | | | 2026-12-22 15:30 |
+| B05G | The continuous loop: each step dispatches the next, a 45-minute heartbeat, one build at a time, the founder notified | M | 2–3 | 1 | 2 | 2 § | 432 / 201 § | none § | 2026-12-16 00:57 |
+| B05H | The loop's merge end: an auto-merge switch (off by default), the record dispatches the next build, the record-merge fixes | M | 2–3 | 1 | 1 | 1 § | 263 / 104 § | none § | 2026-12-16 01:51 |
+| B05I | v2-agent-build accepts the loop's own dispatch (allowed_bots: github-actions); the merge gate checks both paths of a rename | S | 1–2 | 1 | 1 | 2 § | 8 / 42 § | none § | 2026-12-16 02:35 |
+| B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | 1–2 | 1 | 1 | 1 § | 5 / 33 § | none § | 2026-12-16 22:20 |
+| B05K | v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round | M | 2–3 | 1 | 1 | 1 § | 195 / 271 § | none § | 2026-12-17 00:16 |
+| B05M | A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one | M | 2–3 | 1 | 1 | 1 § | 408 / 316 § | none § | 2026-12-17 01:00 |
+| B05N | The loop re-dispatches a merge record that never happened (Codex P2 on #95) | S | 1–2 | 1 | 1 | 1 § | 87 / 107 § | none § | 2026-12-17 17:21 |
+| B05L | Two builders on the ladder: a build is Claude's or Codex's, one in flight each, and the reviewer is always the other vendor | M | 2–3 | 1 | 1 | 1 § | 93 / 158 § | none § | 2026-12-17 17:57 |
+| B05P | A Claude review mode for Codex-built pull requests: findings posted as a review with severity tags, read by the chain; the review's model follows the build's size | M | 2–3 | 1 | 1 | 2 § | 332 / 179 § | none § | 2026-12-21 02:28 |
+| B05Q | Codex builds on the VPS: a plain runner does every git step, Codex (ChatGPT sign-in, no API key) only writes code, and never sees a GitHub credential | M | 2–3 | 1 | 1 | 3 § | 325 / 197 § | none § | 2026-12-21 04:31 |
+| B05R | The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed; the Claude review's mutation evidence moves to its summary | S | 1–2 | 1 | 1 | 1 § | 66 / 208 § | none § | 2026-12-21 04:49 |
+| B05S | The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository | S | 1–2 | 1 | 1 | 1 § | 38 / 108 § | none § | 2026-12-21 02:14 |
+| B05T | The Codex runner runs Codex's code only as a third user with no token, no ChatGPT sign-in and no access to the repository: tests, ruff and dependency installs, in a throwaway copy | M | 2–3 | 1 | 1 | 1 § | 76 / 241 § | none § | 2026-12-21 17:30 |
+| B05U | A commit-msg hook in v2-agent-build keeps the session's Chronos-Role line in the commit's final trailer block, so a halt commit with a co-author line passes the roles guard | S | 1–2 | 1 | 1 | 1 § | 69 / 146 § | none § | 2026-12-21 17:02 |
+| B05W | A 'Review:' halt answer sends the build to review without a tick, the first round after any answer is never stopped by the tick limit, a ticks halt's 'one more tick' answer can be written, and every halt's options carry the prefix the loop acts on | M | 2–3 | 1 | 3 | 3 § | 198 / 375 § | none § | 2026-12-22 04:55 |
+| B05V | The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit | M | 2–3 | 1 | 1 | 1 § | 0 / 66 § | none § | 2026-12-23 17:42 |
+| B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | 1–2 | 1 | 1 | 1 § | 15 / 163 § | none § | 2026-12-21 23:02 |
+| B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | 1–2 | 1 | 1 | 1 § | 30 / 127 § | none § | 2026-12-22 15:30 |
 | B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | 1–2 | 1 | | | | | |
-| B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | 1–2 | 1 | | | | | 2026-12-23 22:43 |
-| B04A | Nothing waits without a reason: every ready item handled on each wake-up, the loop woken by events, a merge by the loop wakes what the founder's merge would, the level script and level 1 (V2-D57) | M | 2–3 | 2 | | | | | 2026-12-27 02:17 |
+| B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | 1–2 | 1 | 1 | 2 § | 82 / 216 § | none § | 2026-12-23 22:43 |
+| B04A | Nothing waits without a reason: every ready item handled on each wake-up, the loop woken by events, a merge by the loop wakes what the founder's merge would, the level script and level 1 (V2-D57) | M | 2–3 | 2 | 1 | 6 § | 1192 / 786 § | none § | 2026-12-27 02:17 |
 | B04B | The director (V2-D57): the latest Opus decides level 2 in its own lane, picks the strictest workable option, retries each halt a different way, sets a stuck build aside, keeps the gate list, alerts the founder at once for level 3 with a recommendation and once a day for the rest; off by default, and it must pass its exam first | M | 2–3 | 2 | | | | | |
 | B04C | Spec drafting (V2-D57): the latest Opus keeps three finished specs ahead of the builders where gates allow, Codex reviews each once, and the script merges one only when it is not level 3 | M | 2–3 | 2 | | | | | |
-| B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | 1–2 | 1 | | | | | 2026-12-27 08:45 |
+| B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | 1–2 | 1 | 1 | 1 § | 33 / 0 § | none § | 2026-12-27 08:45 |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
-| B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | | | | | 2026-12-15 21:35 |
-| B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | | | | | 2026-12-16 20:15 |
-| B08 | Statistics III: cross-checks against three outside libraries | S | 1–2 | 1 | | | | | 2026-12-16 23:09 |
+| B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | 1 | 1 § | 37 / 79 § | none § | 2026-12-15 21:35 |
+| B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | 1 | 1 § | 59 / 238 § | none § | 2026-12-16 20:15 |
+| B08 | Statistics III: cross-checks against three outside libraries | S | 1–2 | 1 | 2 | 1 § | 0 / 249 § | 1 § | 2026-12-16 23:09 |
 | B09 | Trial store I: Postgres harness, migrations, append-only, audit | M | 2–3 | 1 | 1 | 2 — r1 **PASS**; r2 **PASS** (docs-only sync before merging v2-build) | 220 / 363 (strict; raw 330 / 536) ✦ | none | 2026-12-15 14:58 ✦ |
-| B09A | The migration runner refuses a missing or empty folder, ships its SQL in the package, and requires autocommit | S | 1–2 | 1 | | | | | 2026-12-15 18:11 |
-| B10 | Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N | M | 2–3 | 1 | 2 | | 417 / 477 (strict) | 2 — step 1: B09's two migration tests assumed one migration file; the founder answered (a), spec amended by #139 · finish: code 417 strict lines against the M cap of 400; the founder cleared the overrun after the merge (21 Dec) | 2026-12-17 17:01 |
-| B11 | Trial store III: returns, trades, data footprint, compare guard, seal audit | M | 2–3 | 1 | | | | | 2026-12-23 17:43 |
-| B12 | Data I: bar schema, Parquet store, snapshot hash | M | 2–3 | 1 | 1 | 1 — r1 **PASS** (no blocking finding; 7 non-blocking, 2 for the founder) ¶ | 630 / 811 (raw; strict 393 / 542) | none | 2026-12-01 ¶ |
+| B09A | The migration runner refuses a missing or empty folder, ships its SQL in the package, and requires autocommit | S | 1–2 | 1 | 1 | 2 § | 37 / 110 § | none § | 2026-12-15 18:11 |
+| B10 | Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N | M | 2–3 | 1 | 2 | 1 § | 417 / 477 (strict) | 2 — step 1: B09's two migration tests assumed one migration file; the founder answered (a), spec amended by #139 · finish: code 417 strict lines against the M cap of 400; the founder cleared the overrun after the merge (21 Dec) | 2026-12-21 01:14 (was 2026-12-17 17:01, corrected by the G2 audit from GitHub) |
+| B11 | Trial store III: returns, trades, data footprint, compare guard, seal audit | M | 2–3 | 1 | 1 | 1 § | 532 / 461 § | 1 § | 2026-12-23 17:43 |
+| B12 | Data I: bar schema, Parquet store, snapshot hash | M | 2–3 | 1 | 1 | 1 — r1 **PASS** (no blocking finding; 7 non-blocking, 2 for the founder) ¶ | 630 / 811 (raw; strict 393 / 542) | none | 2026-12-01 14:22 ¶ |
 | B13 | Data II: validate and clean | M | 2–3 | 1 | 2 | 1 — r1 by hand (CI showed `lint` red: two test files' import order, sorted before `clean.py` existed; fixed with `ruff --fix`, no logic change); then Codex, on the founder's request: no findings | 466 / 510 (raw; strict 300 / 311) | none | 2026-12-15 01:48 |
-| B14 | Data III: the data door, seal guard, footprints | M | 2–3 | 1 | | | | | 2026-12-24 00:57 |
-| B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | 1–2 | 1 | | | | | 2026-12-24 18:20 |
-| B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | 2026-12-24 18:36 |
-| B17 | Slippage and spread measurement method | S | 1–2 | 1 | | | | | 2026-12-27 02:26 |
-| B18 | Search-fragmentation warning | M | 2–3 | 1 | | | | | 2026-12-27 00:44 |
+| B14 | Data III: the data door, seal guard, footprints | M | 2–3 | 1 | 1 | 3 § | 214 / 407 § | none § | 2026-12-24 00:57 |
+| B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | 1–2 | 1 | 2 | 4 § | 236 / 328 § | 2 § | 2026-12-24 18:20 |
+| B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | 2 | 1 § | 302 / 185 § | 1 § | 2026-12-24 18:36 |
+| B17 | Slippage and spread measurement method | S | 1–2 | 1 | 3 | 2 § | 135 / 121 § | 2 § | 2026-12-27 02:26 |
+| B18 | Search-fragmentation warning | M | 2–3 | 1 | 3 | 4 § | 278 / 332 § | 2 § | 2026-12-27 00:44 |
 | B19 | Synthetic world generator | S | 1–2 | 1 | 2 | 1 — r1 by hand (CI showed exact-hash parity can't hold across machines; spec amended in #89, parity within 1e-12); then Codex, on the founder's request: no major issues | 445 / 293 (raw; strict 275 / 182; plus a 5.2 MB Parquet oracle, not counted) | none | 2026-12-14 20:37 |
-| B20 | Touchstones as pre-registered fixtures (written down, not run) | M | 2–3 | 1 | | | | | 2026-12-21 23:01 |
-| B21 | Costs vs typical price moves by holding time (P-12) | S | 1–2 | 1 | | | | | 2026-12-27 02:47 |
-| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | 1–2 | 1 | | | | | 2026-12-23 19:13 |
-| **G2** | **Foundations audit (step 2 done)** | gate | — | — | | | | | |
+| B20 | Touchstones as pre-registered fixtures (written down, not run) | M | 2–3 | 1 | 3 | 3 § | 471 / 321 § | 4 § | 2026-12-21 23:01 |
+| B21 | Costs vs typical price moves by holding time (P-12) | S | 1–2 | 1 | 2 | 2 § | 120 / 49 § | 2 § | 2026-12-27 02:47 |
+| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | 1–2 | 1 | 2 | 1 § | 116 / 130 § | 1 § | 2026-12-23 19:13 |
+| **G2** | **Foundations audit (step 2 done)** | gate | — | — | | | | | audit 27 Dec 2026; report on `v2-build` once approved, on `main` after the move |
 | B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | 2–3 | 1 | | | | | |
 | B24 | Criterion (a): match v1's engine; five fill tests on two engines | M | 2–3 | 1 | | | | | |
 | B25 | Criterion (b): our cost model plugged into the engine | S | 1–2 | 1 | | | | | |
@@ -112,6 +112,8 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B53 | Planted-edge calibration: run it, pick the rule by the written criteria | M | 2–3 | 1 | | | | | |
 | B54 | Acceptance report | S | 1–2 | 1 | | | | | |
 | **G5** | **Acceptance test passed (protected)** | gate | — | — | | | | | |
+
+**§ Filled in by the G2 audit (27 Dec 2026), because the record step had left these cells empty.** Ticks and halts are from each build's status file. Review rounds are the number of different commits the other vendor reviewed, counted from GitHub. Lines are added lines in the merge commit that are neither blank nor comments (code: `v2/src`, `v2/tools`, `v2/config`, `v2/migrations`, `.github`), so they read a little higher than a builder's "strict" count, which also leaves out docstrings.
 
 **‡ B01A round 2 found no code defect.** Its one blocking finding was a false statement in the build report — an asserted founder approval that had not been given — plus a CHANGELOG bullet contradicting the report. Both corrected in the review round (`reviews/B01A-r2.md`). The round-1 review file was never committed and is present only as a marked reconstruction (`reviews/B01A-r1.md`); the session that wrote it had no push access. **For P-24:** DeepSeek V4 Pro produced correct code and an inaccurate record — two Opus review rounds against one Opus build. First clean measurement; B02–B06 are all specified `model: opus`, so there is no scheduled second one. The round that cost nothing but paperwork is what V2-D51 now prevents.
 
