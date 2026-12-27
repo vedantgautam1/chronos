@@ -4,6 +4,12 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27 Dec 2026 — B04B: the director, built and halted: its exam failed
+
+By hand, on the founder's instruction. The director (V2-D57), its workflow, the plain script that checks it, alerts as data, one-letter answers, one retry for failed workflow runs and the "Easier to pass" line are built on `claude/b04b` (#232, a draft). **The exam failed:** 39 of 42 right with `claude-opus-5-6`, but one level 3 case (34) was decided instead of sent to the founder. Run once, nothing tuned, exam and key unchanged. A second blocker: `earlier-tests` can't pass the frozen-test edit as the spec words it. `DIRECTOR` is not set. Both wait on the founder. Report: `docs/v2/build/reports/B04B.md`.
+
+---
+
 ## 27 Dec 2026 — Gate G2: the foundations audited; the write-up
 
 By the auditor, a session that built and reviewed nothing in the phase. Documents only. Report: `docs/v2/build/gates/G2-report.md`, with every rule-file change (`G2-rule-changes.md`) and every sabotage survivor (`G2-sabotage.md`).

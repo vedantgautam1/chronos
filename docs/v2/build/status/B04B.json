@@ -1,8 +1,12 @@
 {
   "build": "B04B",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "The director is built, but its exam failed: 39 of 42 right, and it settled one level 3 case itself, a draft proposing a vendor's trading engine, by rejecting the swap instead of asking you. What should change?",
+  "halt_options": [
+    "Teach the director that any draft proposing a level 3 change goes to the founder, add unseen cases first, then rerun the whole exam.",
+    "Spec change: accept the director's answer to case 34 as right, because it refused the engine swap.",
+    "Spec change: finish this build without the director and move the director to its own build."
+  ]
 }
