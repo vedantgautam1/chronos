@@ -4,6 +4,18 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27 Dec 2026 — The founder's G2 answers: V2-D59, V2-D60, V2-D61; P-28
+
+The founder answered three G2 questions in chat on 27 Dec, while the G2 audit was running. Recorded in a separate pull request, merged after the G2 write-up so as not to change what the audit reads (as G1's answers were, #75). Documents only.
+
+- **V2-D59 (answers O-27):** no 4-hour minimum hold; the 15-minute minimum of 16 Nov stays; every idea states, before testing, its expected hold and how it beats the round-trip cost. Revisit at paper trading.
+- **V2-D60 (answers O-28):** no limit on the number of ideas; the pass mark must get stricter with the total number tested, the sealed look included, and may only make passing harder. The founder approves the rule before B47 is built.
+- **P-28:** Claude's proposal for that rule, with three options compared in `docs/v2/research/pass-marks/O28-options.md` (new). Recommendation: online false-discovery control (LOND) plus a sealed-look bar that rises with the number of looks taken.
+- **V2-D61 (answers P-21, amends V2-D30):** the headline recorder only starts after G2, on the current VPS, under its own OS user, with no access to any GitHub token.
+- Counters: next V2-D62, P-29, O-29.
+
+---
+
 ## 27 Dec 2026 — B04D: CI uses the runner's own PostgreSQL 16, no registry pull
 
 On the founder's instruction (27 Dec): fix the Postgres outage at its source, first. `v2` tests, `v2-guards` earlier-tests and `v2-agent-build` run on `ubuntu-24.04` and start its built-in PostgreSQL 16.16 instead of pulling `public.ecr.aws/docker/library/postgres:16` on every run (which refused for hours on 26–27 Dec). Pinned, because `ubuntu-latest` (26.04) has PostgreSQL 18. No test changed; 1724 passed before and after. Report: `docs/v2/build/reports/B04D.md`.
