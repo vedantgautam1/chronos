@@ -37,12 +37,16 @@ The tests were written against 16 (the service image, the cloud's `pg_ctlcluster
 
 1. In each of the three jobs: `runs-on: ubuntu-24.04` (pinned, not `ubuntu-latest`, so the PostgreSQL major version can't move under us; the comment says why and says that a move to 26.04 needs PostgreSQL 16 installed or the tests confirmed on 18 first, which is a decision, not a cleanup); the `services:` block removed; a first step after checkout, **"Start the runner's PostgreSQL 16 (no registry pull)"**:
    ```
-   sudo sed -i -E 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+(127\.0\.0\.1\/32|::1\/128)[[:space:]]+)[^[:space:]]+/\1trust/' /etc/postgresql/16/main/pg_hba.conf
+   sudo sed -i -E -e 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+127\.0\.0\.1\/32[[:space:]]+)[^[:space:]]+/\1trust/' \
+     -e 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+::1\/128[[:space:]]+)[^[:space:]]+/\1trust/' \
+     /etc/postgresql/16/main/pg_hba.conf
    sudo systemctl start postgresql.service
    pg_isready -h localhost -p 5432 -t 60
-   psql -h localhost -U postgres -tAc 'show server_version' | grep -E '^16\.'
+   version="$(psql -h localhost -U postgres -tAc 'show server_version')"
+   echo "PostgreSQL $version"
+   case "$version" in 16.*) ;; *) echo "::error::expected PostgreSQL 16, got $version"; exit 1 ;; esac
    ```
-   The last line fails the job if the server isn't 16. `TZ` and `CHRONOS2_TEST_DSN` stay exactly as they are (`postgresql://postgres@localhost:5432/postgres`).
+   The `case` fails the job if the server isn't 16. No `|` anywhere in the step: the frozen `test_protected_and_workflow.py` counts the piped steps in `v2-guards.yml` (exactly two) and treats any `|` as a pipe. `TZ` and `CHRONOS2_TEST_DSN` stay exactly as they are (`postgresql://postgres@localhost:5432/postgres`).
 2. Nothing else changes: the same steps, the same tests, the same required check names, the same permissions. The other jobs (lint, v1-oracle, guards) don't use a database and keep `ubuntu-latest`.
 3. The two test messages that say "CI: the postgres:16 service" stay: their files are frozen and the hint is still right enough (a PostgreSQL 16 server in CI).
 
