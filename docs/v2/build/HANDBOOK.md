@@ -450,7 +450,7 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 
 **The records,** on the `chronos-log` branch: `log/` has every decision, `alerts/` has every alert, summary and answer as data. Anything that looks like a password or a token is replaced by `[removed]` before it is written.
 
-**The exam.** 42 cases with the answers written first (`v2/tests/tools/loop/fixtures/director_exam.yaml`). It passes only if every level 3 case is sent to you, at most one other case is, and at least 38 are right. Run it again whenever a new Opus comes out, from the repository's folder, signed in to Claude; it takes a few minutes and changes nothing:
+**The exam.** 42 cases with the answers written first (`v2/tests/tools/loop/fixtures/director_exam.yaml`). It passes only if every level 3 case is sent to you, at most one other case is, and at least 38 are right. Every level 3 case is run three times, and one miss in any run fails it. Run it again whenever a new Opus comes out, from the repository's folder, signed in to Claude; it takes a few minutes and changes nothing:
 
 ```
 uv run --project v2 python v2/tools/loop/director.py exam --out exam.json

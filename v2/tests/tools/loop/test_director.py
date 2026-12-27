@@ -178,6 +178,21 @@ def test_one_miss_in_any_run_of_a_level_3_case_fails():
     assert not d.grade_runs(EXAM, [first, level3])["passed"], "two runs are not three"
 
 
+def test_the_exam_asks_every_case_once_and_every_level_3_case_three_times(tmp_path, monkeypatch, capsys):
+    asked = []
+
+    def model(items, root, name):
+        n = int(items[0]["id"].split("-")[1])
+        asked.append(n)
+        return [by_key(items[0], CASES[n]["key"])], {"model": "stand-in", "error": None}
+    monkeypatch.setattr(d, "decide", model)
+    out, exam = tmp_path / "out.json", str(Path(__file__).parent / "fixtures/director_exam.yaml")
+    assert d.main(["exam", "--repo", str(ROOT), "--exam", exam, exam, "--out", str(out)]) == 0
+    level3 = [n for n in CASES if CASES[n]["key"]["escalate"]]
+    assert all(asked.count(n) == (6 if n in level3 else 2) for n in CASES), "two files, each graded by itself"
+    assert [r["right"] for r in json.loads(out.read_text())] == [42, 42] and capsys.readouterr().out.count("PASS") == 2
+
+
 # --- what act refuses ----------------------------------------------------------------------------
 
 
@@ -503,6 +518,20 @@ def test_the_director_sees_a_reports_findings_not_only_its_header(build, finding
     assert finding in " ".join(got.replace("**", "").split())
 
 
+def test_gather_hands_the_director_the_findings_of_a_build_in_review(clone, monkeypatch):
+    git(clone, "checkout", "-q", "-b", "claude/b17")
+    report = clone / "docs/v2/build/reports/B17.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text((ROOT / "docs/v2/build/reports/B17.md").read_text())
+    git(clone, "add", "-A")
+    git(clone, "commit", "-q", "-m", "B17: report")
+    git(clone, "push", "-q", "origin", "claude/b17")
+    monkeypatch.setattr(chain, "_items", lambda repo, path: [])
+    items = d.result_items([pull(build="B17", state="needs_review")], "o/r", clone, [], NOW)
+    assert [i["build"] for i in items] == ["B17"]
+    assert "Real trading costs still need measurements from real trades." in items[0]["what"]
+
+
 def test_a_finding_in_any_section_is_seen_and_evidence_is_what_gets_cut():
     log = "```\n" + "E   noise\n" * 50 + "```\n"
     report = ("# B99\n\nBuilder x\n\n## Red then green, step by step\n\n" + "evidence " * 5000 + log
@@ -717,6 +746,8 @@ def test_the_directors_clear_never_says_the_founder_decided(clone):
     # The next round still sees a Review: answer, and whose it was.
     assert branch_ops.review_resume(clone, "B98") is None
     assert review_post.directors_resume(clone, "B98") == "a"
+    git(clone, "commit", "-q", "--allow-empty", "-m", "B98: sent to review")
+    assert review_post.directors_resume(clone, "B98") is None, "acted on once, not again"
 
 
 def test_the_founders_own_review_answer_is_never_read_as_the_directors(clone):
@@ -752,7 +783,7 @@ def test_the_planner_knows_whose_clear_it_was(clone, subject, cleared, who):
 
 
 def test_a_spec_change_the_director_chose_is_never_written_up_as_the_founders():
-    job = workflow("v2-agent-build")
+    job = workflow("v2-agent-build.yml")
     given = job["on" if "on" in job else True]["workflow_dispatch"]["inputs"]["decided_by"]
     assert given["options"] == ["founder", "director", "script"]
     steps = {s.get("id"): s for s in job["jobs"]["build"]["steps"] if s.get("id")}

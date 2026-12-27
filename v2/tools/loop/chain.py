@@ -111,6 +111,7 @@ import facts as facts_mod
 import ladder as ladder_mod
 import levels
 import next_action
+import review_post
 
 # The guards' CODEOWNERS evaluator (last match wins, an ownerless line removes
 # ownership), loaded from its file: tools/guards is not on this script's path.
@@ -1460,8 +1461,9 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
     held = frozenset(p.build for p in pulls if parked(p, who))  # B04A: waiting only on a person
     own = [p for p in pulls if p.builder == "claude" and p.build not in held]  # B05L: Claude's start
     if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
-        nxt = next_action.decide(ladder, facts_mod.gather(ladder, repo_dir, repo, owner),
-                                 datetime.now(UTC), parked=held).as_dict()
+        loop = facts_mod.gather(ladder, repo_dir, repo, owner)
+        by_director = mark_directors_clears(loop, repo_dir)
+        nxt = whose_clear(next_action.decide(ladder, loop, datetime.now(UTC), parked=held).as_dict(), by_director)
     owners = Path(repo_dir) / ".github/CODEOWNERS"
     green, base_head, base_run, base_red = base_state(repo)
     log = recent_log(repo, now)
@@ -1476,6 +1478,26 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
                  alerts=_alerts_in(log, now), parked_next=tuple(sorted(held)),
                  director=director, claude_until=until, failed_runs=failed,
                  base_rerun=base_transient(repo, base_head, log) if base_red else None)
+
+
+def mark_directors_clears(loop, repo_dir: Path) -> set[str]:
+    """B04B: facts.py knows only the founder's clear (B05W); mark the builds the director's clear
+    set going again too, and name them, so nothing reports the answer as the founder's."""
+    found = set()
+    for name, build in loop.builds.items():
+        subject = facts_mod._git(repo_dir, "log", "-1", "--format=%s",
+                                 f"refs/remotes/origin/claude/{name.lower()}") if build.branch else ""
+        if (subject or "").startswith(f"{name}: {review_post.DIRECTORS_CLEAR}"):
+            loop.builds[name] = dataclasses.replace(build, cleared=True)
+            found.add(name)
+    return found
+
+
+def whose_clear(action: dict, by_director) -> dict:
+    """next_action's words for a cleared build, with the director named where it was the director's."""
+    if action.get("id") not in by_director:
+        return action
+    return {**action, "reason": action["reason"].replace("the founder's answer", "the director's answer")}
 
 
 def main(argv: list[str] | None = None) -> int:

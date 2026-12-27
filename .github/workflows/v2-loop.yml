@@ -271,7 +271,11 @@ jobs:
                 log_step record "v2-record-merge dispatched" "close the record pull request" ;;
               DISPATCH)
                 if [ "$mode" = amend-spec ]; then
-                  gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode=amend-spec -f answer="$letter"
+                  # B04B: who chose it, for the spec's own note: the founder, the director, or this
+                  # script (the one extra tick, the only answer with no "by").
+                  decided_by=$(field by)
+                  if [ "$notice" = extra-tick ]; then decided_by=script; fi
+                  gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode=amend-spec -f answer="$letter" -f decided_by="$decided_by"
                   gh pr comment "$pr" --repo "$R" --body "$(printf 'Writing the spec change for option (%s) of the halt on %s.%s\n\n<!-- chronos-chain:%s:%s -->' \
                     "$letter" "${head:0:7}" "$( [ "$notice" = extra-tick ] && echo ' The script answered: one more tick, once per build (B04A).')" "$notice" "$head")"
                 elif [ "$mode" = review ]; then

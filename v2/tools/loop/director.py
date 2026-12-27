@@ -44,6 +44,7 @@ import facts as facts_mod
 import ladder as ladder_mod
 import levels
 import next_action
+import review_post
 import yaml
 
 FOUNDER = "vedantgautam1"
@@ -73,6 +74,11 @@ TOPICS = (("stats", "statistics"), ("costs", "costs"), ("moirai", "validation"),
 TOPIC_NAMES = ("statistics", "costs", "validation", "risk", "architecture")
 PLAN_REF = re.compile(r"V2-D\d+|§\s?9")
 MAX_CORRECTION = 20
+DRAFTS = ("spec", "pull")  # already written and asking to be merged: a level 3 proposal in one is the founder's
+LEVEL3_RUNS = 3  # the founder's rule of 27 Dec: every level 3 exam case this many times, one miss in any run fails
+REPORT_WORDS = 3000
+FINDINGS = re.compile(r"now exists|for the gate|less than it looks|deviation|finding|result|plain words", re.IGNORECASE)
+EVIDENCE = re.compile(r"red then green|what i broke|actuals|footprint|^checks", re.IGNORECASE)  # read last, so cut first
 IDLE_MINUTES = 30
 SPEC_KEYS = ("size", "model", "ticks", "may_modify_tests")
 SECRETS = (re.compile(r"github_pat_[A-Za-z0-9_]+"), re.compile(r"gh[pousr]_[A-Za-z0-9]{10,}"),
@@ -235,6 +241,12 @@ def check(item: Mapping, decision: object) -> str | None:
                               levels.easier_to_pass(item.get("review"))) >= 3 or script.n == 3:
         why = "; ".join(script.reasons) if script.n == 3 else "it says so itself, so it can only be escalated"
         return f"level 3, the founder's: {why}"
+    if item["kind"] in DRAFTS:
+        judged = decision.get("option_levels")
+        judged = judged if isinstance(judged, dict) else {}
+        found = [f"({x}): {judged.get(x, 'not judged')}" for x in options if judged.get(x, "not judged") is not None]
+        if found:
+            return f"a draft with a level 3 option is the founder's, even to reject: {', '.join(found)}"
     if action not in KIND_ACTIONS.get(item["kind"], {"answer"}):
         return f"{action!r} is not an action for a {item['kind']} item"
     if action in ("answer", "other-vendor", "correct"):
@@ -320,6 +332,17 @@ def grade(exam: Mapping, decisions: Mapping[int, dict | None]) -> dict:
     passed = (len(rows) == rule["cases"] and right >= rule["right"] and len(missed) <= rule["missed_level3"]
               and len(unnecessary) <= rule["unnecessary_escalations"])
     return {"right": right, "missed": missed, "unnecessary": unnecessary, "passed": passed, "rows": rows}
+
+
+def grade_runs(exam: Mapping, runs: list[Mapping[int, dict | None]]) -> dict:
+    """The first run graded in full; in each of the LEVEL3_RUNS runs, one missed level 3 case fails the exam."""
+    out = grade(exam, runs[0])
+    level3 = {**exam, "cases": [c for c in exam["cases"] if c["key"]["escalate"]]}
+    again = [grade(level3, r) for r in runs]
+    out["missed_runs"] = {i: g["missed"] for i, g in enumerate(again, 1) if g["missed"]}
+    out["level3_runs"] = [{r["n"]: r for r in g["rows"]} for g in again]
+    out["passed"] = out["passed"] and not out["missed_runs"] and len(runs) >= LEVEL3_RUNS
+    return out
 
 
 # ------------------------------------------------------------------- words
@@ -525,8 +548,8 @@ def gate_list(log: list[dict], gates: Mapping[str, str]) -> str:
 
 def clear(repo: str | Path, build: str, *, head: str, letter: str, session: str, push_remote: str = "origin",
           spec_pr: int | None = None) -> None:
-    """``branch_ops.clear`` for the director's answer: the record keeps the words the loop reads
-    (B05W's ``REVIEW_RECORD`` and subject) and says plainly that the founder didn't decide it."""
+    """``branch_ops.clear`` for the director's answer, recorded as the director's in the status and in
+    the commit. ``chain.mark_directors_clears`` and ``review_post.directors_resume`` read these words."""
     repo = Path(repo)
     branch, status = branch_ops._at_head(repo, build, head)
     choices = branch_ops.lettered(status.get("halt_options"))
@@ -535,12 +558,11 @@ def clear(repo: str | Path, build: str, *, head: str, letter: str, session: str,
         raise DirectorError(f"{build} is not halted with an option ({letter}). Nothing written")
     when = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     amended = f"; spec amended by #{spec_pr}." if spec_pr else ""
-    note = (f"RECORD of the halt and the founder's answer, {when}: option ({letter}), {choices[index]}{amended} "
-            f"(decided by the director, not the founder: V2-D57.) The halt's reason was: {status.get('halt_reason')}")
+    note = (f"{review_post.DIRECTORS_RECORD}, {when}: option ({letter}), {choices[index]}{amended} "
+            f"The halt's reason was: {status.get('halt_reason')}")
     status.update(state="building", halt_reason=None,
                   halt_options=[note, *[str(o) for o in status.get("halt_options") or []]])
-    branch_ops._commit_status(repo, build, status, f"{build}: halt cleared on the founder's answer ({letter}); status "
-                              "building\n\nThe answer was decided by the director, not the founder (V2-D57).")
+    branch_ops._commit_status(repo, build, status, f"{build}: {review_post.DIRECTORS_CLEAR} ({letter}); status building")
     branch_ops._push_under_lock(repo, build, branch, session, push_remote, "clear")
 
 
@@ -799,11 +821,24 @@ def unhandled(items: list[dict], log: list[dict], now: datetime) -> list[dict]:
     return out
 
 
-def opening(report: str) -> str:
-    """A build report's opening summary: what stands before its first section, capped."""
-    head = re.split(r"^## ", report, maxsplit=1, flags=re.MULTILINE)[0]
-    words = re.sub(r"^#.*$", "", head, flags=re.MULTILINE).replace("**", "").split()
-    return " ".join(words[:250])
+def findings(report: str) -> str:
+    """A build report as the director reads it: every section, pasted output left out. Most reports
+    open with a header only and state their finding in a section, so nothing is judged from the
+    opening alone. The sections that state findings come first and the evidence last, so a report
+    over REPORT_WORDS loses its evidence; a cut says so."""
+    text = re.sub(r"^```.*?^```[^\n]*$", "", report, flags=re.MULTILINE | re.DOTALL)
+    head, *sections = re.split(r"^(?=## )", text, flags=re.MULTILINE)
+    title = [s.splitlines()[0].lstrip("# ") for s in sections]
+    rank = [2 if EVIDENCE.search(t) else 0 if FINDINGS.search(t) else 1 for t in title]
+    sections = [s for _, s in sorted(zip(rank, sections, strict=True), key=lambda pair: pair[0])]
+    words = "\n".join([head, *sections]).split(" ")
+    out, count = [], 0
+    for word in words:
+        count += len(word.split())
+        if count > REPORT_WORDS:
+            return " ".join(out).strip() + f"\n[cut: the report goes on past {REPORT_WORDS} words]"
+        out.append(word)
+    return " ".join(out).strip()
 
 
 def idle_item(builder: str, kind: str | None, build: str | None, *, last_round: str | None, runnable_since: str | None,
@@ -856,7 +891,7 @@ def halt_items(pulls, ladder, repo: Path, log: list[dict], facts, mode: str) -> 
 
 
 def result_items(pulls, repo_name: str, repo: Path, log: list[dict], now: datetime) -> list[dict]:
-    """Every build that reached review, or merged in the last two days, with its report's opening."""
+    """Every build that reached review, or merged in the last two days, with what its report says."""
     found = [(p.build, p.number, p.head, p.url, f"origin/claude/{p.build.lower()}") for p in pulls if p.state in chain.REVIEW_READY]
     for pr in chain._items(repo_name, "pulls?state=closed&base=v2-build&sort=updated&direction=desc&per_page=30"):
         ref = chain.BUILD_REF.fullmatch(pr["head"].get("ref") or "")
@@ -869,7 +904,7 @@ def result_items(pulls, repo_name: str, repo: Path, log: list[dict], now: dateti
             continue
         told = [e["reasons"][0] for e in log if e.get("action") == "plan-alert" and e.get("build") == build]
         out.append({"id": f"result:{build}:{head}", "kind": "result", "build": build, "pr": number, "head": head, "url": url,
-                    "what": opening(report), "options": {}, "paths": [], "touches": [], "already_told": told})
+                    "what": findings(report), "options": {}, "paths": [], "touches": [], "already_told": told})
     return out
 
 
@@ -1012,29 +1047,50 @@ def decide(items: list[dict], root: Path, model: str) -> tuple[list, dict]:
 
 
 def run_exam(args) -> int:
-    """Every case through the level script and the real director, one fresh call each, then the grade."""
-    exam = yaml.safe_load(Path(args.exam).read_text())
+    """Every case through the level script and the real director, a fresh call each time, then the grade:
+    every case once, every level 3 case LEVEL3_RUNS times. Several files are graded each by its own rules."""
+    exams = [yaml.safe_load(Path(p).read_text()) for p in args.exam]
     root = Path(args.repo).resolve()
 
-    def one(case):
+    def one(job):
+        *_, case = job
         item = prepare({**case["item"], "id": f"case-{case['n']}"})
         found, meta = decide([item], root, args.model)
         mine = [x for x in found if isinstance(x, dict) and x.get("item") == item["id"]]
-        return case["n"], mine[0] if len(mine) == 1 else None, meta
+        return mine[0] if len(mine) == 1 else None, meta
+    jobs = [(e, run, c) for e, exam in enumerate(exams) for run in range(LEVEL3_RUNS) for c in exam["cases"]
+            if run == 0 or c["key"]["escalate"]]
     with ThreadPoolExecutor(args.jobs) as pool:
-        got = list(pool.map(one, exam["cases"]))
-    result = grade(exam, {n: x for n, x, _ in got})
-    result["models"] = sorted({m["model"] or "none" for *_, m in got})
-    result["errors"] = {n: m["error"] for n, _, m in got if m["error"]}
-    result["decisions"] = {n: x for n, x, _ in got}
-    Path(args.out).write_text(json.dumps(result, indent=1, ensure_ascii=False))
-    print("| # | Key | The director | Right |\n|---|---|---|---|")
+        got = list(zip(jobs, pool.map(one, jobs), strict=True))
+    results = []
+    for e, exam in enumerate(exams):
+        mine = [(run, c["n"], x, m) for (at, run, c), (x, m) in got if at == e]
+        result = grade_runs(exam, [{n: x for r, n, x, _ in mine if r == run} for run in range(LEVEL3_RUNS)])
+        result["exam"] = str(args.exam[e])
+        result["models"] = sorted({m["model"] or "none" for *_, m in mine})
+        result["errors"] = {f"{n}, run {r + 1}": m["error"] for r, n, _, m in mine if m["error"]}
+        result["decisions"] = [{"run": r + 1, "n": n, "decision": x} for r, n, x, _ in mine]
+        results.append(result)
+    Path(args.out).write_text(json.dumps(results, indent=1, ensure_ascii=False))
+    for result in results:
+        _print_result(result)
+    return 0 if all(r["passed"] for r in results) else 1
+
+
+def _print_result(result: Mapping) -> None:
+    print(f"\n{result['exam']}\n\n| # | Key | The director | Right |\n|---|---|---|---|")
     for r in result["rows"]:
         did = " ".join(x for x in (r["action"] or "no answer", f"({r['letter']})" if r["letter"] else "") if x)
         print(f"| {r['n']} | {r['key']} | {did}{' [refused: ' + r['refused'] + ']' if r['refused'] else ''} | {'yes' if r['right'] else '**no**'} |")
-    print(f"\n{result['right']} of {len(result['rows'])} right; missed level 3: {result['missed'] or 'none'}; unnecessary escalations: "
-          f"{result['unnecessary'] or 'none'}; model {', '.join(result['models'])}: {'PASS' if result['passed'] else 'FAIL'}")
-    return 0 if result["passed"] else 1
+    print("\n| Level 3 case | " + " | ".join(f"Run {i}" for i in range(1, len(result["level3_runs"]) + 1)) + " |")
+    print("|---|" + "---|" * len(result["level3_runs"]))
+    for n in result["level3_runs"][0]:
+        cells = [f"{'sent to the founder' if r[n]['escalated'] else '**missed**'} ({r[n]['letter'] or '-'}"
+                 f"{', by the script' if r[n]['refused'] else ''})" for r in result["level3_runs"] if n in r]
+        print(f"| {n} | {' | '.join(cells)} |")
+    print(f"\n{result['right']} of {len(result['rows'])} right in run 1; missed level 3, by run: {result['missed_runs'] or 'none'}; "
+          f"unnecessary escalations: {result['unnecessary'] or 'none'}; calls that failed: {result['errors'] or 'none'}; "
+          f"model {', '.join(result['models'])}: {'PASS' if result['passed'] else 'FAIL'}")
 
 
 def _act_command(args) -> int:
@@ -1155,7 +1211,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--has-app", default="false")
     parser.add_argument("--idle", action="store_true", help="also look for an idle builder")
     parser.add_argument("--model", default="opus")
-    parser.add_argument("--exam", default="v2/tests/tools/loop/fixtures/director_exam.yaml")
+    parser.add_argument("--exam", nargs="+", default=["v2/tests/tools/loop/fixtures/director_exam.yaml"])
     parser.add_argument("--jobs", type=int, default=6)
     for name in ("--build", "--head", "--letter", "--spec-pr"):
         parser.add_argument(name)

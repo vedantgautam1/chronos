@@ -38,10 +38,13 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 SEVERITIES = ("P0", "P1", "P2", "P3")
 BLOCKING = ("P0", "P1")
 EASIER = ("no", "yes", "unsure")
+DIRECTORS_CLEAR = "halt cleared on the director's answer"  # B04B: what director.clear writes, never "the founder's"
+DIRECTORS_RECORD = "RECORD of the halt and the director's answer (not the founder's, V2-D57)"
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -55,6 +58,25 @@ def _gh(*args: str, input: str | None = None) -> str:
     if done.returncode != 0:
         raise ReviewError(f"gh {' '.join(args[:3])} failed: {done.stderr.strip()[:300]}")
     return done.stdout
+
+
+def directors_resume(repo: str | Path, build: str, ref: str = "HEAD") -> str | None:
+    """B04B: ``branch_ops.review_resume`` for the director's answer: the letter of a ``Review:``
+    option it chose, when its clear is the newest commit but the sync's own merge; else None."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import branch_ops
+
+    log = branch_ops._git(Path(repo), "log", "--first-parent", "-n", "20", "--format=%s", ref, check=False).stdout
+    subject = next((s for s in log.splitlines() if not branch_ops.SYNC_MERGE.match(s)), "")
+    shown = branch_ops._git(Path(repo), "show", f"{ref}:docs/v2/build/status/{build}.json", check=False)
+    if not subject.startswith(f"{build}: {DIRECTORS_CLEAR} (") or shown.returncode != 0:
+        return None
+    try:
+        record = str((json.loads(shown.stdout).get("halt_options") or [""])[0])
+    except ValueError:
+        return None
+    found = re.match(re.escape(DIRECTORS_RECORD) + r", [^:]+:\d{2} UTC: option \(([a-z])\), Review: ", record)
+    return found.group(1) if found else None
 
 
 def right_lines(patch: str) -> set[int]:
@@ -157,6 +179,10 @@ def summary(findings: list[dict], head: str, model: str, size: str, mutation: di
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["directors-resume"]:
+        print(directors_resume(".", argv[1]) or "")
+        return 0
     parser = argparse.ArgumentParser(description="Post the Claude review of a Codex-built pull request.")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--pr", required=True, type=int)
