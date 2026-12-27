@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27 Dec 2026 — V2-D57 amended: the SPEC_DRAFTING switch, small corrections, alerts as data, plan alerts; P-26, P-27; O-27, O-28 for G2
+
+On the founder's decision in chat, 27 Dec. Documents only; no code. Two pull requests, because the guards keep specs on `spec/` branches: this one, and the companion `spec/b04-switches`.
+
+- **`CHRONOS_V2.md` §10, V2-D57:** spec drafting sits behind the repository variable `SPEC_DRAFTING` (unset or `off`: no drafting, an alert naming the cards when a builder has fewer than three specced builds ahead; `review`: Opus drafts, the script checks, Codex reviews once, the founder approves each; `auto`: the same, merging by itself unless level 3). In every mode drafting stops at the next gate and never overwrites the founder's spec. The founder starts on `review`. The director may make small corrections to an approved spec to answer a level 2 halt in every mode; a redraft or a split follows the switch. Every alert and daily summary is also saved as structured data, never with a secret. A result that undermines a locked decision or the current plan reaches the founder at once and stops nothing.
+- **§12:** P-26 (a founder notification app reading those alerts) and P-27 (LangGraph for the research layer only, never the build loop), both potential, not approved, revisited after one real strategy has been tested from start to finish. For G2: O-27 (a minimum hold of about 4 hours) and O-28 (a fixed number of ideas set before research starts). S-INTRADAY stays first and V2-D28 is unchanged; the founder has seen B21's result. Counters: next proposal P-28, next open question O-29.
+- **The companion spec pull request:** B04B and B04C as amended, their ladder and blueprint titles, and the exam's cases 40–42.
+
+---
+
 ## 24 Dec 2026 — B18 build round 3: word-valued settings, on the founder's answer (a)
 
 - **What changed.** Report: `docs/v2/build/reports/B18.md`, "Build round 3". `mnemosyne/lineage.py` now treats a setting whose values are words (e.g. `mode: ["fast", "slow"]`) as overlapping when the two hypotheses share at least one value on it, as the amended spec (#212) says. Number settings keep the lowest-to-highest rule. A string counts as a number only when it is text the store writes for one. A setting that is neither all numbers nor all words, or numbers in one hypothesis and words in the other, is still refused. `COMPONENTS.md` §2's row says so.
