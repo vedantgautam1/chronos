@@ -16,7 +16,15 @@ The founder answered three G2 questions in chat on 27 Dec, while the G2 audit wa
 - **V2-D63 (answers O-14):** one shared sealed look per chain of linked ideas.
 - **P-20, P-23, P-24 closed.**
 - **P-28 revised twice:** LOND's bar falls below B45's smallest p-value (1/1001) from idea 4, so the null test draws sequentially; reshaped LOND (Zrnic, Ramdas and Jordan 2021, Theorem 4b) for dependent ideas; each idea's p-value multiplied by its 20 variants; the standard error corrected to the per-period formula; when an idea counts defined. A simulation on fake data (`simulation-plan.md`, pushed before the run; `p28_sim.py`; `simulation-results.md`) met B's criteria fixed in advance. B47's spec halts until the founder approves P-28 (#230).
-- Counters: next V2-D64, P-29, O-29.
+- **After the G2 write-up merged (#231), the founder's decisions on it, in chat, 27 Dec:**
+  - **V2-D64:** P-28 approved, option B, with the S2 sealed bar and the counting rule; each idea's p-value is multiplied by its actual number of variants, not a fixed 20. Locked.
+  - **V2-D65 (O-29, option a):** `main` moves after B04E, a small founder-run fix build.
+  - **V2-D66 (O-30, option b):** two fix builds: B22A (defects) before B43; B22B (owed tests) alongside B43.
+  - **V2-D67:** V2-D53 now: this Mac logs in as `vedant420420`; the founder replaces the server's and heartbeat's keys.
+  - **V2-D68 (O-31, option a):** the level 3 list adds the fee files, `stats/`, `costs/` and `mnemosyne/` until the acceptance test passes.
+  - O-15 closed ("leave it"); O-22 accepted until G3; P-20 closed because Codex's review stays.
+  - **V2-D61 amended:** B37A comes after B04C (order B04B, B04C, B37A).
+- Counters: next V2-D69, P-29, O-32.
 
 ## 27 Dec 2026 — Gate G2: the foundations audited; the write-up
 

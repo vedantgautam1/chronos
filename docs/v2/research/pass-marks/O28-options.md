@@ -1,5 +1,7 @@
 # A pass mark that gets stricter with the number of ideas tested (P-28, for O-28)
 
+> **Approved 27 Dec (founder): option B, with the S2 sealed bar and the counting rule; p multiplied by the idea's actual number of variants, not a fixed 20. Locked as V2-D64.** The figures below use 20 variants as an example.
+
 *Written 27 Dec 2026; revised twice the same day after the founder's reviews (LOND's bar falls below what 1,000 null draws can show; dependence between ideas; plain Sharpe terms; then: a simulation run before B47, when an idea counts, and the standard error corrected). A proposal, not a decision. Every option only adds a bar: the existing criteria all stay.*
 
 **How the choice is made (founder, 27 Dec; V2-D60):** the option is chosen on planted, fake data only (the acceptance test's planted-edge and pure-noise worlds), and locked before any real idea is tested. No switching to an easier option afterwards.
@@ -13,7 +15,7 @@ V2-D60 allows any number of ideas. Criterion 2 (DSR at honest N) counts trials o
 - **Research history: 8.25 years** of pre-seal hourly data (2018-01-01 to the seal), as in B48's planted-edge world [Certain — read, B48 spec].
 - **20 variants per idea** (the screen's grid), all counted in that idea's DSR [Guessing: a typical grid].
 - Sharpe is yearly, after 1× costs. **Standard error (corrected 27 Dec):** the large-sample formula √((1 + SR²/2)/n) (Lo 2002) holds for the **per-period** Sharpe over n periods [Likely: from memory of Lo 2002, not re-read today]. With daily returns the per-day Sharpe is SR/√365, so the yearly standard error is √((1 + SR²/730)/T), about 1/√T: 0.35 over 8.25 years. The first version put the yearly Sharpe into the formula (0.43), which understated every pass chance. With a per-period Sharpe this small, fat tails barely change the formula (Mertens 2002 adds skew and kurtosis terms multiplied by the per-period Sharpe) [Likely: from memory]; serial dependence in returns would widen it [Likely].
-- **Each idea's p-value is multiplied by its number of variants (20), capped at 1** (found while writing the simulation): the best of 20 is chosen after seeing them, so its own p-value is too small to be valid for LOND or C. Bonferroni inside the idea fixes that under any dependence between variants. B's and C's bars below include it.
+- **Each idea's p-value is multiplied by its number of variants, capped at 1** (20 in these figures; in use, the idea's actual number of variants, as the founder set on approval, V2-D64) (found while writing the simulation): the best of 20 is chosen after seeing them, so its own p-value is too small to be valid for LOND or C. Bonferroni inside the idea fixes that under any dependence between variants. B's and C's bars below include it.
 - "Pass chance" is the chance that a strategy with that true Sharpe clears the bar on the research history alone. The sealed look is a separate, later step (last section).
 - **Today's bar** already demands a lot: DSR ≥ 0.95 at 20 variants needs a yearly **Sharpe of about 1.23** over 8.25 years. The null test at p ≤ 0.05 is weaker. So a new bar only matters once it rises above 1.23.
 
