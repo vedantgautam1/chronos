@@ -7,7 +7,17 @@ who: loop             # level 3 (it adds files under v2/tests/tools/): it merges
 needs: [B22A]
 ticks: 3
 touches:
-  - v2/tests/**/test_g2_owed.py                         # new: one file in each tested folder (core, costs, stats, slippage, moirai, oceanus, mnemosyne, fixtures, research, tools/guards, tools/loop)
+  - v2/tests/core/test_g2_owed_core.py                  # new: each name distinct, because the test folders aren't packages and pytest imports by file name
+  - v2/tests/costs/test_g2_owed_costs.py
+  - v2/tests/stats/test_g2_owed_stats.py
+  - v2/tests/slippage/test_g2_owed_slippage.py
+  - v2/tests/moirai/test_g2_owed_moirai.py
+  - v2/tests/oceanus/test_g2_owed_oceanus.py
+  - v2/tests/mnemosyne/test_g2_owed_mnemosyne.py
+  - v2/tests/fixtures/test_g2_owed_fixtures.py
+  - v2/tests/research/test_g2_owed_research.py
+  - v2/tests/tools/guards/test_g2_owed_guards.py
+  - v2/tests/tools/loop/test_g2_owed_loop.py
   - docs/v2/build/sabotage/G2-owed-closed.md            # new: every survivor, the test that now catches it
 may_modify_tests: []
 adds_dependencies: []
@@ -38,11 +48,11 @@ Each one is listed, with its file, line and change, in `docs/v2/build/gates/G2-s
 ## Deliver
 
 1. **One test per owed survivor, or one test that catches several.** Every row marked **test owed** in `G2-sabotage.md` gets a test that fails with that row's change applied and passes without it.
-   - Each goes in a new `test_g2_owed.py` beside that folder's existing tests (`v2/tests/costs/test_g2_owed.py`, `v2/tests/tools/guards/test_g2_owed.py`, …), so it can use that folder's fixtures, such as the trial store's database.
+   - Each goes in the new file `touches` names for its folder (`v2/tests/costs/test_g2_owed_costs.py`, `v2/tests/tools/guards/test_g2_owed_guards.py`, …), beside that folder's existing tests, so it can use that folder's fixtures, such as the trial store's database. **Every name is different:** the test folders aren't Python packages and pytest's default import mode imports each file by its bare name, so two files called `test_g2_owed.py` stop the whole suite collecting (Codex reproduced it, #233).
    - Each test names the row it closes (file, line, change) in its docstring.
 2. **The proof, row by row.** B22's change-maker applies each owed row's change again, by file, line and operator, and runs the new tests on it. The tool is used as it stands; any driver this build writes lives in the test folder or the report, never in `v2/tools/`.
    - Every owed row must now be caught.
-   - The guards and the loop are outside B22's tool. For their 18 rows, a small driver in the test file applies each change to a temporary copy, never to the repository.
+   - The guards and the loop are outside B22's tool. For their 18 rows, a small driver in `test_g2_owed_guards.py` and `test_g2_owed_loop.py` applies each change to a temporary copy, never to the repository.
 3. **`docs/v2/build/sabotage/G2-owed-closed.md`:** every owed row, and the test that now catches it, with the run's output summary. A row whose change turns out to make no difference after all (an equivalent mutant) is listed with the reason. It gets no test, and the auditor's answer is not changed silently.
 4. **The slippage multiplier first:** a test on `costs/model.py` line 80 that fails when `*` becomes `/`, using B16's hand-worked trade (slippage 0.18).
 

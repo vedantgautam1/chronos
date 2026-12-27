@@ -23,6 +23,7 @@ may_modify_tests:
   - v2/tests/tools/loop/test_lock_by_push.py
   - v2/tests/tools/loop/test_lock_release_marker.py
   - v2/tests/tools/loop/test_levels.py
+  - v2/tests/tools/conftest.py                          # new, but listed so earlier-tests copies it into its hybrid tree (Codex, #233)
 adds_dependencies: []
 ```
 
@@ -55,6 +56,8 @@ adds_dependencies: []
    - B05V's `bare_repositories_allowed` fixture, by that name, for the tests that list it.
 
    Tests outside `loop/` are untouched. It defines no pytest hook and sets no `pytest_plugins`. The guards print a note for the autouse fixture, and the report answers it.
+
+   **It is listed in `may_modify_tests` although it is new.** The `earlier-tests` check builds its tree from the base's tests plus only the test files `may_modify_tests` names (`earlier_tests._build_hybrid`). Without the listing, the restored `loop/conftest.py` arrives but the new file doesn't, and every unchanged loop test that asks for `bare_repositories_allowed` errors with "fixture not found". This was reproduced with the real builder on a local commit holding this deliver: listing the file is the difference between red and green (see the PR thread).
 3. **`frozen_files` on a gate move:** a frozen file may differ if the spec of a build whose status on the head reads `merged` lists it in `may_modify_tests`. That spec must be one single spec on the head, as `_phase_named_libraries` finds them.
    - The two readers share one helper, so the rule for "merged" can't drift apart.
    - Every other branch kind is judged exactly as before.

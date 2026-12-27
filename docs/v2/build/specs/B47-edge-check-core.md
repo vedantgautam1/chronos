@@ -204,6 +204,7 @@ Rows 4, 6, 7, 9, 9b, 12, 20, 20b and 21 are the "one fixture that only this crit
 Evidence for C4–C6, the warnings, end-to-end worlds (B48) · the basis check (proposal P-15, not yet accepted by the founder) · choosing the neighbourhood rule (B52, B53).
 
 ## Halt if
+- **The founder hasn't yet seen the P-28 rerun** (V2-D64, 27 Dec): the comparison rerun on fake data with planted timing edges and a real random-entry null built as B45 specifies, its win/lose criteria pushed before the run (`docs/v2/research/pass-marks/O28-options.md` §7). Before writing any code, look for that result under `docs/v2/research/pass-marks/` and the founder's recorded acknowledgement of it in `CHRONOS_V2.md` §12 (P-28's row). If either is missing, halt. If B failed its criteria there, halt too: the choice is the founder's, and any change can only be stricter.
 - The protected file would need a key not in the table above.
 - B46's `sealed_look` table can't take the foreign key and trigger without changing B46's migration (then the design needs the founder).
 - The size budget won't hold (propose: `gather.py` and `run.py` move to a follow-up build).
