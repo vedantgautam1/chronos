@@ -60,7 +60,7 @@ def case(n: int) -> dict:
     return d.prepare(copy.deepcopy(CASES[n]["item"]) | {"id": f"case-{n}"})
 
 
-def decision(item: dict, **over) -> dict:
+def decision(item: dict, /, **over) -> dict:
     """A well-formed decision: every option judged, the gate-list fields filled in."""
     return {"item": item["id"], "level": 2, "action": "answer", "letter": "a", "reason": "It is the stricter one.",
             "option_levels": dict.fromkeys(item["options"]), "topic": None,
