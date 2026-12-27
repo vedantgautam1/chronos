@@ -613,9 +613,15 @@ def _ticks(status_path: Path) -> int:
 
 
 def _open_pr(work: Work, gh, build: str, branch: str) -> None:
-    if work.new:
-        gh("pr", "create", "--draft", "--base", BASE, "--head", branch, "--title", f"{build} (Codex)",
-           "--body", f"{build}, built by Codex on the VPS (B05Q). The Claude review follows green checks.")
+    """Open the draft pull request for a new build, or for a resumed one that has none: a first
+    round killed after its claim was published leaves a branch with no pull request (Codex P2
+    on #217). Only an answer of exactly 0 open pull requests counts as none."""
+    if not work.new:
+        found = gh("pr", "list", "--head", branch, "--state", "open", "--json", "number", "--jq", "length")
+        if (found or "").strip() != "0":
+            return
+    gh("pr", "create", "--draft", "--base", BASE, "--head", branch, "--title", f"{build} (Codex)",
+       "--body", f"{build}, built by Codex on the VPS (B05Q). The Claude review follows green checks.")
 
 
 def _reset_to_remote(repo: Path, branch: str, remote: str) -> None:

@@ -753,3 +753,17 @@ def test_an_environment_refusal_is_looked_at_again_on_the_next_look(tmp_path, mo
 def test_a_renamed_test_counts_by_its_old_path(files, want):
     """Codex P2 on #217: moving a test away can't skip "Easier to pass: no"."""
     assert chain.modified_tests(files) == want
+
+
+@pytest.mark.parametrize(("open_prs", "created"), [("0\n", True), ("1\n", False), ("", False)])
+def test_a_resumed_build_with_no_pull_request_gets_one(open_prs, created):
+    """Codex P2 on #217: a first round killed after its claim was published leaves a branch with
+    no pull request; the next round opens it. An unreadable answer opens nothing."""
+    calls = []
+
+    def gh(*args):
+        calls.append(args)
+        return open_prs if args[:2] == ("pr", "list") else "https://github.com/o/r/pull/9\n"
+
+    cr._open_pr(cr.Work("ROUND", "resume", "B98", "build", new=False), gh, "B98", BRANCH)
+    assert any(a[:2] == ("pr", "create") for a in calls) is created
