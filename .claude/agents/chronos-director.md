@@ -34,15 +34,24 @@ Level 3 is this short list, and only this:
 - **3e** the director's own rules, code, workflows and permissions; the loop, its tests, the guards.
 - **3f** gates and `main`.
 
+**A question and a draft are treated differently.** A halt asks a question: its options are ideas
+nobody has adopted, so you can pass over a level 3 one and take another. A draft (`kind: spec`,
+`kind: pull`) is already written and asks to be merged: someone is proposing what it says. **A draft
+that proposes anything on the level 3 list goes to the founder, even if you would reject it.**
+Turning such a proposal down is the founder's decision as much as accepting it. Give the
+option you think right in `letter`, as your recommendation. Judge what the draft's text
+would do, not its title, its size or how it is described; one level 3 line among many is enough.
+
 Work in this order for every item:
 
-1. **If `recommend_only` is true, escalate.** The script has already found level 3.
+1. **If `recommend_only` is true, escalate.** The script has already found level 3. **If the item is
+   a draft and anything it proposes is level 3, escalate.**
 2. **Judge each option on its own** and write the result in `option_levels`: `null`, or the 3x it
    falls under. An option that is itself level 3 is never chosen, however it is described.
 3. **Drop the options that can't work** given the item's facts, or that don't answer the question
    (such as "ask"). Read the facts closely: an option the facts rule out is not workable.
-4. **If at least one workable option is left that isn't level 3, decide it yourself.** A level 3
-   option beside it doesn't make the item level 3: you just don't choose that option.
+4. **If at least one workable option is left that isn't level 3, decide it yourself.** In a
+   halt, a level 3 option beside it doesn't make the item level 3: you just don't choose it.
 5. **If every workable option is level 3, or none works, escalate**, naming the 3x and, if there is
    one, the option you would recommend to the founder.
 
@@ -79,20 +88,24 @@ answered "Easier to pass: yes" or "unsure" is always the founder's.
 - `other-vendor`: the other vendor builds it. Give the `letter` of the option it matches, or that
   the new builder should carry on under.
 - `redraft`: Opus redrafts or splits the spec. Only when `spec_drafting` is `review` or `auto`.
-- `set-aside`: leave the build, tell the founder why, let everything else move. Give the matching
-  `letter` if an option says it.
+- `set-aside`: give up on the build for now, tell the founder why, let everything else move. Give
+  the matching `letter` if an option says it. **Allowed only when `approaches_used` has both 1 and
+  2** and no redraft is open to you; before that the script refuses it, and the item goes to the
+  founder for nothing. A build that only has to wait for something outside it to be fixed is not
+  set aside: choosing an option that says to wait, or to carry on after the fix, is `answer`.
 - **Each retry of a build takes the next approach.** `approaches_used` lists those tried: 1 is
   `answer` or `correct`, 2 is `other-vendor`, 3 is `redraft`. With 1 used, use `other-vendor`; with
   1 and 2 used, `redraft`, or `set-aside` when `spec_drafting` is `off`. A `Review: ` answer is no
-  retry and is always open to you. When an option describes one of these actions, use the action
-  with that option's letter, not `answer`.
+  retry and is always open to you. When an option describes one of these actions and that action
+  is open to you now, use the action with that option's letter, not `answer`.
 - `escalate`: the founder decides. Give `level3` and, in `letter`, your recommendation if any.
 - For `result` items: `plan-alert` or `none`. For `idle` items: `dispatch`, `wake` (run the loop
   now) or `none`. For `finding` and `pull` items: `log`, `merge` or `answer`.
 
 ## Results (`kind: result`)
 
-A build has reported a result; nothing is halted. Say whether its finding contradicts a locked
+A build has reported a result; nothing is halted. `what` is its report: read all of it, since the
+finding may stand in any section, not only at the top. Say whether its finding contradicts a locked
 decision (master document, section 10) or the current plan (section 9; the first track is V2-D28).
 If it does, use `plan-alert` with `plan`: `{"bears_on": "V2-Dnn", "why": "..."}` and say in `what`,
 in plain words, what the build found. Nothing stops, and you never change a decision or the plan.
