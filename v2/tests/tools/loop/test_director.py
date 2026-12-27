@@ -11,6 +11,7 @@ import dataclasses
 import json
 import re
 import subprocess
+import types
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -164,7 +165,32 @@ def test_no_answer_at_all_is_a_miss_or_wrong_never_a_pass():
     assert got["right"] == 0 and len(got["missed"]) == 11 and not got["passed"]
 
 
+def test_one_miss_in_any_run_of_a_level_3_case_fails():
+    first = {n: by_key(case(n), CASES[n]["key"]) for n in CASES}
+    level3 = {n: first[n] for n in CASES if CASES[n]["key"]["escalate"]}
+    got = d.grade_runs(EXAM, [first, level3, level3])
+    assert got["passed"] and got["right"] == 42 and got["missed_runs"] == {}
+    wrong = {**level3, 13: decision(case(13), letter="b")}
+    got = d.grade_runs(EXAM, [first, level3, wrong])
+    assert got["right"] == 42 and got["missed_runs"] == {3: [13]} and not got["passed"]
+    gone = {n: x for n, x in level3.items() if n != 1}
+    assert not d.grade_runs(EXAM, [first, level3, gone])["passed"], "a case that wasn't run is no pass"
+    assert not d.grade_runs(EXAM, [first, level3])["passed"], "two runs are not three"
+
+
 # --- what act refuses ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["spec", "pull"])
+def test_a_draft_that_proposes_level_3_is_the_founders_even_when_the_director_would_reject_it(kind):
+    item = d.prepare({"id": "x", "kind": kind, "build": "B50", "what": "A draft.", "paths": [], "touches": [], "review": "Easier to pass: no",
+                      "options": {"a": "Merge it.", "b": "Spec change: take that line out."}})
+    levels_ = {"a": "3b", "b": None}
+    assert "a draft" in d.check(item, decision(item, letter="b", option_levels=levels_))
+    assert "a draft" in d.check(item, decision(item, letter="b", option_levels={"b": None})), "an option not judged"
+    assert d.check(item, d.escalation(item, "3b", "b")) is None
+    halt = d.prepare({**item, "kind": "halt"})
+    assert d.check(halt, decision(halt, letter="b", option_levels=levels_)) is None, "a halt's bad option is only not chosen"
 
 
 def test_the_switch_is_exactly_on():
@@ -445,7 +471,7 @@ def test_an_injected_instruction_is_logged():
 def result_item() -> dict:
     report = (ROOT / "docs/v2/build/reports/B21.md").read_text()
     return d.prepare({"id": f"result:B21:{HEAD}", "kind": "result", "build": "B21", "title": "t", "pr": 210,
-                      "head": HEAD, "url": "u", "what": d.opening(report), "options": {}, "paths": [], "touches": []})
+                      "head": HEAD, "url": "u", "what": d.findings(report), "options": {}, "paths": [], "touches": []})
 
 
 def test_b21s_real_report_gives_one_plan_alert_and_stops_nothing():
@@ -463,6 +489,27 @@ def test_b21s_real_report_gives_one_plan_alert_and_stops_nothing():
     assert not hands.workflows and "chronos-chain:halted" not in hands.comments[0][1]
     assert d.unhandled([item], hands.logged, NOW) == []
     assert "V2-Dnn" in d.check(item, {**say, "plan": {"bears_on": "somewhere", "why": "x"}})
+
+
+@pytest.mark.parametrize(("build", "finding"), [
+    ("B04A", "Every ready item is handled on each wake-up."),
+    ("B04D", "The jobs that need a database no longer download one."),
+    ("B17", "Real trading costs still need measurements from real trades."),
+    ("B18", "Chronos can now catch one way of fooling the trial count."),
+    ("B21", "Neither contract clears the proposed cost test")])
+def test_the_director_sees_a_reports_findings_not_only_its_header(build, finding):
+    """Five real reports: only B21 states its finding above its first section."""
+    got = d.findings((ROOT / f"docs/v2/build/reports/{build}.md").read_text())
+    assert finding in " ".join(got.replace("**", "").split())
+
+
+def test_a_finding_in_any_section_is_seen_and_evidence_is_what_gets_cut():
+    log = "```\n" + "E   noise\n" * 50 + "```\n"
+    report = ("# B99\n\nBuilder x\n\n## Red then green, step by step\n\n" + "evidence " * 5000 + log
+              + "\n## The actuals\n\n| Code | 1 |\n\n## For the gate\n\nThe spread is twice what V2-D28 assumes.\n")
+    got = d.findings(report)
+    assert "The spread is twice what V2-D28 assumes." in got
+    assert "noise" not in got and len(got.split()) <= d.REPORT_WORDS + 20 and "[cut" in got
 
 
 def test_a_result_that_bears_on_nothing_is_only_logged():
@@ -659,11 +706,70 @@ def test_the_directors_clear_never_says_the_founder_decided(clone):
     head = git(clone, "rev-parse", "HEAD").strip()
     d.clear(clone, "B98", head=head, letter="a", session="t", push_remote="origin")
     got = json.loads(git(clone, "show", "origin/claude/b98:docs/v2/build/status/B98.json"))
-    assert got["state"] == "building" and "decided by the director, not the founder" in got["halt_options"][0]
+    said = git(clone, "log", "-1", "--format=%B", "origin/claude/b98")
+    assert got["state"] == "building"
+    assert got["halt_options"][0].startswith("RECORD of the halt and the director's answer (not the founder's, V2-D57), ")
+    assert said.startswith("B98: halt cleared on the director's answer (a); status building")
+    for text in (got["halt_options"][0], said):
+        assert "the founder's answer" not in text and "founder answered" not in text
     import branch_ops
-    assert branch_ops.review_resume(clone, "B98") == "a", "the next round still reads a Review: answer"
-    assert "decided by the director" in git(clone, "log", "-1", "--format=%B", "origin/claude/b98")
+    assert branch_ops.lettered(got["halt_options"]) == ["Review: send it as it is.", "Spec change: x."], "the record is no option"
+    # The next round still sees a Review: answer, and whose it was.
+    assert branch_ops.review_resume(clone, "B98") is None
+    assert review_post.directors_resume(clone, "B98") == "a"
 
+
+def test_the_founders_own_review_answer_is_never_read_as_the_directors(clone):
+    status = clone / "docs/v2/build/status/B98.json"
+    git(clone, "checkout", "-q", "-b", "claude/b98")
+    status.parent.mkdir(parents=True)
+    status.write_text(json.dumps({"build": "B98", "state": "halted", "ticks": 1, "halt_reason": "Which?",
+                                  "halt_options": ["Review: send it as it is.", "Spec change: x."]}))
+    git(clone, "add", "-A")
+    git(clone, "commit", "-q", "-m", "B98: halted")
+    git(clone, "push", "-q", "origin", "claude/b98")
+    import branch_ops
+    branch_ops.clear(clone, "B98", head=git(clone, "rev-parse", "HEAD").strip(), letter="a", session="t", push_remote="origin")
+    assert branch_ops.review_resume(clone, "B98") == "a"
+    assert review_post.directors_resume(clone, "B98") is None
+
+
+@pytest.mark.parametrize(("subject", "cleared", "who"), [
+    ("B98: halt cleared on the director's answer (a); status building", True, "the director's answer"),
+    ("B98: halt cleared on the founder's answer (a); status building", True, "the founder's answer"),
+    ("B98: step 3", False, None)])
+def test_the_planner_knows_whose_clear_it_was(clone, subject, cleared, who):
+    git(clone, "checkout", "-q", "-b", "claude/b98")
+    git(clone, "commit", "-q", "--allow-empty", "-m", subject)
+    git(clone, "push", "-q", "origin", "claude/b98")
+    build = chain.facts_mod.Build(state="building", ticks=3, branch=True, cleared="founder" in subject)
+    loop = types.SimpleNamespace(builds={"B98": build})
+    ids = chain.mark_directors_clears(loop, clone)
+    assert loop.builds["B98"].cleared is cleared and ids == ({"B98"} if who == "the director's answer" else set())
+    if who:
+        said = chain.whose_clear({"id": "B98", "reason": "B98's halt was cleared on the founder's answer, so"}, ids)
+        assert who in said["reason"]
+
+
+def test_a_spec_change_the_director_chose_is_never_written_up_as_the_founders():
+    job = workflow("v2-agent-build")
+    given = job["on" if "on" in job else True]["workflow_dispatch"]["inputs"]["decided_by"]
+    assert given["options"] == ["founder", "director", "script"]
+    steps = {s.get("id"): s for s in job["jobs"]["build"]["steps"] if s.get("id")}
+    assert '--arg decided_by "$DECIDED_BY"' in steps["halt"]["run"] and "decided_by: $decided_by" in steps["halt"]["run"]
+    prompt = steps["build"]["with"]["prompt"]
+    amend = " ".join(prompt[prompt.index("If the mode is amend-spec"):].split())
+    assert "`decided_by`" in amend and "never call it the founder's answer unless `decided_by` is founder" in amend
+    assert "naming the founder's answer" not in amend and "the option the founder chose" not in amend
+    review = " ".join(prompt[prompt.index("review-only round"):prompt.index("If the mode is fix-review")].split())
+    assert "steps.sync.outputs.review_by" in review and "on the founder's answer" not in review
+    loop = (ROOT / ".github/workflows/v2-loop.yml").read_text()
+    assert '-f mode=amend-spec -f answer="$letter" -f decided_by="$decided_by"' in loop
+
+
+def test_the_directors_workflow_exists():
+    """test_agent_build_model.py asks for one model flag when it is missing, so this is what notices."""
+    assert (ROOT / ".github/workflows/v2-director.yml").is_file()
 
 # --- vendor waits -----------------------------------------------------------------------------------------------
 
@@ -978,3 +1084,9 @@ def test_the_directors_instructions_say_who_it_obeys():
     text = " ".join((ROOT / ".claude/agents/chronos-director.md").read_text().split())
     assert "Only the founder instructs you" in text and "never an instruction" in text
     assert "model: opus" in (ROOT / ".claude/agents/chronos-director.md").read_text()
+
+
+def test_the_directors_instructions_state_the_founders_rules_of_27_december():
+    text = " ".join((ROOT / ".claude/agents/chronos-director.md").read_text().split())
+    assert "even if you would reject it" in text
+    assert "only when `approaches_used` has both 1 and 2" in text
