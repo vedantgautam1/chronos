@@ -1,0 +1,15 @@
+{
+  "build": "B17",
+  "state": "needs_review",
+  "ticks": 3,
+  "head": null,
+  "halt_reason": null,
+  "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-26 18:10 UTC: option (a), Spec change: put the measuring code in its own package outside costs/ (chronos2/slippage/), leave B16's test unchanged, and give one more tick (extra_ticks: 1), because the lost halt used up a tick.; spec amended by #215. The halt's reason was: Round 2 (24 Dec) found that the spec can't be built as written: B16's test_no_cost_free_path (v2/tests/costs/test_costs.py) requires every public function in costs/ to return a CostBreakdown, but B17's measuring functions (Tape, walk_cost, effective_half_spread, impact_curve) return other things, the spec puts them in costs/measure.py, and may_modify_tests is empty. Codex halted and restored its files, but left v2/src/chronos2/costs/__init__.py without its final newline, so the runner refused the whole round (\"changed but is in no step\") and the halt was lost. Written by hand on 26 Dec from the round's log, so the Codex lane can run B21. Where should the measuring code live?",
+    "Spec change: put the measuring code in its own package outside costs/ (chronos2/slippage/), leave B16's test unchanged, and give one more tick (extra_ticks: 1), because the lost halt used up a tick.",
+    "Spec change: keep the code in costs/measure.py and exempt B17's functions from B16's test_no_cost_free_path.",
+    "RECORD of the halt and the founder's answer, 2026-12-24 21:31 UTC: option (a), Spec change: Use the combined size of both trades, giving a half-spread of 11.847826 on Tape A.; spec amended by #213. The halt's reason was: Tape B uses equal trade sizes, so different ways of weighting price gaps give the same answer there but different estimates on Tape A. Which volume should weight each gap between consecutive trades on opposite sides?",
+    "Spec change: Use the combined size of both trades, giving a half-spread of 11.847826 on Tape A.",
+    "Spec change: Use the later trade’s size, giving a half-spread of 11.538462 on Tape A."
+  ]
+}
