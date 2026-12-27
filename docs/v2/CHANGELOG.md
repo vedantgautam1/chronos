@@ -14,6 +14,12 @@ Built by hand (`who: founder`). Report: `docs/v2/build/reports/B04A.md`.
 - **`codex_runner.py`, the timer:** a look every 2 minutes; an idle look uses no AI and no counted API call; an hourly cap of 1,000 calls. A halt keeps the halt and discards leftovers; a refused round, a usage limit (no tick), an environment failure (no tick) and any runner error reach the founder as an alert with the reason. Claude-built CHANGELOG-only conflicts are synced.
 - **Workflows:** v2-loop carries out the whole plan and, after a merge, dispatches v2-record-merge, v2 on v2-build and itself; `v2.yml` gains `workflow_dispatch`.
 - **HANDBOOK §2A:** the 2-minute timer and its reinstall commands; what wakes the loop; every timer and wait.
+## 26 Dec 2026 — B17 measures slippage separately from spread
+
+Chronos can now replay a market order against synthetic trades, flag insufficient
+volume and summarize slippage by order size. The spread estimate weights each
+change of side by both trades’ combined size. Real venue measurements remain
+pending. B16 and its tests are unchanged. See the [build report](build/reports/B17.md).
 
 ---
 
