@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27 Dec 2026 — V2-D57 amended: the SPEC_DRAFTING switch, small corrections, alerts as data, plan alerts; P-26, P-27; O-27, O-28 for G2
+
+On the founder's decision in chat, 27 Dec. Documents only; no code. Two pull requests, because the guards keep specs on `spec/` branches: this one, and the companion `spec/b04-switches`.
+
+- **`CHRONOS_V2.md` §10, V2-D57:** spec drafting sits behind the repository variable `SPEC_DRAFTING` (unset or `off`: no drafting, an alert naming the cards when a builder has fewer than three specced builds ahead; `review`: Opus drafts, the script checks, Codex reviews once, the founder approves each; `auto`: the same, merging by itself unless level 3). In every mode drafting stops at the next gate and never overwrites the founder's spec. The founder starts on `review`. The director may make small corrections to an approved spec to answer a level 2 halt in every mode; a redraft or a split follows the switch. Every alert and daily summary is also saved as structured data, never with a secret. A result that undermines a locked decision or the current plan reaches the founder at once and stops nothing.
+- **§12:** P-26 (a founder notification app reading those alerts) and P-27 (LangGraph for the research layer only, never the build loop), both potential, not approved, revisited after one real strategy has been tested from start to finish. For G2: O-27 (a minimum hold of about 4 hours) and O-28 (a fixed number of ideas set before research starts). S-INTRADAY stays first and V2-D28 is unchanged; the founder has seen B21's result. Counters: next proposal P-28, next open question O-29.
+- **The companion spec pull request:** B04B and B04C as amended, their ladder and blueprint titles, and the exam's cases 40–42.
+
+---
+
 ## 26 Dec 2026 — B04A: nothing waits without a reason; the level script; level 1 (V2-D57)
 
 Built by hand (`who: founder`). Report: `docs/v2/build/reports/B04A.md`.
@@ -14,6 +24,15 @@ Built by hand (`who: founder`). Report: `docs/v2/build/reports/B04A.md`.
 - **`codex_runner.py`, the timer:** a look every 2 minutes; an idle look uses no AI and no counted API call; an hourly cap of 1,000 calls. A halt keeps the halt and discards leftovers; a refused round, a usage limit (no tick), an environment failure (no tick) and any runner error reach the founder as an alert with the reason. Claude-built CHANGELOG-only conflicts are synced.
 - **Workflows:** v2-loop carries out the whole plan and, after a merge, dispatches v2-record-merge, v2 on v2-build and itself; `v2.yml` gains `workflow_dispatch`.
 - **HANDBOOK §2A:** the 2-minute timer and its reinstall commands; what wakes the loop; every timer and wait.
+## 26 Dec 2026 — B17 measures slippage separately from spread
+
+Chronos can now replay a market order against synthetic trades, flag insufficient
+volume and summarize slippage by order size. The spread estimate weights each
+change of side by both trades’ combined size. Real venue measurements remain
+pending. B16 and its tests are unchanged. See the [build report](build/reports/B17.md).
+## 26 Dec 2026 — B21 · BTC moves and trading costs
+
+[Bitstamp, not Kraken](research/cost-feasibility/RESULTS.md) reproduces the 2024 hourly audit. Neither nano BTC nor MBT meets the provisional 55% symmetric break-even limit through 24 hours across 2022–2025 at doubled costs with 2, 5 or 10 bps assumed spread and slippage. Recheck after the spike. No strategy trial.
 
 ---
 

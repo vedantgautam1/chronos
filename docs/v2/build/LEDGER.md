@@ -53,7 +53,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | 1–2 | 1 | | | | | 2026-12-22 15:30 |
 | B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | 1–2 | 1 | | | | | |
 | B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | 1–2 | 1 | | | | | 2026-12-23 22:43 |
-| B04A | Nothing waits without a reason: every ready item handled on each wake-up, the loop woken by events, a merge by the loop wakes what the founder's merge would, the level script and level 1 (V2-D57) | M | 2–3 | 2 | | | | | |
+| B04A | Nothing waits without a reason: every ready item handled on each wake-up, the loop woken by events, a merge by the loop wakes what the founder's merge would, the level script and level 1 (V2-D57) | M | 2–3 | 2 | | | | | 2026-12-27 02:17 |
 | B04B | The director (V2-D57): the latest Opus decides level 2 in its own lane, picks the strictest workable option, retries each halt a different way, sets a stuck build aside, keeps the gate list, alerts the founder at once for level 3 with a recommendation and once a day for the rest; off by default, and it must pass its exam first | M | 2–3 | 2 | | | | | |
 | B04C | Spec drafting (V2-D57): the latest Opus keeps three finished specs ahead of the builders where gates allow, Codex reviews each once, and the script merges one only when it is not level 3 | M | 2–3 | 2 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
@@ -69,11 +69,11 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B14 | Data III: the data door, seal guard, footprints | M | 2–3 | 1 | | | | | 2026-12-24 00:57 |
 | B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | 1–2 | 1 | | | | | 2026-12-24 18:20 |
 | B16 | Costs: venue fee schedules, cost components, 2x and adverse-funding stress | M | 2–3 | 1 | | | | | 2026-12-24 18:36 |
-| B17 | Slippage and spread measurement method | S | 1–2 | 1 | | | | | |
+| B17 | Slippage and spread measurement method | S | 1–2 | 1 | | | | | 2026-12-27 02:26 |
 | B18 | Search-fragmentation warning | M | 2–3 | 1 | | | | | 2026-12-27 00:44 |
 | B19 | Synthetic world generator | S | 1–2 | 1 | 2 | 1 — r1 by hand (CI showed exact-hash parity can't hold across machines; spec amended in #89, parity within 1e-12); then Codex, on the founder's request: no major issues | 445 / 293 (raw; strict 275 / 182; plus a 5.2 MB Parquet oracle, not counted) | none | 2026-12-14 20:37 |
 | B20 | Touchstones as pre-registered fixtures (written down, not run) | M | 2–3 | 1 | | | | | 2026-12-21 23:01 |
-| B21 | Costs vs typical price moves by holding time (P-12) | S | 1–2 | 1 | | | | | |
+| B21 | Costs vs typical price moves by holding time (P-12) | S | 1–2 | 1 | | | | | 2026-12-27 02:47 |
 | B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | 1–2 | 1 | | | | | 2026-12-23 19:13 |
 | **G2** | **Foundations audit (step 2 done)** | gate | — | — | | | | | |
 | B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | 2–3 | 1 | | | | | |
