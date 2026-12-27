@@ -18,6 +18,15 @@ The founder answered three G2 questions in chat on 27 Dec, while the G2 audit wa
 - **P-28 revised twice:** LOND's bar falls below B45's smallest p-value (1/1001) from idea 4, so the null test draws sequentially; reshaped LOND (Zrnic, Ramdas and Jordan 2021, Theorem 4b) for dependent ideas; each idea's p-value multiplied by its 20 variants; the standard error corrected to the per-period formula; when an idea counts defined. A simulation on fake data (`simulation-plan.md`, pushed before the run; `p28_sim.py`; `simulation-results.md`) met B's criteria fixed in advance. B47's spec halts until the founder approves P-28 (#230).
 - Counters: next V2-D64, P-29, O-29.
 
+## 27 Dec 2026 — Gate G2: the foundations audited; the write-up
+
+By the auditor, a session that built and reviewed nothing in the phase. Documents only. Report: `docs/v2/build/gates/G2-report.md`, with every rule-file change (`G2-rule-changes.md`) and every sabotage survivor (`G2-sabotage.md`).
+
+- **Held:** G1's 416 tests from `main`'s own copy on today's code; v1's 315; the statistics against four papers, statsmodels and scipy; v2 bit for bit equal to v1 on fresh inputs; B21's 288 rows rebuilt from the raw prices; the seal; one run of the whole path on real data.
+- **Broke:** the move of `main` fails `frozen_files` (O-29); the data door marks a short read complete (O-30); most refusals of bad input have no test; the automation acts partly through the founder's account (V2-D53 not done); the level 3 list omits the fee files and the statistics code (O-31); `earlier-tests` was taken off `v2-build`'s required checks for 25 minutes on 21 Dec and that was not recorded.
+- **`CHRONOS_V2.md`:** §1, §2 and §12 brought up to date. Nothing added to §10. Next proposal P-28, next open question O-32.
+- **Also:** four traps in `BUILD_NOTES.md`; the Bitstamp licence in `COMPONENTS.md`; the new folders in `CODEBASE.md`; the empty actuals in `LEDGER.md`, and B10's merge date.
+
 ---
 
 ## 27 Dec 2026 — B04D: CI uses the runner's own PostgreSQL 16, no registry pull
