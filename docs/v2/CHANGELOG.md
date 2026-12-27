@@ -24,6 +24,7 @@ The founder answered three G2 questions in chat on 27 Dec, while the G2 audit wa
   - **V2-D68 (O-31, option a):** the level 3 list adds the fee files, `stats/`, `costs/` and `mnemosyne/` until the acceptance test passes.
   - O-15 closed ("leave it"); O-22 accepted until G3; P-20 closed because Codex's review stays.
   - **V2-D61 amended:** B37A comes after B04C (order B04B, B04C, B37A).
+- **Corrected after Codex's review of #229 (founder, 27 Dec):** the null's draw cap is 10 × variants ÷ bar (the first version's 10 ÷ bar could never pass), with the compute redone (3.3 min for the 1st idea at 20 variants, 37 h for the 100th, 24 days on one core for the 1,000th); S2 is described as a tightening rule of thumb with no error guarantee; the simulation used a zero-mean test, not B45's timing null, so its "real edges found" figures are marked unproven. B stays approved; a rerun with planted timing edges and a real random-entry null, criteria first, comes before B47, which halts until the founder has seen it (V2-D64; `O28-options.md` §7).
 - Counters: next V2-D69, P-29, O-32.
 
 ## 27 Dec 2026 — Gate G2: the foundations audited; the write-up

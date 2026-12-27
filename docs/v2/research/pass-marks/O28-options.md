@@ -1,6 +1,8 @@
 # A pass mark that gets stricter with the number of ideas tested (P-28, for O-28)
 
 > **Approved 27 Dec (founder): option B, with the S2 sealed bar and the counting rule; p multiplied by the idea's actual number of variants, not a fixed 20. Locked as V2-D64.** The figures below use 20 variants as an example.
+>
+> **Corrected after Codex's review of #229, 27 Dec, on the founder's instruction:** (1) the null's draw cap is 10 × variants ÷ bar, not 10 ÷ bar, and the compute table in §1 is redone; (2) S2 is a tightening rule of thumb with no error guarantee (§4); (3) the simulation's "real edges found" figures are unproven, because it used a zero-mean test instead of B45's random-entry timing null (§6); it is rerun with a real timing null before B47 is built, and B47 halts until the founder has seen that result (§7).
 
 *Written 27 Dec 2026; revised twice the same day after the founder's reviews (LOND's bar falls below what 1,000 null draws can show; dependence between ideas; plain Sharpe terms; then: a simulation run before B47, when an idea counts, and the standard error corrected). A proposal, not a decision. Every option only adds a bar: the existing criteria all stay.*
 
@@ -32,16 +34,20 @@ B45's p-value is `(1 + G + E/2) / (1 + B)`, so with its default B = 1,000 draws 
 
 From that idea on, nothing could pass, whatever its edge. So any option on the null test's p-value needs one of these fixes:
 
-**Fix 1: enough draws for the current bar, stopping early when an idea is clearly failing (recommended).** Draw in batches and stop as soon as 10 draws beat the candidate. The p-value is then 10 / (draws so far), the standard sequential Monte Carlo p-value of Besag and Clifford (1991) [Likely: standard, not re-read today]. A junk idea (p near 0.5) stops after about 20 draws. Only an idea near the bar runs up to the cap of 10 ÷ bar draws. The cap keeps the Monte Carlo error small next to the bar. B45's "at least 1,000 draws" is then a floor for ideas that run to the end, and stopping a clearly failing idea early would need a one-line change to the B45/B47 specs, made with the P-28 approval.
+**Fix 1: enough draws for the current bar, stopping early when an idea is clearly failing (recommended).** Draw in batches and stop as soon as 10 draws beat the candidate. The p-value stays B45's `(1 + G + E/2)/(1 + B)` over the draws made, which at a stop is never below the standard sequential Monte Carlo p-value of Besag and Clifford (1991), 10 / (draws so far) [Likely: standard, not re-read today]. A junk idea (p near 0.5) stops after about 20 draws.
+
+**The cap is 10 × variants ÷ bar** (corrected 27 Dec; the first version said 10 ÷ bar, which Codex showed can never pass): the idea passes only if `variants × p ≤ bar`, so the raw p-value must reach `bar ÷ variants`, and B45's p-value can't go below `1/(1 + draws)`. Written out: `cap = max(1,000, ceil(10 × N / bar))`, with N the idea's actual number of variants. A run that stops on its 10th hit always fails its bar; a run that reaches the cap can pass. An idea with a real edge runs to the cap, so **every passing idea pays the full cap.** B45's "at least 1,000 draws" is then a floor for ideas that run to the end, and stopping a clearly failing idea early would need a one-line change to the B45/B47 specs, made with the P-28 approval.
 
 Compute, at 5.4 ms per draw (measured 27 Dec on a prototype: 8.25 years of minute bars, 6,000 trades, summed in Decimal as B45 does) [Certain — run, on the prototype, not B45's code, which isn't built]:
 
-| Idea | Reshaped LOND bar | Cap (draws), only for an idea near the bar | Time at the cap, 1 core | On the VPS's 6 cores | A clearly failing idea |
+| Idea (no earlier passes) | Reshaped LOND bar on `variants × p` | Cap at 20 variants: 10 × 20 ÷ bar | Time at the cap, 1 core | On the VPS's 6 cores | A clearly failing idea |
 |---|---|---|---|---|---|
-| 1st | p ≤ 0.0055 | 1,829 | 10 s | 2 s | about 20 draws, under 1 s |
-| 10th | p ≤ 0.00014 | 73,533 | 6.6 min | 1.1 min | under 1 s |
-| 100th | p ≤ 0.0000082 | 1.22 million | 1.8 h | 18 min | under 1 s |
-| 1,000th | p ≤ 0.00000053 | 19 million | 29 h | 4.8 h | under 1 s |
+| 1st | 0.0055 | 36,574 | 3.3 min | 33 s | about 20 draws, under 1 s |
+| 10th | 0.00014 | 1.47 million | 2.2 h | 22 min | under 1 s |
+| 100th | 0.0000082 | 24.4 million | 37 h | 6.1 h | under 1 s |
+| 1,000th | 0.00000053 | 380 million | 571 h (24 days) | 95 h (4 days) | under 1 s |
+
+The cap grows in proportion to the variants: 200 variants cost ten times these. Earlier passes raise the bar and shrink the cap in proportion (three passes, a third of the draws).
 
 **Fix 2: the p-value from 1 − DSR.** No draws and no compute. But DSR's p-value comes from a normal approximation (with skew and kurtosis terms), which isn't reliable at p-values of one in a million on fat-tailed crypto returns [Likely]. It also tests something else: DSR asks whether the best variant beats luck across variants, and the null asks whether the timing beats random entries. Using it would quietly turn the null test back into a fixed 0.05 check. Not recommended, except as a second bar on top.
 
@@ -87,7 +93,9 @@ Today it has no significance bar. Two ways to make it rise with the number of se
 
 *(S2's pass chances recomputed with the corrected standard error.)*
 
-On a block this short, S1 throws away most good strategies by the 10th look. S2 still tightens, holds under any dependence (the same reshaping as §2), and cuts a junk candidate's chance of passing from about 50% to 17% by the 10th look. Only candidates that already passed the research bar get a sealed look, so k grows slowly.
+On a block this short, S1 throws away most good strategies by the 10th look. S2 still tightens, and cuts a single junk candidate's chance of passing from about 50% to 17% by the 10th look.
+
+**S2 is a tightening rule of thumb with no error guarantee** (corrected 27 Dec after Codex's review; the first version claimed it held under any dependence, which is wrong). Dividing a cutoff by H_k is not LOND: it has no spending sequence and no count of passes, and it controls neither the chance of any false pass nor the false-discovery rate across looks. With independent junk candidates, two looks give a 2/3 chance that at least one passes, and ten looks about 95%. The guarantee in this design comes from the research bar (§2); the sealed look adds a bar that rises with the number of looks, and nothing more is claimed for it. The founder kept the rule as it is (27 Dec). Only candidates that already passed the research bar get a sealed look, so k grows slowly.
 
 ## 5. When an idea counts (the founder, 27 Dec)
 
@@ -103,6 +111,8 @@ On a block this short, S1 throws away most good strategies by the 10th look. S2 
 ## 6. The simulation (run 27 Dec, criteria fixed beforehand)
 
 Plan and criteria: `simulation-plan.md`, pushed before the run (commit f7993c6, 04:17 EST). Script: `p28_sim.py` (fixed seeds; about 7 minutes). Full output: `simulation-results.md`. "Base" is today's rules. Each cell shows the result after the research bar, then after the sealed look too.
+
+> **What the simulation did not test (corrected 27 Dec after Codex's review of #229).** For the null test it used a one-sided test of zero mean return on each variant, not B45's random-entry timing null, and its planted edges were a plain extra return on every day, not a timing advantage. Those test different things: B45's known answer (d2) shows a trend with no timing passing the mean test in at least 95% of worlds and the timing null in at most 10%. So the **"real edges found" figures below are unproven** for the rule as it will run. The junk figures are about pure noise, where both tests should agree, but they too used the stand-in. **B stays approved (V2-D64).** Before B47 is built the simulation is rerun with planted *timing* edges and a real random-entry null (§7), with its win/lose criteria written first, and B47 halts until the founder has seen the result.
 
 | Ideas | Rule | Pure noise: runs passing anything | Planted: junk share among passes | Planted: real edges found |
 |---|---|---|---|---|
@@ -128,8 +138,15 @@ Plan and criteria: `simulation-plan.md`, pushed before the run (commit f7993c6, 
 
 ## Recommendation
 
-**Reshaped LOND on the null test's p-value multiplied by the variant count (Fix 1: sequential draws with a cap of 10 ÷ bar), plus S2 for the sealed look, with the counting rule of §5.** It met both criteria fixed before the simulation. It's the only option with a guarantee that holds for an endless stream of dependent ideas, and it costs the least power of the three at 100 and 1,000 ideas. Compute stays small: failing ideas stop in under a second, and only an idea near the bar costs minutes to hours.
+**Reshaped LOND on the null test's p-value multiplied by the variant count (Fix 1: sequential draws with a cap of 10 × variants ÷ bar), plus S2 for the sealed look, with the counting rule of §5.** It met both criteria fixed before the simulation, though that simulation's power figures are unproven for the timing null (§6). It's the only option whose research bar has a guarantee that holds for an endless stream of dependent ideas (S2 adds none). Failing ideas stop in under a second; a passing idea pays the full cap, minutes for the first ideas and days by the 1,000th (§1).
 
 The final choice between A, B and C is made on planted, fake data only (pure-noise worlds: the share of junk among passes; planted-edge worlds: the share of real edges found), then locked before any real idea is tested.
 
-**Where it goes:** the bars in B47 (criterion 2's companion) and B48 (the sealed confirm); the numbers (α = 0.05, the γ sequence, 0.5 for the sealed look, 10 hits, the cap rule) in the protected file `v2/config/protected/edge_check.yaml` (P-22a). B47's spec halts until P-28 is approved.
+**Where it goes:** the bars in B47 (criterion 2's companion) and B48 (the sealed confirm); the numbers (α = 0.05, the γ sequence, 0.5 for the sealed look, 10 hits, the cap rule) in the protected file `v2/config/protected/edge_check.yaml` (P-22a). B47's spec halts until P-28 is approved, and (27 Dec) until the founder has seen the rerun in §7.
+
+## 7. The rerun before B47 (the founder, 27 Dec)
+
+- **What:** the same comparison, on fake data only, with **planted timing edges** (returns that are higher only in the periods an idea's rule picks, like B45's test (c)) and a **real random-entry null** built as B45 specifies (matched trade count, holding times, sides and costs; draws stopping early as Fix 1, to the corrected cap). Pure-noise streams as before.
+- **Order:** the win/lose criteria are written and pushed first, then the run.
+- **When:** before B47 is built. B47 halts until the founder has seen the result.
+- **If B fails its criteria:** the choice goes back to the founder, and any change can only make passing harder (V2-D60).
