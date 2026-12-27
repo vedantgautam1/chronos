@@ -1,0 +1,61 @@
+# B04A (V2-D57): the hard path rules of the level script, levels.py.
+#
+# A changed path that matches one of these makes the item level 3: it goes to the
+# founder, whatever the director or a review says. "**" crosses folders; "*" and "?"
+# don't. Each rule names its reason from V2-D57's short list:
+#   3b real money or access · 3c making it easier to pass, or opening sealed data
+#   3e the director's own rules, code, workflows and permissions · 3f gates and main
+#
+# There is no word list: the founder tested one (it missed B18's halt and flagged
+# B10's and B11's "limit of 400 lines"). The director (B04B) and the review question
+# ("Easier to pass: no|yes|unsure") cover what a path can't prove.
+#
+# The founder owns this file twice: v2/tools/loop/** is in the guards' FOUNDER_OWNED
+# and has an owner in CODEOWNERS. Only the founder can lower a rule; adding one is
+# always allowed.
+
+hard_paths:
+  # protected values (3c)
+  - {path: "v2/config/protected/**", reason: "3c", why: "protected values: validation thresholds, risk limits, seal dates"}
+  - {path: "v2/src/chronos2/core/protected.py", reason: "3c", why: "reads the protected values"}
+  # touchstones (3c)
+  - {path: "v2/src/chronos2/fixtures/touchstones/**", reason: "3c", why: "touchstones: the pre-registered fixtures every strategy is checked against"}
+  # seal settings (3c)
+  - {path: "v2/src/chronos2/oceanus/instruments.py", reason: "3c", why: "seal settings: which seal guards which instrument"}
+  - {path: "v2/src/chronos2/oceanus/door.py", reason: "3c", why: "the data door: where the seal is enforced on every read (added by the founder, 26 Dec)"}
+  # the loop (3e)
+  - {path: "v2/tools/loop/**", reason: "3e", why: "the loop's own code, this file included"}
+  - {path: "v2/tests/tools/**", reason: "3e", why: "the loop's and the guards' own tests"}
+  # the guards (3e)
+  - {path: "v2/tools/guards/**", reason: "3e", why: "the guards"}
+  # workflows and permissions (3e)
+  - {path: ".github/**", reason: "3e", why: "workflows and permissions"}
+  - {path: "CODEOWNERS", reason: "3e", why: "who must approve what"}
+  # rule files (3e)
+  - {path: "CLAUDE.md", reason: "3e", why: "rule file"}
+  - {path: "**/CLAUDE.md", reason: "3e", why: "rule file"}
+  - {path: "AGENTS.md", reason: "3e", why: "rule file"}
+  - {path: "**/AGENTS.md", reason: "3e", why: "rule file"}
+  - {path: ".claude/**", reason: "3e", why: "rule files: agents, skills, settings"}
+  - {path: "docs/v2/CHRONOS_V2.md", reason: "3e", why: "the master doc: decisions"}
+  - {path: "docs/v2/build/BLUEPRINT.md", reason: "3e", why: "rule file"}
+  - {path: "docs/v2/build/HANDBOOK.md", reason: "3e", why: "rule file"}
+  - {path: "docs/v2/build/specs/README.md", reason: "3e", why: "the builders' and reviewers' rules"}
+  # gates (3f)
+  - {path: "docs/v2/build/gates/**", reason: "3f", why: "gates"}
+  # dependencies (3b): they run code where the tokens are
+  - {path: "v2/pyproject.toml", reason: "3b", why: "dependencies run code where the tokens are"}
+  - {path: "v2/uv.lock", reason: "3b", why: "dependencies run code where the tokens are"}
+  - {path: "pyproject.toml", reason: "3b", why: "dependencies run code where the tokens are"}
+  - {path: "uv.lock", reason: "3b", why: "dependencies run code where the tokens are"}
+
+# Level 1: what v2-loop carries out with its own token and no AI (B04A Deliver 7).
+kinds_level1:
+  - record        # a record pull request (B05F/B05H)
+  - finding-p2    # a P2 finding: logged, never holds a pull request
+  - finding-p3    # a P3 finding: logged, never holds a pull request
+  - thread        # a thread already fixed or accepted: resolved
+  - flaky         # a known transient check failure: re-run once per head
+  - sync          # a CHANGELOG-only conflict
+  - extra-tick    # a ticks halt with only B05W's tick options: one more tick, once per build
+  - runner-retry  # a round refused for a usage limit or the environment: retried, no tick

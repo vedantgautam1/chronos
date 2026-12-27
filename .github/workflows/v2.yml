@@ -6,6 +6,9 @@ on:
     branches:
       - v2-build
       - main
+  # B04A: a merge made with GITHUB_TOKEN starts no push workflow, so after every merge
+  # v2-loop dispatches this on v2-build; it also does so when v2-build's head has no run.
+  workflow_dispatch:
 
 permissions:
   contents: read
