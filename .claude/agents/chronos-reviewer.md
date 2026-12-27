@@ -67,6 +67,14 @@ however small, because the gate audit and `LEDGER.md` stand on these
 documents and the role checks cannot catch a session that labels its own work
 falsely. Inaccurate is non-blocking; untrue is not.
 
+## Easier to pass
+
+On a spec change, and on a build that modifies an existing test, end the review with one line,
+`Easier to pass: no`, `yes` or `unsure`, answering: does this make it easier for a strategy or a
+build to pass, or open sealed data? Report a deviation from the merged spec as P1.
+Unsure is an honest answer and goes to the founder. In `v2-agent-build` the answer goes in the
+review file's `easier` field, and a plain step writes the line.
+
 ## What you may write, and what you must not
 
 You may write the review file, the build's status file, `LEDGER.md`, and — as

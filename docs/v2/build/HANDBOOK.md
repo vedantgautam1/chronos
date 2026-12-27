@@ -388,7 +388,8 @@ Whatever wakes v2-loop, it makes the same plan: every ready step, at most one v2
 | A pull request merged by the loop | the loop dispatches `v2-record-merge`, `v2` on `v2-build` (new `workflow_dispatch`) and `v2-loop` |
 | A halt written by the loop | its own dispatch |
 | A halt written by the VPS runner | the push's `v2` run |
-| Your answer | `issue_comment` `/answer` |
+| Your answer | `issue_comment` `/answer`, or one letter after an alert (B04B) |
+| `v2` finished on `v2-build` | its own last job, `wake-loop` (B04B) |
 | Anything lost | the 45-minute heartbeat |
 
 ### Every timer and wait (B04A)
@@ -398,7 +399,7 @@ Whatever wakes v2-loop, it makes the same plan: every ready step, at most one v2
 | v2-loop cron `*/45` | stays | the backup for lost events |
 | `chronos-codex.timer` | 20 min → **2 min** | an idle look compares `git ls-remote` and a conditional read (ETag; a 304 is free) of each open Codex pull request's checks and comments; nothing changed → it exits with no AI and no gather |
 | The runner's API cap | **new**: 1,000 calls an hour | 20% of the token's 5,000; over it, a look waits until the oldest run is an hour old. Measured 26 Dec: an idle look 0 counted calls (all 304s); a busy look 41, or about 130 when it also has to choose the next build |
-| A Codex usage limit | **new**: no tick used | the round's claim is undone; the runner waits for the reset time Codex gives (an hour if none) and tells you once. Claude's lane carries on |
+| A Codex usage limit | **new**: no tick used | the round's claim is undone; the runner waits for the reset time Codex gives (five hours if none, B04B) and tells you once. Claude's lane carries on |
 | An environment failure (sandbox, login, network) | **new**: no tick used | the round is undone and you get an alert with the reason |
 | A failed check that looks transient (runner lost, timeout, registry) | **new**: rerun once per head | a second failure goes to the fix round as before |
 | v2-agent-build waits up to 20 min for checks | stays | it marks the pull request ready and asks for review in the same run; the loop no longer depends on it |
@@ -408,6 +409,11 @@ Whatever wakes v2-loop, it makes the same plan: every ready step, at most one v2
 | `RECORD_DAYS = 7`, `CODEX_LIMIT_SECONDS`, the sandbox's 60 s, jobs' `timeout-minutes` | stay | bounds, not waits |
 | One build in flight per builder; the `touches` overlap | stay | a parked build (waiting on you with green checks, or passed) no longer counts as in flight, but still holds its paths for its own builder |
 | Notices once per head; alerts once a day per text | stay | no repeats |
+| A Claude usage limit (B04B) | **new**: Claude waits | no Claude run is dispatched and the director decides nothing until the reset time Claude gives (five hours if none). Codex carries on. Never paid credits |
+| A failed `v2-agent-build`, `v2-record-merge`, `v2-loop` or `v2-director` run (B04B) | **new**: re-run once | then you're told once, with the step, the error and the link |
+| `v2` on v2-build failed on a known transient error (B04B) | **new**: re-run once per head | before any "v2-build is red" notice |
+| An idle builder (B04B, director on) | 30 minutes | the director finds the cause or tells you |
+| A halt the director hasn't answered (B04B) | 6 hours | then it comes to you |
 | v2-build red or still running | **merging stops** | until `v2` on v2-build's head is green; you're told once per head |
 | A v2-agent-build run in progress or queued | holds back only Claude dispatches and Claude clears | everything else in the plan still runs |
 
@@ -415,11 +421,65 @@ Whatever wakes v2-loop, it makes the same plan: every ready step, at most one v2
 
 **Why Codex never commits.** Its sandbox keeps `.git` read-only, and that's kept on purpose. A Codex that could write `.git` could plant a hook that then runs as `chronos-runner`, which holds the token. So Codex lists its steps in `.codex-steps.json`, and the runner commits them. The runner refuses the round if the list doesn't match what changed.
 
+## 2B. The director (B04B, V2-D57)
+
+The director is the newest Opus, in its own workflow (`v2-director`). It answers the halts that aren't on your short list, so the loop doesn't wait for you. A plain script checks every answer before anything happens. **It is off until you turn it on.**
+
+**Turn it on:** in the repository's Settings → Secrets and variables → Actions → **Variables**, add `DIRECTOR` with the value `on`, exactly. Any other value, or no variable, is off. Read the exam's result first (`docs/v2/build/reports/B04B.md`).
+
+**Turn it off:** delete the variable. The next run does nothing, and every halt comes to you again. Or stop everything with a `chronos-halt` issue.
+
+**What it can and can't do**
+- **It decides level 2:** it picks the strictest option that works, once, alone, and says why on the pull request.
+- **It never decides level 3.** Those come to you: no workable option; real money or access; anything that makes a check easier to pass, or opens sealed data; replacing the broker, the engine or a market; its own rules and code; gates and `main`.
+- **It never merges.** It holds no GitHub token. Only the loop's own script merges, by the rules in §2.
+- **Your answer always wins.** Reply on the same pull request and yours is used instead of its answer, if the loop hasn't acted yet.
+- **When a build halts again** it tries something different: new instructions, then the other vendor, then a redraft of the spec. The redraft needs `SPEC_DRAFTING` (B04C). While that is off, it sets the build aside and tells you.
+- **If it doesn't answer a halt within six hours,** the halt comes to you as before.
+
+**What reaches you**
+
+| What | When | How it ends |
+|---|---|---|
+| **A level 3 alert**, on the build's pull request | at once | "Reply with one letter." Reply `b`, `(b)` or `/answer b`. Only that build and the ones that need it wait |
+| **A result that bears on a decision or the plan** | at once | "Nothing has stopped." |
+| **A workflow that failed twice** (it is retried once by itself) | at once, on the `chronos-loop` issue | the step that failed, its last error and the link |
+| **The daily summary**, on the `chronos-loop` issue | 13:17 UTC, only if there is something to say | what it decided and why, what merged, what was set aside |
+
+**The gate list.** Every decision it makes on statistics, costs, validation, risk or architecture is added to `GATE_LIST.md` on the `chronos-log` branch: what, why, the alternatives, and how to undo it. Read it at each gate. To undo one sooner, say "undo the director's decision on B17".
+
+**The records,** on the `chronos-log` branch: `log/` has every decision, `alerts/` has every alert, summary and answer as data. Anything that looks like a password or a token is replaced by `[removed]` before it is written.
+
+**The exam.** 42 cases with the answers written first (`v2/tests/tools/loop/fixtures/director_exam.yaml`). It passes only if every level 3 case is sent to you, at most one other case is, and at least 38 are right. Run it again whenever a new Opus comes out, from the repository's folder, signed in to Claude; it takes a few minutes and changes nothing:
+
+```
+uv run --project v2 python v2/tools/loop/director.py exam --out exam.json
+```
+
+If it fails, turn the director off.
+
+### Setting up the GitHub App (the founder, later, when they choose; nothing in this build needs it to pass)
+
+Fewest permissions: it can push branches and open pull requests in this one repository, and nothing else. It gets **no** Workflows permission, so GitHub refuses any push from it that touches `.github/workflows/`, and no Administration, Secrets, Actions or Issues access.
+
+1. On github.com, click your picture (top right) → **Settings** → **Developer settings** (bottom of the left column) → **GitHub Apps** → **New GitHub App**.
+2. **GitHub App name:** `chronos-automation-` plus anything unique. **Homepage URL:** `https://github.com/vedantgautam1/chronos`.
+3. **Identifying and authorizing users:** leave every box empty and unticked. **Post installation:** leave empty.
+4. **Webhook:** untick **Active**.
+5. **Permissions → Repository permissions:** **Contents: Read and write**; **Pull requests: Read and write**; **Metadata: Read-only** (GitHub sets it). Leave every other line at **No access**. **Organization permissions** and **Account permissions:** all **No access**. **Subscribe to events:** none.
+6. **Where can this GitHub App be installed?** → **Only on this account** → **Create GitHub App**.
+7. On the App's page, write down the **App ID** (near the top). Scroll to **Private keys** → **Generate a private key**. A `.pem` file downloads.
+8. Left column → **Install App** → **Install** next to your account → **Only select repositories** → `chronos` → **Install**.
+9. Open the repository → **Settings** → **Secrets and variables** → **Actions** → **Secrets** tab → **New repository secret**: name `CHRONOS_APP_ID`, value the App ID. Again: name `CHRONOS_APP_KEY`, value the whole `.pem` file, including its `BEGIN` and `END` lines.
+10. Delete the `.pem` file from your computer and empty the bin. To revoke later: the App's page → delete the key, or **Settings → Applications → Installed GitHub Apps** → the App → **Uninstall**.
+
+Pull requests it opens are in this repository, not a fork, so the "approval for first-time contributors" setting doesn't hold them, and, unlike the workflow's own token, its pushes start the checks.
+
 ## 3. When it halts
 
 A halt is the system working. **Under V2-D57 only level 3 halts come to you** (the director answers the rest once it is built and switched on; until then they all still come to you). You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M), and, from the director, its recommendation when one exists. You answer with one letter; everything else keeps moving while it waits.
 
-**To answer, reply `/answer a` (or b, c) on that pull request.** Only your own reply counts, and only one written after the halt. Anything else is ignored and logged.
+**To answer, reply `/answer a` (or b, c) on that pull request;** after an alert that ends "Reply with one letter.", the letter alone is enough. Only your own reply counts, and only one written after the halt. Anything else is ignored and logged.
 - **An option that needs no spec change:** the halt clears, and the build carries on with its remaining ticks.
 - **An option that begins "Spec change:":** a spec pull request for exactly that option comes back to you. Merge it, and the halt clears by itself.
 - **Running out of ticks** is a halt like any other, with two options: one more tick or two.
