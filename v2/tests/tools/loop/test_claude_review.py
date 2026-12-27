@@ -204,7 +204,7 @@ def test_auto_merge_reads_the_claude_review_for_codex_pulls():
     assert decide(clean, **kw).kind == "MERGE"
     commented = pull(claude_review="completed", claude_comments=1, size="S", files=("v2/src/x.py",))
     step = decide(commented, **kw)
-    assert step.kind == "LABEL" and "Claude left 1 inline comment" in step.reason
+    assert step.kind == "MERGE"  # B04A (V2-D57): a logged P3 no longer holds the pull request
     assert decide(pull(codex="completed", size="S", files=("v2/src/x.py",)), **kw).kind != "MERGE"
 
 
