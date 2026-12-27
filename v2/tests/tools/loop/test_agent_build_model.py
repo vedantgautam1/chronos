@@ -98,7 +98,8 @@ def test_one_model_flag_in_github_fed_by_the_gate():
     for path in sorted((REPO_ROOT / ".github").rglob("*")):
         if path.is_file():
             flags += re.findall(r"--model\s+(\S+(?:\s+\S+\s+\}\})?)", path.read_text())
-    assert flags == ["${{ steps.gate.outputs.model }}"]
+    # B04B: two flags. The gate's, and the director's lane, which is always the latest Opus.
+    assert flags == ["${{ steps.gate.outputs.model }}", "opus"]
 
 
 def test_the_prompt_names_the_gates_agent_file():
