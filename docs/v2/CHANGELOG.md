@@ -12,7 +12,11 @@ The founder answered three G2 questions in chat on 27 Dec, while the G2 audit wa
 - **V2-D60 (answers O-28):** no limit on the number of ideas; the pass mark must get stricter with the total number tested, the sealed look included, and may only make passing harder. The founder approves the rule before B47 is built.
 - **P-28:** Claude's proposal for that rule, with three options compared in `docs/v2/research/pass-marks/O28-options.md` (new). Recommendation: online false-discovery control (LOND) plus a sealed-look bar that rises with the number of looks taken.
 - **V2-D61 (answers P-21, amends V2-D30):** the headline recorder only starts after G2, on the current VPS, under its own OS user, with no access to any GitHub token.
-- Counters: next V2-D62, P-29, O-29.
+- **V2-D62 (answers P-22):** the validation specs' choices accepted as written, with the stricter (f): every idea declares a neighbourhood and runs it as counted trials.
+- **V2-D63 (answers O-14):** one shared sealed look per chain of linked ideas.
+- **P-20, P-23, P-24 closed.**
+- **P-28 revised twice:** LOND's bar falls below B45's smallest p-value (1/1001) from idea 4, so the null test draws sequentially; reshaped LOND (Zrnic, Ramdas and Jordan 2021, Theorem 4b) for dependent ideas; each idea's p-value multiplied by its 20 variants; the standard error corrected to the per-period formula; when an idea counts defined. A simulation on fake data (`simulation-plan.md`, pushed before the run; `p28_sim.py`; `simulation-results.md`) met B's criteria fixed in advance. B47's spec halts until the founder approves P-28 (#230).
+- Counters: next V2-D64, P-29, O-29.
 
 ---
 
