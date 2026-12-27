@@ -83,7 +83,7 @@ Today it has no significance bar. Two ways to make it rise with the number of se
 | 10 | 1.57 | 32% / 48% | 0.17 (0.95) | 52% / 65% |
 | 100 | 2.53 | 11% / 24% | 0.096 (1.30) | 40% / 55% |
 
-On a block this short, S1 throws away most good strategies by the 10th look. S2 still tightens, holds under any dependence (the same reshaping as §2), and halves the false-pass rate of a junk candidate by the 10th look. Only candidates that already passed the research bar get a sealed look, so k grows slowly.
+On a block this short, S1 throws away most good strategies by the 10th look. S2 still tightens, holds under any dependence (the same reshaping as §2), and cuts a junk candidate's chance of passing from about 50% to 17% by the 10th look. Only candidates that already passed the research bar get a sealed look, so k grows slowly.
 
 ## Recommendation
 
