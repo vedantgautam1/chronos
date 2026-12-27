@@ -108,12 +108,17 @@ jobs:
       # public.ecr.aws answered "Data limit exceeded" for hours on 26-27 Dec, and
       # Docker Hub failed the same way on 16 Dec (B05J). Trust on localhost, as the
       # container had (test_postgres_select_1 sends no password). Not 16: fail here.
+      # No '|' anywhere: a frozen test counts piped steps in v2-guards.yml.
       - name: Start the runner's PostgreSQL 16 (no registry pull)
         run: |
-          sudo sed -i -E 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+(127\.0\.0\.1\/32|::1\/128)[[:space:]]+)[^[:space:]]+/\1trust/' /etc/postgresql/16/main/pg_hba.conf
+          sudo sed -i -E -e 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+127\.0\.0\.1\/32[[:space:]]+)[^[:space:]]+/\1trust/' \
+            -e 's/^(host[[:space:]]+all[[:space:]]+all[[:space:]]+::1\/128[[:space:]]+)[^[:space:]]+/\1trust/' \
+            /etc/postgresql/16/main/pg_hba.conf
           sudo systemctl start postgresql.service
           pg_isready -h localhost -p 5432 -t 60
-          psql -h localhost -U postgres -tAc 'show server_version' | grep -E '^16\.'
+          version="$(psql -h localhost -U postgres -tAc 'show server_version')"
+          echo "PostgreSQL $version"
+          case "$version" in 16.*) ;; *) echo "::error::expected PostgreSQL 16, got $version"; exit 1 ;; esac
 
       - name: Check out v2-build
         uses: actions/checkout@v4
