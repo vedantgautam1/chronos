@@ -11,7 +11,7 @@ touches:
   - v2/pyproject.toml
   - v2/uv.lock
   - v2/src/chronos2/screen/**
-  - v2/migrations/0004_idea_sequence.sql                # V2-D64: each idea's place in the stream
+  - v2/migrations/0009_idea_sequence.sql                # V2-D64: each idea's place in the stream (0004–0008 are taken by B44, B46–B49)
   - v2/src/chronos2/mnemosyne/ideas.py                  # V2-D64
   - v2/tests/mnemosyne/test_ideas.py                    # V2-D64
   - v2/tests/screen/**
@@ -81,7 +81,7 @@ Researching an idea means trying many versions of it (a fast average of 5, 10 or
 3. Two example strategies used by tests and later builds: a moving-average cross (long/short, grid `fast`, `slow`) and a breakout with a stop.
 4. Tests.
 5. **V2-D64:**
-   - `0004_idea_sequence.sql`: `mnemosyne.idea_sequence` (`hypothesis_id` primary key referencing `hypothesis`, `seq` unique, `passes_before`, `entered_at`) and `mnemosyne.idea_outcome` (`hypothesis_id` primary key referencing `idea_sequence`, `lond_pass`, `p_idea`, `config_hash`, `reason`, `decided_at`). Both are append-only, hashed and journaled with B09's machinery.
+   - `0009_idea_sequence.sql` (not 0004: B44, B46, B47, B48 and B49 already hold 0004–0008, and the migration runner refuses two files with one number; it applies unapplied files in number order, so 0009 may land before them, and it depends only on 0002's `hypothesis` table): `mnemosyne.idea_sequence` (`hypothesis_id` primary key referencing `hypothesis`, `seq` unique, `passes_before`, `entered_at`) and `mnemosyne.idea_outcome` (`hypothesis_id` primary key referencing `idea_sequence`, `lond_pass`, `p_idea`, `config_hash`, `reason`, `decided_at`). Both are append-only, hashed and journaled with B09's machinery.
    - `mnemosyne/ideas.py`: `enter`, `place_of`, `record_outcome`, `close`, `audit`.
    - The three runners call `enter` before their first trial.
 
