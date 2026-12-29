@@ -45,6 +45,9 @@ BLOCKING = ("P0", "P1")
 EASIER = ("no", "yes", "unsure")
 DIRECTORS_CLEAR = "halt cleared on the director's answer"  # B04B: what director.clear writes, never "the founder's"
 DIRECTORS_RECORD = "RECORD of the halt and the director's answer (not the founder's, V2-D57)"
+ANSWER_RECORD = re.compile(  # what branch_ops.clear and director.clear write first in halt_options
+    r"RECORD of the halt and the (founder|director)'s answer.*? UTC: option \(([a-z])\), (.*?)"
+    r"(?:; spec amended by #(\d+)\.)? The halt's reason was: ", re.DOTALL)
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 SHA = re.compile(r"[0-9a-f]{40}")
 
@@ -77,6 +80,25 @@ def directors_resume(repo: str | Path, build: str, ref: str = "HEAD") -> str | N
         return None
     found = re.match(re.escape(DIRECTORS_RECORD) + r", [^:]+:\d{2} UTC: option \(([a-z])\), Review: ", record)
     return found.group(1) if found else None
+
+
+def halt_answer(status: object) -> str:
+    """B04B: one line telling the builder which option its halt was answered with, in the option's words, and who
+    chose it; "" when the status's first entry is no such record, or is a ``Review:`` answer, which nobody builds on."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import branch_ops
+
+    options = status.get("halt_options") if isinstance(status, dict) else None
+    found = ANSWER_RECORD.match(str(options[0])) if isinstance(options, list) and options else None
+    if not found or found.group(3).startswith(branch_ops.REVIEW):
+        return ""
+    by, letter, option, spec_pr = found.groups()
+    who = f"the {by}"
+    if by == "founder" and option == branch_ops.TICK_OPTIONS[0]:  # branch_ops.clear records the script's one tick as his
+        who = "the founder or the loop's script"
+    amended = f" The spec already has that change (#{spec_pr})." if spec_pr else ""
+    return (f"This build halted and was answered: option ({letter}), chosen by {who}: \"{' '.join(option.split())}\"{amended} "
+            "Do what that option says, within the rules and the spec, and don't halt on the same question again.")
 
 
 def right_lines(patch: str) -> set[int]:
@@ -182,6 +204,13 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["directors-resume"]:
         print(directors_resume(".", argv[1]) or "")
+        return 0
+    if argv[:1] == ["halt-answer"]:
+        try:
+            status = json.loads(Path(f"docs/v2/build/status/{argv[1]}.json").read_text())
+        except (OSError, ValueError):
+            status = None
+        print(halt_answer(status))
         return 0
     parser = argparse.ArgumentParser(description="Post the Claude review of a Codex-built pull request.")
     parser.add_argument("--repo", required=True)

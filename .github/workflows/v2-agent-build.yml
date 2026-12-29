@@ -527,6 +527,11 @@ jobs:
             halted) echo "$branch conflicts with v2-build outside the CHANGELOG: halted, the builder doesn't run." ;;
             *) echo "::error::branch_ops.py gave '$state'." >&2; exit 1 ;;
           esac
+          # B04B: any other answer, with the option's words and who chose it, for the prompt.
+          if [ "$state" = current ] || [ "$state" = merged ]; then
+            answered=$(python3 -I "$lib/review_post.py" halt-answer "$BUILD")
+            echo "answered=$answered" >> "$GITHUB_OUTPUT"
+          fi
           # B05W (Codex P1 on #171): read the founder's Review: answer here, skipping the
           # sync's own merge commit, and hand the session the letter; the halt check
           # step holds such a round to the status and the report, from "before" on.
@@ -602,6 +607,7 @@ jobs:
               is checked out locally, possibly at a merge commit that is not on origin
               yet: carry on from it and never reset it to origin; your first push
               carries the merge. Don't merge v2-build again yourself.
+            - The halt answer to carry on from (empty: none): ${{ steps.sync.outputs.answered }}
             - Work on the branch ${{ steps.gate.outputs.branch }}. Take the lock first
               and check it before every push. Your lock session name is exactly
               agent-build-${{ github.run_id }}-${{ github.run_attempt }}: take, check and
