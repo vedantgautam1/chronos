@@ -659,11 +659,11 @@ def _markers(item: Mapping, aid: str) -> str:
 
 
 def alert(item: Mapping, hands: Hands, *, level3: str, letter: str | None, why: str, what: str | None, owner: str,
-          model: str, now: datetime, **more) -> None:
+          model: str, now: datetime, marker: str = "", **more) -> None:
     """Deliver 6's level 3 alert: one comment, one line of data, one line in the log."""
     body, said, options = alert_text(item, level3, letter, why, what or "", owner)
     aid = alert_id(item["kind"], item.get("build"), item.get("head"))
-    link = _post(hands, item, body + _markers(item, aid))
+    link = _post(hands, item, body + _markers(item, aid) + marker)
     hands.save([record("3", item.get("build"), item.get("head"), item["kind"], said, options,
                        (letter, _plain(why, 20)) if letter else None, link, now)])
     hands.log(_entry(item, "escalate", why, model, level=3, letter=letter, level3=level3, made=link,
@@ -716,17 +716,13 @@ def _carry_out(item: Mapping, d: Mapping, hands: Hands, *, owner: str, model: st
                          undo="delete the marker comment before the next loop run; after it, set the status back to halted"))
         hands.run_workflow("v2-loop.yml")
     elif action == "other-vendor":
+        # The founder's safe version (29 Dec): only they can change the ladder, so this is an alert, never logged as
+        # done. chain.py holds their yes until the ladder names the new builder, then clears the halt.
         builder = "claude" if item.get("builder") == "codex" else "codex"
-        if not has_app:
-            why = (f"{builder.capitalize()} should build it now, which needs a change to the ladder. I can't open that pull "
-                   "request: no GitHub App is set up for the automation")
-            alert(item, hands, level3="3b", letter=None, why=reason, what=why, owner=owner, model=model, now=now,
-                  approach=2, builder=builder)
-            return None
-        hands.log(_entry(item, action, reason, model, builder=builder, undo="close the ladder pull request", **more,
-                         made="a ladder pull request"))
-        return {"kind": "ladder", "build": item["build"], "builder": builder, "head": item["head"], "pr": item["pr"],
-                "reason": _plain(reason, 60)}
+        what = (f"{builder.capitalize()} should build it now, since new instructions didn't work. Only you can change its "
+                f"builder on the ladder. Answer ({letter}), and it carries on once that is done.")
+        alert(item, hands, level3="3b", letter=letter, why=reason, what=what, owner=owner, model=model, now=now,
+              approach=2, builder=builder, marker=f"\n<!-- chronos-director:handoff:{letter}:{builder}:{item['head']} -->")
     elif action in ("set-aside", "redraft"):
         off = drafting(item.get("spec_drafting")) == "off"
         cause = ("it needs a redraft of its spec, which spec drafting being off doesn't allow" if off
@@ -798,12 +794,29 @@ def rerun_loop(runs, hands: Hands, owner: str, now: datetime, told=()) -> None:
 # ------------------------------------------------------------------- gather
 
 
-def approaches_used(log: list[dict], build: str) -> list[int]:
-    """The approaches logged for ``build`` since it was last set aside (then something changed)."""
+def carried_out(log: list[dict], i: int) -> str | None:
+    """Whose answer cleared the halt that ``log[i]``, a director's answer, was given on: "director", "founder"
+    (theirs replaced it), or None: nothing has acted on it, or its halt moved on before anything did."""
+    for e in log[i + 1:]:
+        if e.get("action") == "status-CLEAR" and str(e.get("item")).startswith(f"{log[i].get('build')} "):
+            return "founder" if "the founder" in str((e.get("reasons") or [""])[0]) else "director"
+        if e.get("actor") == "director" and e.get("build") == log[i].get("build") and e.get("action") in (*DECISIONS, "escalate"):
+            return None
+    return None
+
+
+def approaches_used(log: list[dict], build: str, builder: str | None = None) -> list[int]:
+    """The approaches carried out for ``build`` since it was last set aside (then something changed):
+    1 once the loop cleared the halt on the director's answer, 2 once the ladder names the new builder."""
     used: set[int] = set()
-    for e in log:
-        if e.get("actor") == "director" and e.get("build") == build:
-            used = set() if e.get("action") == "set-aside" else used | ({e["approach"]} if e.get("approach") else set())
+    for i, e in enumerate(log):
+        if e.get("actor") != "director" or e.get("build") != build:
+            continue
+        if e.get("action") == "set-aside":
+            used = set()
+        elif (e.get("approach") == 1 and carried_out(log, i) == "director") or (
+                e.get("approach") == 2 and e.get("builder") == builder):
+            used.add(e["approach"])
     return sorted(used)
 
 
@@ -883,7 +896,7 @@ def halt_items(pulls, ladder, repo: Path, log: list[dict], facts, mode: str) -> 
             "id": f"halt:{p.build}:{p.head}", "kind": "halt", "build": p.build, "title": entry.title, "pr": p.number, "head": p.head,
             "url": p.url, "what": p.reason, "options": {chr(97 + i): o for i, o in enumerate(letters)}, "builder": p.builder,
             "ticks": f"{p.ticks} of {p.ticks_allowed}", "touches": list(entry.touches), "paths": [spec] if spec_change else [],
-            "hard": list(chain.halt_hard(p.options, entry.touches)), "approaches_used": approaches_used(log, p.build),
+            "hard": list(chain.halt_hard(p.options, entry.touches)), "approaches_used": approaches_used(log, p.build, p.builder),
             "spec_drafting": mode, "spec": spec, "spec_text": _show(repo, f"HEAD:{spec}"),
             "comments": [f"{a['login']} ({a['association']}) comments: {a['body'][:300]}" for a in p.answers if a["login"] != facts.owner],
             "change_key": _change_key(repo, entry, False)})

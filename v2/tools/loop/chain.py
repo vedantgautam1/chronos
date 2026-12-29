@@ -157,6 +157,7 @@ ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
 # B04B: one option letter alone, with or without brackets or a full stop: an answer after an alert.
 ONE_LETTER = re.compile(r"(?:\(([a-z])\)|([a-z]))\.?", re.IGNORECASE)
 DIRECTOR_ANSWER = re.compile(r"<!-- chronos-director:answer:([a-z]):([0-9a-f]{40}) -->")
+DIRECTOR_HANDOFF = re.compile(r"<!-- chronos-director:handoff:([a-z]):(claude|codex):([0-9a-f]{40}) -->")
 DIRECTOR_ALERT = re.compile(r"<!-- chronos-director:alert:[0-9a-f]{40}:([0-9a-f]{40}) -->")
 DIRECTOR_GRACE_HOURS = 6           # a halt the director leaves this long goes to the founder
 RERUN_WORKFLOWS = ("v2-agent-build.yml", "v2-record-merge.yml", "v2-director.yml")  # v2-loop's: the director's run
@@ -198,6 +199,7 @@ class Pull:
     answers: tuple[dict, ...] = ()     # "/answer" comments: login, association, body, created_at
     head_date: str = ""                # the head commit's date, ISO 8601
     url: str = ""                      # the pull request's link
+    handoff: tuple[str, str] | None = None  # B04B: (letter, builder) the director asked the founder to switch to
     spec_pr: int | None = None         # the answer's spec pull request, if one exists
     spec_pr_state: str | None = None   # open | merged | closed
     builder: str = "claude"            # the ladder entry's builder (B05L)
@@ -369,6 +371,12 @@ def _letter(p: Pull, facts: Facts) -> tuple[str | None, str | None]:
     return letter, "director" if letter else None
 
 
+def _waits_for_ladder(p: Pull, facts: Facts) -> bool:
+    """B04B: the founder said yes to the other builder, and the ladder still names the old one."""
+    letter, by = _letter(p, facts)
+    return by == "founder" and p.handoff is not None and p.handoff[0] == letter and p.handoff[1] != p.builder
+
+
 def founder_answers(facts: Facts) -> list[dict]:
     """B04B: each halt the founder has answered, for the alert's data."""
     out = []
@@ -440,6 +448,11 @@ def _halted(p: Pull, facts: Facts) -> Step | None:
         text = halt_notice(p.build, p.reason, p.options, p.url, facts.owner)
         return _notice(p, "halted", f"{p.build} halted", text=text, options=tuple(branch_ops.lettered(p.options)),
                        level=p.halt_level)
+    if _waits_for_ladder(p, facts):
+        new = p.handoff[1].capitalize()
+        return _notice(p, "handoff-waiting", f"({letter}) needs {p.build}'s builder changed on the ladder first",
+                       text=f"@{facts.owner} {p.build}: I have your ({letter}). It starts once the ladder names {new} as "
+                            f"{p.build}'s builder, which only you can change. No second reply is needed.")
     option = branch_ops.lettered(p.options)[ord(letter) - ord("a")]
     step = {"build": p.build, "pr": p.number, "head": p.head, "letter": letter, "by": by}
     who = "the director" if by == "director" else "the founder"
@@ -593,6 +606,8 @@ def _why_waiting(p: Pull, facts: Facts) -> str:
             if _with_the_director(p, facts):
                 return "halted: the director answers it, or alerts the founder"
             return "parked: waiting on the founder's answer"
+        if _waits_for_ladder(p, facts):
+            return "parked: waiting on the founder to change its builder on the ladder"
         if p.spec_pr_state == "open":
             return f"parked: waiting on the founder to merge the spec change #{p.spec_pr}"
         return "halted; its notice is sent"
@@ -628,7 +643,7 @@ def parked(p: Pull, facts: Facts) -> bool:
             if _with_the_director(p, facts) and _auto_tick(p) != "due":
                 return True  # B04B: it waits on the director, and holds no other build
             return any(f"{k}:{p.head}" in p.notices for k in ("halted", "halt-malformed")) and _auto_tick(p) != "due"
-        return p.spec_pr_state == "open"
+        return p.spec_pr_state == "open" or _waits_for_ladder(p, facts)
     return p.state in REVIEW_READY and f"ready-to-merge:{p.head}" in p.notices
 
 
@@ -1046,6 +1061,13 @@ def director_marks(comments: list[dict], head: str) -> tuple[tuple[dict, ...], s
     return tuple(answers), min(alerted, default="")
 
 
+def handoff_of(comments: list[dict], head: str) -> tuple[str, str] | None:
+    """B04B: (letter, builder) of the director's last alert asking for the other builder on ``head``."""
+    found = [(x, b) for c in comments if (c.get("user") or {}).get("login") == NOTICE_AUTHOR
+             for x, b, h in DIRECTOR_HANDOFF.findall(c.get("body") or "") if h == head]
+    return found[-1] if found else None
+
+
 def codex_easier(reviews: list[str], comments: list[str], head: str) -> str | None:
     """B04B: Codex's "Easier to pass" answer for ``head``: from its reviews of it, or, when it
     found nothing and so posted none, from its summary comment about it (seen on #226)."""
@@ -1283,7 +1305,7 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
         files=changed_files(repo, number) if auto_merge else None,
         reason=status.get("halt_reason") or "",
         options=options, halt_level=halt_level(options, getattr(entry, "touches", ())),
-        director_answers=marks, alerted_at=alerted_at,
+        director_answers=marks, alerted_at=alerted_at, handoff=handoff_of(comments, head),
         answers=answers, head_date=when, url=pr.get("html_url", ""),
         builder=builder,
         claude_blocking=claude_blocking_threads(counted) if builder != "claude" else 0,
