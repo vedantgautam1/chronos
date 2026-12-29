@@ -897,8 +897,10 @@ def _full_run(repo: Path, args) -> int:
     in_review = any(p.builder == BUILDER and p.state in chain.REVIEW_READY and p.build not in held
                     for p in facts.pulls)
     if work.kind == "NONE" and not in_review:
-        nxt = next_action.decide(ladder, facts_mod.gather(ladder, repo, args.github_repo, args.owner),
-                                 datetime.now(UTC), builder=BUILDER, parked=held).as_dict()
+        seen = facts_mod.gather(ladder, repo, args.github_repo, args.owner)
+        by_director = chain.mark_directors_clears(seen, repo)  # B04B: as v2-loop does (Codex P1 on #232)
+        nxt = chain.whose_clear(next_action.decide(ladder, seen, datetime.now(UTC), builder=BUILDER,
+                                                   parked=held).as_dict(), by_director)
         work = work_for(facts.pulls, nxt, stale)
     if work.kind == "NONE":
         claude = claude_sync_for(facts.pulls)  # B04A

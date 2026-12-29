@@ -948,6 +948,7 @@ def spec_items(repo_name: str) -> list[dict]:
 def idle_items(ladder, repo: Path, repo_name: str, facts, log: list[dict], now: datetime) -> list[dict]:
     held = frozenset(p.build for p in facts.pulls if chain.parked(p, facts))
     seen = facts_mod.gather(ladder, repo, repo_name, facts.owner)
+    chain.mark_directors_clears(seen, repo)
     runs = json.loads(chain._gh("api", f"repos/{repo_name}/actions/workflows/v2-agent-build.yml/runs?per_page=1"))["workflow_runs"]
     last = {"claude": runs[0]["created_at"] if runs else None,
             "codex": next((e["at"] for e in reversed(log) if e.get("actor") == "runner" and e.get("action") == "round"), None)}

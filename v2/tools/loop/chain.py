@@ -1506,7 +1506,7 @@ def mark_directors_clears(loop, repo_dir: Path) -> set[str]:
     """B04B: facts.py knows only the founder's clear (B05W); mark the builds the director's clear
     set going again too, and name them, so nothing reports the answer as the founder's."""
     found = set()
-    for name, build in loop.builds.items():
+    for name, build in (loop.builds if loop else {}).items():
         subject = facts_mod._git(repo_dir, "log", "-1", "--format=%s",
                                  f"refs/remotes/origin/claude/{name.lower()}") if build.branch else ""
         if (subject or "").startswith(f"{name}: {review_post.DIRECTORS_CLEAR}"):
