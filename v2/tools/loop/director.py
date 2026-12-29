@@ -69,6 +69,11 @@ KIND_ACTIONS = {
 DECISIONS = ("answer", "correct", "other-vendor", "redraft", "set-aside", "dispatch")  # go on the gate list by topic
 FIELDS = {"item", "level", "action", "letter", "reason", "option_levels", "topic", "gate", "level3", "what",
           "plan", "edits", "relabel", "injected"}
+TEXT = (str, type(None))
+# The type of each field but ``item`` and ``level``, checked before any is used. The model writes this file.
+FIELD_TYPES = {"action": (str,), "letter": TEXT, "reason": TEXT, "topic": TEXT, "level3": TEXT, "what": TEXT, "relabel": TEXT,
+               "option_levels": (dict, type(None)), "gate": (dict, type(None)), "plan": (dict, type(None)),
+               "edits": (list, type(None)), "injected": (str, list, type(None))}
 GATE_FIELDS = ("decided", "why", "alternatives", "undo")
 TOPICS = (("stats", "statistics"), ("costs", "costs"), ("moirai", "validation"), ("oceanus", "architecture"),
           ("mnemosyne", "architecture"))
@@ -233,6 +238,28 @@ def _approach_problem(item: Mapping, decision: Mapping) -> str | None:
     return None
 
 
+def _malformed(decision: Mapping) -> str | None:
+    """The first field of a wrong type, or text that no file or command line takes; else None."""
+    for name, kinds in FIELD_TYPES.items():
+        value = decision.get(name)
+        inner = value.values() if isinstance(value, dict) else value if name == "injected" and isinstance(value, list) else ()
+        if (name in decision and not isinstance(value, kinds)) or any(not isinstance(v, TEXT) for v in inner):
+            return f"its {name} is malformed: {str(value)[:80]!r}"
+    if not isinstance(decision.get("level"), (int, type(None))) or isinstance(decision.get("level"), bool):
+        return "it gives no level: that must be a whole number"
+    edits = decision.get("edits")
+    if edits is not None and not all(isinstance(e, dict) and isinstance(e.get("old"), str) and isinstance(e.get("new"), str) for e in edits):
+        return "its edits are malformed: each needs its old and new text"
+    text = json.dumps(decision, ensure_ascii=False)
+    if "\\u0000" in text or text != _writable(text):
+        return "it holds characters that can't be written"
+    return None
+
+
+def _writable(text: str) -> str:
+    return text.encode("utf-8", "replace").decode()
+
+
 def check(item: Mapping, decision: object) -> str | None:
     """Why ``act`` refuses this decision, in one line, or None. The only way past the script."""
     if not isinstance(decision, dict):
@@ -242,6 +269,9 @@ def check(item: Mapping, decision: object) -> str | None:
         return f"unknown field: {', '.join(sorted(unknown))}"
     if decision.get("item") != item["id"]:
         return f"it names item {decision.get('item')!r}, not {item['id']!r}"
+    malformed = _malformed(decision)
+    if malformed:
+        return malformed
     action, letter, options = decision.get("action"), decision.get("letter"), item["options"]
     if letter is not None and letter not in options:
         return f"there is no option ({letter})"
@@ -702,6 +732,8 @@ def alert(item: Mapping, hands: Hands, *, level3: str, letter: str | None, why: 
 
 
 def _refuse(item: Mapping, why: str, hands: Hands, owner: str, model: str, now: datetime, decision: object) -> None:
+    decision = json.loads(_writable(json.dumps(decision, ensure_ascii=False)))
+    why = _writable(why)
     hands.log(_entry(item, "refused", why, model, level=item["script_level"], decision=decision, undo="none needed"))
     named = re.search(r"\b(3[a-f])\b", why)
     alert(item, hands, level3=named.group(1) if named else "3a", letter=None, why=why, owner=owner, model=model, now=now,
@@ -786,8 +818,11 @@ def _carry_out(item: Mapping, d: Mapping, hands: Hands, *, owner: str, model: st
 def act(items: list[dict], decisions: list, hands: Hands, *, owner: str, model: str, now: datetime,
         director: str | None, has_app: bool) -> list[dict]:
     """Check every item's decision and carry it out; anything refused is logged and becomes a
-    level 3 alert. Returns the pull requests to open with the App's token."""
+    level 3 alert. Returns the pull requests to open with the App's token. A fault on one item never
+    stops the items after it: it is raised once they are done, so the run is red and that item, which
+    has no line in the log, is decided again."""
     asked: list[dict] = []
+    faults: list[str] = []
     if not switch_on(director):
         print("DIRECTOR is not 'on': nothing is decided.")
         return asked
@@ -795,16 +830,25 @@ def act(items: list[dict], decisions: list, hands: Hands, *, owner: str, model: 
     for item in items:
         mine = [d for d in decisions if isinstance(d, dict) and d.get("item") == item["id"]]
         decision = mine[0] if len(mine) == 1 else None
-        why = check(item, decision) if len(mine) < 2 else "the director decided this item more than once"
-        if why:
-            _refuse(item, why, hands, owner, model, now, decision)
-            continue
-        want = _carry_out(item, decision, hands, owner=owner, model=model, now=now, has_app=has_app)
-        if want:
-            asked.append(want)
+        try:
+            why = check(item, decision) if len(mine) < 2 else "the director decided this item more than once"
+        except Exception as exc:  # noqa: BLE001 -- the check itself failing is a refusal too
+            why = f"the decision couldn't be checked ({type(exc).__name__})"
+        try:
+            if why:
+                _refuse(item, why, hands, owner, model, now, decision)
+                continue
+            want = _carry_out(item, decision, hands, owner=owner, model=model, now=now, has_app=has_app)
+            if want:
+                asked.append(want)
+        except Exception as exc:  # noqa: BLE001 -- GitHub or git refusing a write
+            print(f"{item['id']}: {type(exc).__name__}: {exc}")
+            faults.append(f"{item['id']}: {exc}")
     for d in decisions:
-        if not isinstance(d, dict) or d.get("item") not in known:
-            print(f"ignored a decision on no open item: {str(d)[:200]}")
+        if not isinstance(d, dict) or not isinstance(d.get("item"), str) or d["item"] not in known:
+            print(f"ignored a decision on no open item: {ascii(d)[:200]}")
+    if faults:
+        raise DirectorError("not carried out: " + "; ".join(faults))
     return asked
 
 
@@ -1149,15 +1193,20 @@ def _act_command(args) -> int:
         hands.log({"actor": "director", "action": "vendor-wait", "item": "claude", "until": meta["until"], "level": 1,
                    "reasons": ["Claude's usage limit was reached; no decision until it resets"]})
         items = []
-    asked = act(items, got["decisions"], hands, owner=args.owner, model=meta.get("model") or "unknown", now=now,
-                director=args.director, has_app=args.has_app == "true")
+    asked, code = [], 0
+    try:
+        asked = act(items, got["decisions"], hands, owner=args.owner, model=meta.get("model") or "unknown", now=now,
+                    director=args.director, has_app=args.has_app == "true")
+    except DirectorError as exc:  # the rest of this run still happens; it ends red, so a retry or a notice follows
+        print(f"::error::{exc}")
+        code = 1
     log = read_all_log(args.repo)
     rerun_loop(chain.failed_runs(args.github_repo, now, log, ("v2-loop.yml",)), hands, args.owner, now,
                told=set(latest_alerts(args.repo)))
     _gatelist(args)
     Path(args.out).write_text(json.dumps(asked))
     _output("asked", str(len(asked)))
-    return 0
+    return code
 
 
 def _output(name: str, value: str) -> None:
