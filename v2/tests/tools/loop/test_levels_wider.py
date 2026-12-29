@@ -6,7 +6,11 @@ four new rules stay level 2.
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import chain
 import pytest
+from chain import Facts, Pull, merge_blocker
 from levels import level_of
 
 
@@ -52,3 +56,34 @@ def test_a_halt_whose_option_touches_statistics_is_level_3():
 def test_a_p3_finding_on_a_fee_file_is_level_3():
     item = {"kind": "finding", "severity": "P3", "paths": ("v2/config/venues/x.yaml",)}
     assert level_of(item).n == 3
+
+
+# --- the loop still merges ordinary product code (spec amended 29 Dec, #234) ----------
+
+
+CODEOWNERS = (Path(__file__).resolve().parents[4] / ".github/CODEOWNERS").read_text()
+
+
+def _ready_pull(path: str) -> Pull:
+    """A green, reviewed pull request touching ``path``, as in test_chain_merge.py."""
+    return Pull(
+        number=7, build="B15", head="a" * 40, state="needs_review", ticks=1,
+        ticks_allowed=3, checks=dict.fromkeys(chain.REQUIRED_CHECKS, "pass"),
+        codex="completed", blocking=0, asked_since_head=True, notices=frozenset(),
+        size="M", codex_comments=0, files=(path,),
+    )
+
+
+def _facts(*pulls: Pull) -> Facts:
+    return Facts(halt_open=False, agent_build_active=False, pulls=pulls,
+                 auto_merge=True, codeowners=CODEOWNERS)
+
+
+def test_an_ordinary_loader_file_can_still_merge_without_the_founder():
+    """``merge_blocker`` (the auto-merge switch) gives no blocker for a pull request
+    touching only an oceanus loader; ``stats/core.py`` gets the level 3 blocker."""
+    loader = _ready_pull("v2/src/chronos2/oceanus/loaders/x.py")
+    assert merge_blocker(loader, _facts(loader)) is None
+    stats = _ready_pull("v2/src/chronos2/stats/core.py")
+    blocker = merge_blocker(stats, _facts(stats))
+    assert blocker is not None and "level 3" in blocker and "3c" in blocker, blocker
