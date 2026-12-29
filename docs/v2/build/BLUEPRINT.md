@@ -603,6 +603,8 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B04C | Spec drafting (V2-D57), behind the founder's SPEC_DRAFTING switch (off, review, auto): off alerts when a builder has fewer than 3 specced builds ahead; review drafts with Opus, checks, one Codex review and the founder's approval; auto merges what is not level 3; never past the next gate, never over the founder's own spec | M | Opus | you+ (by hand: it changes the loop and its workflows; added 24 Dec, V2-D57) | B04B |
 | B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | Opus | you+ (by hand: it changes three workflows; added 27 Dec) | B04A |
 | B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | Opus | you+ (by hand: the guards, the loop's tests and the level 3 list; added 27 Dec) | B04D |
+| B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | Opus | you+ (by hand: the guards; added 29 Dec) | B04E |
+| B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | Opus | you+ (by hand: the level 3 list and the loop's tests; added 29 Dec) | B04F |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
@@ -669,7 +671,7 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 | B45 | Null benchmark (V2-D21) with its four known-answer tests | M | Opus | loop | B43 |
 | B46 | Sealed-look ledger, series windows; refusal enforced in the database | M | Opus | loop | G2 |
 | B47 | Edge check I: frozen config, data sufficiency, DSR at honest N, cost runs, basis check (P-15) | M | Opus | loop | B43, B46 |
-| B48 | Edge check II: neighbourhood, sealed-look confirm, warnings, one fixture per test | M | Opus | loop | B45, B47 |
+| B48 | Edge check II: neighbourhood, sealed-look confirm, warnings, one fixture per test | M | Opus | loop | B45, B47, B04G |
 | B49 | Change check with its fixtures (V2-D32) | M | Opus | loop | B47 |
 | B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check | M | Opus | loop | G2 |
 | B51 | Run the touchstones against their pre-registered verdicts | M | Sonnet | loop | G3, B44, B48, B50 |
