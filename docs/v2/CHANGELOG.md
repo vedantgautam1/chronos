@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 29 Dec 2026 — B04E: G2's move of `main` passes main's own guard; the level 3 list widened (V2-D65, V2-D68)
+
+Built by hand (`who: founder`), branch `claude/b04e`. Report: `docs/v2/build/reports/B04E.md`.
+
+- **The four loop test files are back as they are on `main`.** The git setting they need (`safe.bareRepository=all`) now lives in `v2/tests/tools/conftest.py` and applies to the loop's tests only. `v2/tests/tools/`: 984 passed as CI runs it and 984 with git strict.
+- **`frozen_files` on a gate move** accepts a change that a merged build's spec lists in `may_modify_tests`. A deletion or rename still fails. One helper, `_merged_specs`, now holds the reading of "merged" for both gate-move readers.
+- **Rehearsed:** `main`'s own guards on `v2-build` with this branch merged: seven ok, no findings. Before this build: `frozen_files` failed on 4 files.
+- **V2-D68:** `level3.yaml` adds `v2/config/venues/**`, `stats/**`, `costs/**` and `mnemosyne/**` (3c) until the acceptance test passes. The five `test_levels.py` rows and one `test_chain_merge.py` row (spec #234, after the build halted on it) move to the stricter answer. A loader file still merges without the founder.
+
 ## 27 Dec 2026 — The founder's G2 answers: V2-D59, V2-D60, V2-D61; P-28
 
 The founder answered three G2 questions in chat on 27 Dec, while the G2 audit was running. Recorded in a separate pull request, merged after the G2 write-up so as not to change what the audit reads (as G1's answers were, #75). Documents only.
