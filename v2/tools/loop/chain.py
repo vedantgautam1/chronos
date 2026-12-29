@@ -1165,14 +1165,14 @@ def failed_runs(repo: str, now: datetime, log: list[dict], workflows=RERUN_WORKF
 
 def base_transient(repo: str, head: str, log: list[dict]) -> str | None:
     """B04B: the id of v2's failed run on v2-build's head, if its log holds a known transient
-    line and it was never re-run; else None (a real failure keeps B04A's red rule)."""
+    line and no re-run was made or refused; else None (a real failure keeps B04A's red rule)."""
     got = json.loads(_gh("api", f"repos/{repo}/actions/workflows/v2.yml/runs?branch=v2-build&per_page=20"))
     mine = [r for r in got.get("workflow_runs") or [] if r.get("head_sha") == head]
     if not mine:
         return None
     run = max(mine, key=lambda r: r["id"])
     if (run.get("status") != "completed" or run.get("conclusion") in PASS or int(run.get("run_attempt") or 1) > 1
-            or str(run["id"]) in _rerun_ids(log, "rerun")):
+            or str(run["id"]) in _rerun_ids(log, "rerun") | _rerun_ids(log, "rerun-refused")):
         return None
     text = run_failure(repo, run["id"])[2]
     return str(run["id"]) if any(line in text for line in TRANSIENT) else None
