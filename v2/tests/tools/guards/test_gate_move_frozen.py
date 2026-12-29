@@ -15,6 +15,7 @@ Each case is a throwaway repository: ``main`` carries the v2 seed, and
 from __future__ import annotations
 
 import json
+import os
 
 import checks
 from gitrepo import Context
@@ -156,3 +157,14 @@ def test_a_build_branch_is_judged_exactly_as_before(repo_factory):
         "build's assertion is not this build's to edit; if the spec means to "
         "allow it, it must list the file in may_modify_tests."
     )
+
+
+def test_a_guard_test_sees_no_bare_repository_setting_added():
+    """``v2/tests/tools/conftest.py`` adds ``safe.bareRepository=all`` for the
+    loop's tests only; a test here sees no such ``GIT_CONFIG_*`` entry."""
+    count = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    entries = [
+        (os.environ.get(f"GIT_CONFIG_KEY_{i}"), os.environ.get(f"GIT_CONFIG_VALUE_{i}"))
+        for i in range(count)
+    ]
+    assert ("safe.bareRepository", "all") not in entries
