@@ -434,7 +434,7 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 - **It never decides level 3.** Those come to you: no workable option; real money or access; anything that makes a check easier to pass, or opens sealed data; replacing the broker, the engine or a market; its own rules and code; gates and `main`.
 - **It never merges.** It holds no GitHub token. Only the loop's own script merges, by the rules in §2.
 - **Your answer always wins.** Reply on the same pull request and yours is used instead of its answer, if the loop hasn't acted yet.
-- **When a build halts again** it tries something different: new instructions, then the other vendor, then a redraft of the spec. The redraft needs `SPEC_DRAFTING` (B04C). While that is off, it sets the build aside and tells you.
+- **When a build halts again** it tries something different: new instructions, then the other vendor, then a redraft of the spec. **Switching the builder is yours:** it asks you, and if you agree you change the builder on the ladder. The build waits for that, then carries on without a second reply. The redraft needs `SPEC_DRAFTING` (B04C). While that is off, it sets the build aside and tells you.
 - **If it doesn't answer a halt within six hours,** the halt comes to you as before.
 
 **What reaches you**
@@ -442,6 +442,9 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 | What | When | How it ends |
 |---|---|---|
 | **A level 3 alert**, on the build's pull request | at once | "Reply with one letter." Reply `b`, `(b)` or `/answer b`. Only that build and the ones that need it wait |
+| **A spec change to approve**, on the spec change's own pull request | once Codex has reviewed it | `a` merges it, `b` closes it. If GitHub wants your approval first, it tells you to approve and merge it there |
+| **A spec change Codex hasn't started reviewing** | after 1 hour, once | you post `@codex review` on it |
+| **An idle Codex** | after 30 minutes, once a day | check the server: only it can start a Codex round |
 | **A result that bears on a decision or the plan** | at once | "Nothing has stopped." |
 | **A workflow that failed twice** (it is retried once by itself) | at once, on the `chronos-loop` issue | the step that failed, its last error and the link |
 | **The daily summary**, on the `chronos-loop` issue | 13:17 UTC, only if there is something to say | what it decided and why, what merged, what was set aside |
@@ -459,6 +462,8 @@ uv run --project v2 python v2/tools/loop/director.py exam --out exam.json
 If it fails, turn the director off.
 
 ### Setting up the GitHub App (the founder, later, when they choose; nothing in this build needs it to pass)
+
+**Nothing uses the App yet.** The builder switch now comes to you instead, so it is only for B04C's spec drafts.
 
 Fewest permissions: it can push branches and open pull requests in this one repository, and nothing else. It gets **no** Workflows permission, so GitHub refuses any push from it that touches `.github/workflows/`, and no Administration, Secrets, Actions or Issues access.
 
