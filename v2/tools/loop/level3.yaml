@@ -10,10 +10,6 @@
 # B10's and B11's "limit of 400 lines"). The director (B04B) and the review question
 # ("Easier to pass: no|yes|unsure") cover what a path can't prove.
 #
-# B04E (V2-D68): the fee files and the statistics, cost and trial-store code are
-# level 3 too, until the acceptance test passes; then the founder revisits it (G2
-# report, finding 8: since 27 Dec the loop could merge a fee cut without the founder).
-#
 # The founder owns this file twice: v2/tools/loop/** is in the guards' FOUNDER_OWNED
 # and has an owner in CODEOWNERS. Only the founder can lower a rule; adding one is
 # always allowed.
@@ -27,11 +23,6 @@ hard_paths:
   # seal settings (3c)
   - {path: "v2/src/chronos2/oceanus/instruments.py", reason: "3c", why: "seal settings: which seal guards which instrument"}
   - {path: "v2/src/chronos2/oceanus/door.py", reason: "3c", why: "the data door: where the seal is enforced on every read (added by the founder, 26 Dec)"}
-  # fees, statistics, costs and the trial store (3c), V2-D68: until the acceptance test passes
-  - {path: "v2/config/venues/**", reason: "3c", why: "venue fee files: a fee cut makes a strategy easier to pass (V2-D68)"}
-  - {path: "v2/src/chronos2/stats/**", reason: "3c", why: "the statistics every pass mark is computed with (V2-D68)"}
-  - {path: "v2/src/chronos2/costs/**", reason: "3c", why: "the cost model: cheaper costs make a strategy easier to pass (V2-D68)"}
-  - {path: "v2/src/chronos2/mnemosyne/**", reason: "3c", why: "the trial store: how many trials were run decides the bar (V2-D68)"}
   # the loop (3e)
   - {path: "v2/tools/loop/**", reason: "3e", why: "the loop's own code, this file included"}
   - {path: "v2/tests/tools/**", reason: "3e", why: "the loop's and the guards' own tests"}

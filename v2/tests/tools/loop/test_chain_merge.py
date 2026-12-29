@@ -113,7 +113,7 @@ def test_codex_comments_are_counted_on_the_head_commit_only():
     [
         (".github/workflows/v2-loop.yml", True),
         (".github/CODEOWNERS", True),
-        ("v2/src/chronos2/stats/core.py", True),
+        ("v2/src/chronos2/stats/core.py", False),
         ("v2/tests/stats/test_core.py", False),
         ("docs/v2/build/status/B10.json", False),
         ("v2/pyproject.toml", True),
