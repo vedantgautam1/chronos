@@ -972,6 +972,234 @@ def test_the_gate_list_is_rewritten_even_when_the_director_had_nothing_to_decide
     assert wrote == [1]
 
 
+# --- a halt answer on a Codex build, carried out as on a Claude build -------------------------------
+
+OPTIONS = ["Review: send it as it is.", "Carry on with the smaller table.", "Spec change: keep both tables."]
+
+
+def answered(clone, letter: str, by: str, ticks: int = 3, spec_pr: int | None = None) -> str:
+    """Build B98, halted and then cleared on ``by``'s ``letter`` with the loop's own code; its head."""
+    status = clone / "docs/v2/build/status/B98.json"
+    git(clone, "checkout", "-q", "-B", "claude/b98", "origin/v2-build")
+    for path, text in {status: json.dumps({"build": "B98", "state": "halted", "ticks": ticks, "head": None,
+                                           "halt_reason": "Which?", "halt_options": OPTIONS}),
+                       clone / "docs/v2/build/reports/B98.md": "# B98\n\nThe report.\n"}.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git(clone, "add", "-A")
+    git(clone, "commit", "-q", "-m", "B98: halted")
+    git(clone, "push", "-q", "-f", "origin", "claude/b98")
+    write = d.clear if by == "director" else cr.branch_ops.clear
+    write(clone, "B98", head=git(clone, "rev-parse", "HEAD").strip(), letter=letter, session="t", push_remote="origin",
+          spec_pr=spec_pr)
+    return git(clone, "rev-parse", "HEAD").strip()
+
+
+def look(clone, monkeypatch, *pulls, stale=False, nxt=None) -> tuple[int, list]:
+    """One look of the runner with the real git and no Codex: (its exit code, the rounds it asked for)."""
+    rounds = []
+    real = subprocess.run
+
+    def run(argv, *a, **k):
+        if argv[0] == "sudo":
+            return subprocess.CompletedProcess(argv, 0, stdout="Logged in using ChatGPT", stderr="")
+        return real(argv, *a, **k)
+    monkeypatch.setattr(cr.subprocess, "run", run)
+    for name, value in {"sandbox_status": lambda r: (0, ""), "remember": lambda *a, **k: None, "_stale_due": lambda *a: None,
+                        "usage_waiting": lambda r: 60.0, "alert": lambda *a, **k: rounds.append(("alert", a[1])),
+                        "run_round": lambda repo, work, **k: rounds.append((work.kind, work.mode)) or True}.items():
+        monkeypatch.setattr(cr, name, value)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setattr(cr.Lock, "is_stale", lambda self: stale)
+    monkeypatch.setattr(cr.ladder_mod, "load", lambda *a, **k: [types.SimpleNamespace(id="B98", spec="specs/B98-x.md")])
+    monkeypatch.setattr(cr.levels, "log", lambda *a, **k: None)
+    monkeypatch.setattr(cr.branch_ops, "halt_ticks", lambda *a, **k: rounds.append(("HALT_TICKS", None)))
+    monkeypatch.setattr(cr.chain, "gather", lambda *a, **k: facts(*pulls))
+    monkeypatch.setattr(cr.facts_mod, "gather", lambda *a, **k: None)
+    monkeypatch.setattr(cr.next_action, "decide", lambda *a, **k: types.SimpleNamespace(
+        as_dict=lambda: nxt or {"kind": "NONE", "reason": "nothing"}))
+    return cr._full_run(clone, cr.argparse.Namespace(ladder="x", github_repo="o/r", owner=OWNER)), rounds
+
+
+@pytest.mark.parametrize("stale", [False, True])
+@pytest.mark.parametrize("by", ["founder", "director"])
+def test_a_review_answer_on_a_codex_build_is_carried_out_by_the_script(clone, monkeypatch, by, stale):
+    """Codex P1 on #232: it became an ordinary build round, with a tick, and Codex was never told not to build.
+    All its ticks are used and Codex is at its usage limit: neither matters, since Codex doesn't run."""
+    head = answered(clone, "a", by, ticks=3)
+    mine = pull(build="B98", builder="codex", state="building", ticks=3, head=head)
+    assert look(clone, monkeypatch, mine, stale=stale) == (0, [])
+
+    def shown(path):
+        return git(clone, "show", f"origin/claude/b98:{path}")
+    git(clone, "fetch", "-q", "origin")
+    status = json.loads(shown("docs/v2/build/status/B98.json"))
+    assert (status["state"], status["ticks"]) == ("needs_review", 3)
+    report = shown("docs/v2/build/reports/B98.md")
+    assert report.startswith("# B98\n\nThe report.") and report.count(f"Sent to review on the {by}'s answer (a).") == 1
+    assert cr.branch_ops.review_round_problems(clone, "B98", head, "origin/claude/b98") == [], "the status and the report only"
+    assert "Chronos-Role: builder" in git(clone, "log", "-1", "--format=%B", "origin/claude/b98")
+    assert not cr.Lock(cr.GitPushRefs(clone), "B98", "x").refs.read(cr.Lock(cr.GitPushRefs(clone), "B98", "x").ref) or \
+        cr.Lock(cr.GitPushRefs(clone), "B98", "x").acquire("free again")
+
+
+def test_a_review_answer_without_a_report_yet_starts_one(clone, monkeypatch):
+    head = answered(clone, "a", "founder")
+    git(clone, "rm", "-q", "docs/v2/build/reports/B98.md")
+    git(clone, "commit", "-q", "--amend", "--no-edit")
+    git(clone, "push", "-q", "-f", "origin", "claude/b98")
+    head = git(clone, "rev-parse", "HEAD").strip()
+    assert look(clone, monkeypatch, pull(build="B98", builder="codex", state="building", head=head)) == (0, [])
+    assert "Sent to review on the founder's answer (a)." in git(clone, "show", "origin/claude/b98:docs/v2/build/reports/B98.md")
+
+
+def test_a_review_answer_is_held_by_the_lock_and_told_when_it_cannot_be_pushed(clone, monkeypatch):
+    head = answered(clone, "a", "founder")
+    other = cr.Lock(cr.GitPushRefs(clone), "B98", "someone-else")
+    assert other.acquire("busy")
+    code, rounds = look(clone, monkeypatch, pull(build="B98", builder="codex", state="building", head=head))
+    git(clone, "fetch", "-q", "origin")
+    assert code == 1 and [r[0] for r in rounds] == ["alert"] and git(clone, "rev-parse", "origin/claude/b98").strip() == head
+    assert other.still_mine()
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_any_other_answer_is_a_codex_round_even_with_the_ticks_used(clone, monkeypatch, stale):
+    """next_action never stops the first round after a clear. The runner's own rule for a stale lock did."""
+    head = answered(clone, "b", "director", ticks=3)
+    mine = pull(build="B98", builder="codex", state="building", ticks=3, head=head)
+    nxt = {"kind": "RESUME_BUILD", "id": "B98", "reason": "cleared"}
+    monkeypatch.setattr(cr, "usage_waiting", lambda r: 0)
+    rounds = []
+    look(clone, monkeypatch, mine, stale=stale, nxt=nxt)
+    monkeypatch.setattr(cr, "usage_waiting", lambda r: 0)
+    monkeypatch.setattr(cr, "run_round", lambda repo, work, **k: rounds.append((work.kind, work.mode)) or True)
+    assert cr._full_run(clone, cr.argparse.Namespace(ladder="x", github_repo="o/r", owner=OWNER)) == 0
+    assert rounds == [("ROUND", "build")]
+
+
+@pytest.mark.parametrize(("letter", "by", "spec_pr"), [("b", "founder", None), ("b", "director", None), ("c", "director", 230)])
+def test_codex_is_told_the_letter_the_words_and_who_chose(clone, letter, by, spec_pr):
+    answered(clone, letter, by, spec_pr=spec_pr)
+    spec, seen = clone / "docs/v2/build/specs/B98-x.md", clone.parent / "prompt.txt"
+    git(clone, "checkout", "-q", "v2-build")
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# B98 spec\n")
+    git(clone, "add", "-A")
+    git(clone, "commit", "-q", "-m", "spec")
+    git(clone, "push", "-q", "origin", "v2-build")
+    work = cr.Work("ROUND", "cleared", "B98", "build", 7, HEAD, 3)
+    cr.run_round(clone, work, session="t", spec="docs/v2/build/specs/B98-x.md", gh=lambda *a: "1", sh=lambda *a, **k: (0, "ok"),
+                 codex_cmd=["sh", "-c", f"cat > {seen}; exit 1"])
+    text = seen.read_text()
+    words_ = OPTIONS[ord(letter) - 97]
+    assert f"({letter})" in text and words_ in text and f"the {by}" in text
+    assert ("#230" in text) == bool(spec_pr)
+    assert text.index(words_) < text.index("--- spec ---")
+
+
+def test_the_answer_is_read_from_the_newest_record_only():
+    record = "RECORD of the halt and the {}, 2026-12-29 10:00 UTC: option ({}), {} The halt's reason was: Which?"
+    mine = record.format("director's answer (not the founder's, V2-D57)", "b", "Use the smaller\ntable.")
+    old = record.format("founder's answer", "a", "Carry on.")
+    said_ = review_post.halt_answer({"state": "building", "halt_options": [mine, "A.", old, "B."]})
+    assert "(b)" in said_ and "Use the smaller table." in said_ and "the director" in said_ and "Carry on" not in said_
+    for none in ([], ["A.", "B."], ["A.", mine], [record.format("founder's answer", "a", "Review: as it is.")]):
+        assert review_post.halt_answer({"halt_options": none}) == "", none
+    tick = record.format("founder's answer", "a", cr.branch_ops.TICK_OPTIONS[0])
+    assert "the founder or the loop's script" in review_post.halt_answer({"halt_options": [tick]}), "branch_ops.clear records both as his"
+    assert "B98" in cr.prompt_for(cr.Work("ROUND", "x", "B98", "build"), "spec"), "no answer: as before"
+
+
+def test_the_claude_session_is_told_the_answer_too(clone):
+    """The same gap on the other path: only a Review: answer was handed to the session."""
+    answered(clone, "b", "director")
+    lib = clone.parent / "lib"
+    lib.mkdir()
+    for name in ("branch_ops.py", "lock.py", "review_post.py"):
+        (lib / name).write_text((ROOT / "v2/tools/loop" / name).read_text())
+    done = subprocess.run(["python3", "-I", str(lib / "review_post.py"), "halt-answer", "B98"], cwd=clone, text=True,
+                          capture_output=True, check=True)
+    assert len(done.stdout.splitlines()) == 1 and "(b)" in done.stdout and OPTIONS[1] in done.stdout
+    steps = workflow("v2-agent-build.yml")["jobs"]["build"]["steps"]
+    sync = next(s for s in steps if s.get("id") == "sync")["run"]
+    assert 'review_post.py" halt-answer "$BUILD"' in sync and 'echo "answered=' in sync
+    prompt = next(s for s in steps if s.get("id") == "build")["with"]["prompt"]
+    assert "${{ steps.sync.outputs.answered }}" in prompt[:prompt.index("If the mode is build:")]
+
+
+# --- a malformed decision --------------------------------------------------------------------------
+
+BAD = {
+    "item": [["x"], {}, 7, None], "level": ["2", 2.5, True, [2]], "action": [["answer"], {}, 7, None],
+    "letter": [["a"], {}, 7], "reason": [["because"], {}, 7], "option_levels": ["none", ["a"], {"a": ["3b"]}, {"a": 3}],
+    "topic": [["costs"], {}, 7], "gate": ["x", ["decided"], {"decided": ["x"], "why": "y", "alternatives": "z", "undo": "w"}],
+    "level3": [["3b"], {}, 3], "what": [["x"], {}, 7], "plan": ["V2-D28", ["x"], {"bears_on": ["V2-D28"], "why": "w"}],
+    "edits": ["x", {"old": "a", "new": "b"}, [1], [{"old": ["a"], "new": "b"}]], "relabel": [["Review: x"], {}, 7],
+    "injected": [{"x": 1}, 7, [["x"]]],
+}
+
+
+@pytest.mark.parametrize("field", sorted(d.FIELDS))
+@pytest.mark.parametrize("action", ["answer", "escalate", "correct"])
+def test_a_field_of_the_wrong_type_is_refused_not_a_crash(field, action):
+    """Codex P1 on #232: ``"letter": ["a"]`` raised TypeError and ended the whole batch."""
+    item = live(8)
+    good = decision(item, item=item["id"], action=action, level3="3b", level=2 if action != "escalate" else 3)
+    assert set(BAD) == set(d.FIELDS), "every field has its bad values here"
+    for bad in BAD[field]:
+        why = d.check(item, {**good, field: bad})
+        assert isinstance(why, str) and why, (field, bad)
+        hands = act(item, {**good, field: bad})
+        assert len(hands.comments) == 1 and hands.comments[0][1].startswith(f"@{OWNER}"), (field, bad)
+    for text in ("a\x00b", "\ud800"):  # valid JSON that no command line or file takes
+        assert "can't be written" in d.check(item, {**good, "reason": text})
+
+
+def test_one_bad_item_never_stops_the_items_after_it(monkeypatch):
+    first, second, third = live(8), {**live(8), "id": f"halt:B18:{OTHER}", "build": "B18", "pr": 8}, {
+        **live(8), "id": f"halt:B19:{OTHER}", "build": "B19", "pr": 9}
+    items = [first, second, third]
+    good = [decision(i, item=i["id"]) for i in items]
+    hands = Fake()
+    d.act(items, [{**good[0], "letter": ["a"]}, {"item": ["x"]}, *good[1:]], hands, owner=OWNER, model="m", now=NOW, director="on",
+          has_app=False)
+    assert [pr for pr, _ in hands.comments] == [7, 8, 9]
+    assert [e["action"] for e in hands.logged if e["action"] == "answer"] == ["answer"] * 2
+    # A fault while acting on one, GitHub refusing its comment say: the others are done first, and the run is still red.
+
+    class Faulty(Fake):
+        def comment(self, pr, body):
+            if pr == 7:
+                raise chain.ChainError("GitHub said no")
+            return super().comment(pr, body)
+    hands = Faulty()
+    with pytest.raises(d.DirectorError, match="halt:"):
+        d.act(items, good, hands, owner=OWNER, model="m", now=NOW, director="on", has_app=False)
+    assert [pr for pr, _ in hands.comments] == [8, 9] and not any(e["item"] == first["id"] for e in hands.logged), "tried again next run"
+    # Even a fault in the check itself is a refusal, never the end of the batch.
+    real = d.check
+    monkeypatch.setattr(d, "check", lambda i, x: 1 / 0 if i["id"] == first["id"] else real(i, x))
+    hands = Fake()
+    d.act(items, good, hands, owner=OWNER, model="m", now=NOW, director="on", has_app=False)
+    assert [pr for pr, _ in hands.comments] == [7, 8, 9] and hands.logged[0]["action"] == "refused"
+
+
+def test_a_fault_on_one_item_still_rewrites_the_gate_list_and_ends_red(tmp_path, monkeypatch):
+    wrote = []
+    monkeypatch.setattr(d, "_gatelist", lambda args: wrote.append(1))
+    monkeypatch.setattr(d, "read_all_log", lambda *a, **k: [])
+    monkeypatch.setattr(d, "latest_alerts", lambda *a, **k: {})
+    monkeypatch.setattr(chain, "failed_runs", lambda *a, **k: ())
+
+    def fail(*a, **k):
+        raise d.DirectorError("halt:B17: GitHub said no")
+    monkeypatch.setattr(d, "act", fail)
+    out = tmp_path / "asked.json"
+    assert d.main(["act", "--director", "on", "--repo", str(tmp_path), "--items", str(tmp_path / "none.json"), "--out", str(out)]) == 1
+    assert wrote == [1] and json.loads(out.read_text()) == []
+
+
 def test_a_level_3_halt_pauses_only_its_build_and_the_founders_letter_clears_it():
     told = halted(halt_level=3, notices=frozenset({f"halted:{HEAD}"}), alerted_at="2026-12-27T17:10:00Z")
     assert [s.build for s in plan(facts(told, director=True, next_kind="START_BUILD", next_id="B18"))] == ["B18"]
