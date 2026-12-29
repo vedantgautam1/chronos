@@ -137,8 +137,8 @@ ladder:
   # B43–B50 don't depend on the engine and may run while phases 2–3 wait on the founder (V2-D50).
   - {id: B42, title: "Load the full Kraken 1-minute history; real-file check of the loader", phase: 4, size: S, model: haiku, who: founder, ticks: 2, needs: [G2], spec: card}
   - {id: B22A, title: "The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66)", phase: 4, size: S, model: opus, who: loop, ticks: 2, needs: [G2], spec: specs/B22A-foundation-defects.md}
-  - {id: B22B, title: "The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66)", phase: 4, size: M, model: opus, who: loop, ticks: 3, needs: [B22A], spec: specs/B22B-owed-tests.md}
   - {id: B43, title: "Screening wrapper: VectorBT with five fixes, every variant a counted trial", phase: 4, size: M, model: opus, who: loop, ticks: 3, needs: [G2, B22A], spec: specs/B43-screening-wrapper.md}
+  - {id: B22B, title: "The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66)", phase: 4, size: M, model: opus, who: loop, ticks: 3, needs: [B22A], spec: specs/B22B-owed-tests.md}
   - {id: B44, title: "Look-ahead test kit: slice, warm-up, nudge", phase: 4, size: M, model: opus, who: loop, ticks: 3, needs: [B43], spec: specs/B44-lookahead-kit.md}
   - {id: B45, title: "Null benchmark (V2-D21) with its four known-answer tests", phase: 4, size: M, model: opus, who: loop, ticks: 3, needs: [B43], builder: codex, spec: specs/B45-null-benchmark.md}
   - {id: B46, title: "Sealed-look ledger, series windows; refusal enforced in the database", phase: 4, size: M, model: opus, who: loop, ticks: 3, needs: [G2], spec: specs/B46-sealed-look-ledger.md}
