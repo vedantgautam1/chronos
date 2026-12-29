@@ -4,6 +4,18 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 29 Dec 2026 — B22A: the G2 defects fixed (V2-D66); halted on the file cap
+
+Built by the loop on Opus, branch `claude/b22a`, pull request #238. Report: `docs/v2/build/reports/B22A.md`.
+
+- **The data door marks a short read partial.** A missing start or end of the requested window is now a gap, in time order with the gaps between bars. The auditor's case (1 Feb–8 Mar from data starting 1 Mar) is a test.
+- **Two sessions registering one hypothesis both succeed.** The insert runs in a savepoint; a primary-key violation on `hypothesis_id` returns the stored record. `start_trial` already survived the same race and is unchanged.
+- **A constant return series has Sharpe 0** (`numpy.ptp(r) == 0`, before dividing).
+- **A missing protected file raises `ProtectedValuesError`**, naming the path and saying protected values are read only from a repository checkout. There is no fallback.
+- **The Bitstamp loader's licence line** now says CC BY-SA 4.0 and CC BY 4.0 for the data.
+- BUILD_NOTES: two traps, placed in §2 and §4 beside the G2 notes they follow up (the spec said §3, which is Sizing).
+- Full suite 1748 passed, ruff clean, guards clean. **Halted:** the spec's 10 `touches` paths exceed an S build's 8-file cap. The founder chooses between review as it stands and resizing to M.
+
 ## 29 Dec 2026 — B04E: G2's move of `main` passes main's own guard (V2-D65); V2-D68 moved to a later build
 
 Built by hand (`who: founder`), branch `claude/b04e`, pull request #235. Report: `docs/v2/build/reports/B04E.md`.

@@ -1,8 +1,11 @@
 {
   "build": "B22A",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "The fixes are finished and every test passes, but the build changes ten files and a small build is allowed eight; the spec itself lists those ten. Send it to review as it is, or resize it?",
+  "halt_options": [
+    "Review: accept ten files for this small build and send the finished work to review unchanged.",
+    "Spec change: make the build medium size, fourteen files and three ticks, with nothing else changed."
+  ]
 }
