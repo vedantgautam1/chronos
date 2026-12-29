@@ -96,6 +96,7 @@ import facts as facts_mod
 import ladder as ladder_mod
 import levels
 import next_action
+import review_post
 from lock import GitPushRefs, Lock, LockError, stamp_in
 
 BUILDER = "codex"
@@ -132,7 +133,7 @@ class Work:
     kind: str                  # NONE | ROUND | HALT_TICKS
     reason: str
     build: str | None = None
-    mode: str | None = None    # build | fix-checks | fix-review | sync (B05Z)
+    mode: str | None = None    # build | fix-checks | fix-review | sync (B05Z) | review-only (B04B)
     pr: int | None = None
     head: str | None = None
     ticks_allowed: int = 0
@@ -159,8 +160,41 @@ def refusal(env: Mapping[str, str], login_status: str, halt_open: bool,
     return None
 
 
-def work_for(pulls, nxt: Mapping, stale: frozenset[str] = frozenset()) -> Work:
-    """The one thing to do for Codex's builds, first match wins."""
+def newest_subject(repo: Path, build: str, ref: str) -> str:
+    """The subject of the newest commit at ``ref`` that isn't a sync's own merge."""
+    log = branch_ops._git(repo, "log", "--first-parent", "-n", "20", "--format=%s", ref, check=False).stdout
+    return next((s for s in log.splitlines() if not branch_ops.SYNC_MERGE.match(s)), "")
+
+
+def review_answer(repo: Path, build: str, ref: str) -> tuple[str, str] | None:
+    """B04B: (letter, who) of a ``Review:`` answer nothing has acted on yet, as v2-agent-build reads it."""
+    for letter, by in ((branch_ops.review_resume(repo, build, ref), "founder"),
+                       (review_post.directors_resume(repo, build, ref), "director")):
+        if letter:
+            return letter, by
+    return None
+
+
+def answered_builds(repo: Path, pulls, remote: str = "origin") -> tuple[Work, frozenset[str]]:
+    """B04B: (the review-only round to do, if any; the builds whose newest commit is the loop's clear).
+    Read before anything else: neither the tick limit nor a stale lock comes before a halt's answer."""
+    first, cleared = Work("NONE", "no review-only answer"), set()
+    for p in pulls:
+        if p.builder != BUILDER or p.state != "building":
+            continue
+        branch_ops._git(repo, "fetch", "-q", remote, f"refs/heads/claude/{p.build.lower()}", check=False)
+        if re.match(rf"{re.escape(p.build)}: halt cleared on the (?:founder|director)'s answer \(", newest_subject(repo, p.build, p.head)):
+            cleared.add(p.build)
+        found = review_answer(repo, p.build, p.head)
+        if found and first.kind == "NONE":
+            first = Work("ROUND", f"the {found[1]} answered ({found[0]}): send it to review as it stands", p.build, "review-only",
+                         p.number, p.head, p.ticks_allowed)
+    return first, frozenset(cleared)
+
+
+def work_for(pulls, nxt: Mapping, stale: frozenset[str] = frozenset(), cleared: frozenset[str] = frozenset()) -> Work:
+    """The one thing to do for Codex's builds, first match wins. ``cleared`` (B04B): the first round after
+    a halt's answer is never stopped by the tick limit, as in next_action."""
     mine = [p for p in pulls if p.builder == BUILDER and p.state != "halted"]
     ready = chain.REVIEW_READY
 
@@ -183,7 +217,7 @@ def work_for(pulls, nxt: Mapping, stale: frozenset[str] = frozenset()) -> Work:
         for p in mine:
             if not applies(p):
                 continue
-            if p.ticks >= p.ticks_allowed:  # B05R: a stale resume obeys the tick limit too
+            if p.ticks >= p.ticks_allowed and not (mode == "build" and p.build in cleared):  # B05R: a stale resume obeys the tick limit too
                 return Work("HALT_TICKS", f"{why}, and all {p.ticks_allowed} ticks are used", p.build, mode,
                             p.number, p.head, p.ticks_allowed)
             return Work("ROUND", why, p.build, mode, p.number, p.head, p.ticks_allowed,
@@ -761,6 +795,45 @@ def sync_round(repo: Path, work: Work, *, session: str, remote: str = "origin") 
 # --------------------------------------------------------------- main
 
 
+def review_round(repo: Path, work: Work, *, session: str, remote: str = "origin") -> bool:
+    """B04B (Codex P1 on #232): a ``Review:`` answer on a Codex build. The script does all of it, never Codex:
+    the status goes to needs_review and the report says on whose answer. No tick, no other file."""
+    repo = Path(repo).resolve()
+    build, branch = work.build, f"claude/{work.build.lower()}"
+    lock = Lock(refs=GitPushRefs(repo, remote=remote), build_id=build, session=session)
+    try:
+        if branch_ops.sync(repo, build, "review-only", session=session, push_remote=remote) == "halted":
+            print(f"{build}: conflicts with v2-build outside the CHANGELOG: halted, not sent to review.")
+            return True
+        found = review_answer(repo, build, "HEAD")
+        if found is None:
+            print(f"{build}: its branch moved on since the answer; nothing to send.")
+            return False
+        said = f"Sent to review on the {found[1]}'s answer ({found[0]})."
+        status_path, report = repo / f"docs/v2/build/status/{build}.json", repo / f"docs/v2/build/reports/{build}.md"
+        status = json.loads(status_path.read_text())
+        status.update(state="needs_review", halt_reason=None)
+        report.parent.mkdir(parents=True, exist_ok=True)
+        text = report.read_text() if report.is_file() else f"# {build}: build report\n"
+        report.write_text(f"{text.rstrip()}\n\n{said}\n")
+        _git(repo, "add", "--", report.relative_to(repo).as_posix())
+        branch_ops._commit_status(repo, build, status, f"{build}: sent to review on the {found[1]}'s answer ({found[0]})")
+        if not (lock.acquire("codex review-only") or lock.take_over("codex review-only")):
+            raise RunnerError(f"the lock for {build} is held by a live session")
+        _push(lock, repo, remote, branch)
+        print(f"{build}: {said} No tick used; Codex wasn't run.")
+        return True
+    except (RunnerError, LockError, branch_ops.BranchOpsError) as exc:
+        print(f"{build}: the review-only round stopped: {exc}")
+        _reset_to_remote(repo, branch, remote)
+        alert(repo, f"{build} couldn't be sent to review on its halt's answer: {exc}. Nothing was pushed; the next run retries.",
+              build=build, kind="round-stopped", remote=remote)
+        return False
+    finally:
+        if lock.mine is not None and lock.still_mine():
+            lock.release()
+
+
 def review_findings(github_repo: str, pr: int, head: str) -> str:
     """The bot's [P0]/[P1] review comments on the head, as plain text for the prompt."""
     comments = json.loads(_gh("api", "--paginate", "--slurp", f"repos/{github_repo}/pulls/{pr}/comments"))
@@ -891,7 +964,9 @@ def _full_run(repo: Path, args) -> int:
     held = frozenset(p.build for p in facts.pulls if chain.parked(p, who))  # B04A
     stale = frozenset(p.build for p in facts.pulls if p.builder == BUILDER and p.state == "building"
                       and Lock(GitPushRefs(repo), p.build, "codex-read").is_stale())
-    work = work_for(facts.pulls, {}, stale)
+    work, cleared = answered_builds(repo, facts.pulls)  # B04B: a halt's answer, before the tick limit
+    if work.kind == "NONE":
+        work = work_for(facts.pulls, {}, stale, cleared)
     # B04A: next_action (and facts.gather, about a hundred API calls) only when it can matter:
     # nothing else to do, and no Codex-built pull request in review holds the one Codex lane.
     in_review = any(p.builder == BUILDER and p.state in chain.REVIEW_READY and p.build not in held
@@ -901,7 +976,7 @@ def _full_run(repo: Path, args) -> int:
         by_director = chain.mark_directors_clears(seen, repo)  # B04B: as v2-loop does (Codex P1 on #232)
         nxt = chain.whose_clear(next_action.decide(ladder, seen, datetime.now(UTC), builder=BUILDER,
                                                    parked=held).as_dict(), by_director)
-        work = work_for(facts.pulls, nxt, stale)
+        work = work_for(facts.pulls, nxt, stale, cleared)
     if work.kind == "NONE":
         claude = claude_sync_for(facts.pulls)  # B04A
         work = claude if claude.kind != "NONE" else work
@@ -917,6 +992,8 @@ def _full_run(repo: Path, args) -> int:
         return 0
     if work.kind == "NONE":
         return 0
+    if work.mode == "review-only":
+        return 0 if review_round(repo, work, session=session) else 1
     if work.mode == "sync":
         return 0 if sync_round(repo, work, session=session) else 1
     if work.mode == "sync-claude":
