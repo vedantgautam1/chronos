@@ -435,6 +435,7 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 - **It never merges.** It holds no GitHub token. Only the loop's own script merges, by the rules in §2.
 - **Your answer always wins.** Reply on the same pull request and yours is used instead of its answer, if the loop hasn't acted yet.
 - **When a build halts again** it tries something different: new instructions, then the other vendor, then a redraft of the spec. **Switching the builder is yours:** it asks you, and if you agree you change the builder on the ladder. The build waits for that, then carries on without a second reply. The redraft needs `SPEC_DRAFTING` (B04C). While that is off, it sets the build aside and tells you.
+- **An answer means the same whoever builds:** "Review:" sends the work to review as it stands, with no new code and no tick; any other answer is given to the builder in the option's own words, with who chose it.
 - **If it doesn't answer a halt within six hours,** the halt comes to you as before.
 
 **What reaches you**
