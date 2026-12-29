@@ -306,7 +306,7 @@ flowchart TD
 | **Builder** | A fresh AI session, model named in the spec | The files its spec lists; its report; its own status (`building`, `needs_review`, `halted`) | Edit v1. Touch earlier tests. Write a review. Set a build to passed or merged. Merge anything |
 | **Reviewer** | A different fresh session that has never seen the builder's reasoning. Always Opus | The review file; the status (`passed`, `changes_requested`, `merged`); the ledger row; and, for non-blocking findings only, corrections to the build's report and CHANGELOG section, marked in place and disclosed in the review (V2-D51). Merges a passing build into the build branch | Change code or tests, even one character |
 | **Checks (CI)** | GitHub, automatic, on every pull request | Decide pass or fail with no opinion involved | — |
-| **Founder** | You | Approve gates. Decide forks and protected changes. Approve any change to the rules themselves. Clear halts. Take over any build by hand | — (you can do anything; the system never *requires* more than this) |
+| **Founder** | You | Approve gates. Decide level 3 (V2-D57's short list): no workable option; real money or access (spending, accounts, tokens, security, anything live); anything that makes it easier to pass (a loosened test, acceptance check, validation threshold or risk limit, or sealed data opened); replacing the broker, the trading engine or a market; the director's own rules, code, workflows and permissions; gates and `main`. Protected changes stay yours (hard rule 7). Read the gate list at each gate. Approve any change to the rules themselves. Take over any build by hand. *(Before V2-D57 the founder also decided every fork and cleared every halt; level 1 and 2 items now go to the level script and the director once they are built and switched on.)* | — (you can do anything; the system never *requires* more than this) |
 | **Auditor** (gates only) | A session that saw neither the building nor the reviewing | The gate report and the master-doc updates, in a pull request you approve | Change code |
 
 Every commit on a build branch says which role made it. The checks read that label and refuse a builder commit that writes a review or marks its own work passed, a reviewer commit that touches code, and a "passed" with no review of the current code (`specs/README.md`, "Who may write what"; built in B02).
@@ -391,17 +391,17 @@ A build is **halted** (status `halted`, with the reason and the options written 
 | Trigger | Why |
 |---|---|
 | A build fails review twice | Two tries means the spec or the approach is wrong, not the typing |
-| A build overruns its size budget (2.7) | The estimate was wrong. Stop, split it, renumber, record it |
+| A build runs out of ticks, or goes over its file cap (2.7). Going over a line cap is not a halt (V2-D54) | The estimate was wrong. Stop, split it, renumber, record it |
 | Tests go red on `v2-build` *(global)* | Something merged that shouldn't have |
-| The builder hits a fork between non-equivalent options, or a conflict with the master doc | Hard rule 9: only the founder decides |
+| The builder hits a fork between non-equivalent options, or a conflict with the master doc | Hard rule 9: the founder decides level 3 and anything unsure whether it is level 3; the director decides the rest (V2-D57), alone only where the result is equally strict or stricter |
 | A change touches a protected value (validation thresholds, risk limits, promotion to live, a seal date) | Hard rule 7: show the diff and wait |
 | The v1 guard trips *(global)* | v1 is frozen |
 
-A halt is cleared by the founder, usually with one sentence in a session ("split it as proposed", "take option b"). Nothing proceeds around a halt.
+A halt is cleared by whoever its level names (V2-D57): the founder for level 3, usually with one sentence or `/answer b`; the director for level 2, once it is switched on. A level 3 halt pauses only that build and the builds that need it; everything else carries on.
 
 **The big red button.** Saying "halt the loop" to Claude, or opening a GitHub issue with the label `chronos-halt` from your phone, stops every action until **you** close the issue. It needs no pull request and can't be blocked by a check; and if any account other than yours closes it or takes the label off, the loop treats it as still in force. That rule is the loop policing itself, so treat this button as the convenient stop, not the last resort. **The last resort is yours alone and nothing can override it: switch the scheduled task off in the Claude app, or remove the automation's account from the repository on GitHub.**
 
-**When a spec is wrong.** The build halts. The correction is made on its own small branch (`spec/…`), which needs your approval because specs are yours; then the build resumes. A builder never fixes its own instructions.
+**When a spec is wrong.** The build halts. The correction is made on its own small branch (`spec/…`); then the build resumes. A builder never fixes its own instructions. Under V2-D57 a spec correction that is not level 3 is the director's to merge, after one review by the other vendor that also answers "does this make it easier for a strategy or a build to pass?" (yes or unsure makes it level 3); a level 3 one, and every spec until the director is switched on, needs your approval.
 
 ### 2.7 What "one session" means here
 
@@ -413,11 +413,17 @@ The past problem (a plan of 5 sessions taking 12–13) has two causes this bluep
 |---|---|---|
 | New or ported code | ≤ 150 lines | ≤ 400 lines |
 | Tests | ≤ 300 lines | ≤ 600 lines |
-| Files touched | ≤ 8 | ≤ 14 |
+| Files touched (not counting the 3 record files) | ≤ 8 | ≤ 14 |
 | New outside libraries | 0–1 | ≤ 2 |
 | Reading list (spec + sources) | ≤ 800 lines | ≤ 1,500 lines |
 | Build ticks allowed | 2 | 3 |
 | Ideas | one | one |
+
+**The three record files don't count toward "Files touched"** *(amended 22 Dec, the founder's decision after the third size halt: B10, B20, B11)*: the build's report (`reports/<id>.md`), its `CHANGELOG.md` section and its status file (`status/<id>.json`). Every build writes the same three, so they say nothing about its size, and counting them left an S build only five files for its work. Everything else a build creates or changes still counts, tests included, and the line caps are unchanged. The report still lists the record files, so the count can be checked.
+
+**Going over a line cap is recorded, not a halt** *(V2-D54, locked 1 Dec; written here 22 Dec, after B10 and B11 halted on it because this section still said otherwise)*: a build over its code or test line cap, while still inside its ticks, carries on. The builder states the figure and the multiple in the report's actuals, and the reviewer checks both and whether the extra lines belong to the build. Running out of ticks still halts, and so does going over the file cap. G2 re-checks this rule.
+
+A build that runs out of ticks halts. The founder may grant more through a spec change: `extra_ticks` on its ladder row (B05W). The size's default stays as above, and the LEDGER records what was used.
 
 These numbers are my estimates of what fits in one unhurried session with room to test [Guessing — to be measured]. That is why:
 
@@ -428,6 +434,13 @@ These numbers are my estimates of what fits in one unhurried session with room t
 Honest count as planned: **54 builds and 6 gates to the end of the acceptance test** (master doc §9 steps 2–5). The first draft said 49; the red team found two builds too big to be one session (now split into four), and three jobs the plan needed but had no build for (file loaders, the sabotage tool, loading the full Kraken history). Of the 54, 30 are fully specified (B01–B22, and B43–B50 since 17 Nov: those don't depend on the engine, V2-D50); the rest have cards (`BUILD_CARDS.md`) and get full specs when their phase opens, because the engine spike can still change what they should say. Expect the count to move again at G1 and G2: that is the ledger doing its job, not the plan failing.
 
 ### 2.8 Which model does what (revised 17 Nov: cheaper models allowed)
+
+**The tier rule (founder, 16 Dec 2026; it decides every spec's `model:` field, and v2-agent-build runs what the field says from B05K on):**
+- **haiku:** small mechanical builds;
+- **sonnet:** normal builds;
+- **opus:** hard ones (statistics, the trial store, safety rules, tricky maths), and every halt answer (B05M's spec amendments).
+
+The routing proposal below (P-24) is kept as history.
 
 The founder's instruction of 17 Nov: use cheaper models wherever they save money or allowance; the privacy of the code is not a concern. Proposal P-24 turns that into this routing. It is a proposal until the founder accepts it, and its saving is measured on build 1 before it becomes the default.
 
@@ -530,7 +543,7 @@ Nothing third-party enters the code base until the build named here, and never w
 | World Monitor news catalog (AGPL-3.0) | S-NEWS source list | B37 | Licence file added, notices kept (founder, 15 Nov) | — |
 | Grok API, Claude API (collectors) | S-NEWS scoring | B39, only after B33 | Budget guard known-answer tests: over-budget plan → 0 calls | No paid collector runs |
 | Kronos model | Shadow signal | After G5, after a baseline exists (V2-D05) | Training cutoff confirmed from the repo first | — |
-| `tick`, OrderflowChart | Parked order-flow thesis | Not scheduled | — | — |
+| `tick`, OrderflowChart | S-ORDERFLOW (V2-D56) | With the futures market, not scheduled | — | — |
 
 **AI models used to *build* Chronos are a separate matter** from models used *inside* Chronos, and are covered in 2.8 and the handbook. Local or third-party coding models never write code that reaches `v2-build` without passing layers 1 and 2 like anything else, and are never used for the builds marked Opus.
 
@@ -562,23 +575,53 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
+| B05D | A build started from the Actions tab: one workflow runs the Opus builder on GitHub and asks Codex to review | S | Opus | you+ (by hand: it changes .github/ and the handbook; added 14 Dec) | G1 |
+| B05E | The agent build workflow, fixed from the B19 trial: the workflow, not the builder, waits for green checks, marks the PR ready and asks Codex | M | Opus | you+ (by hand: it changes .github/, three lock tests' git env and the handbook; added 14 Dec) | B05D |
+| B05F | The agent build workflow, fixed from the B13 run: the builder checks its final tree, a fix-checks mode, merges recorded automatically, the lock always released | M | Opus | you+ (by hand: it changes .github/ and the handbook; added 15 Dec) | B05E |
+| B05G | The continuous loop: each step dispatches the next, a 45-minute heartbeat, one build at a time, the founder notified | M | Opus | you+ (by hand: it changes .github/ and the handbook; added 15 Dec) | B05F |
+| B05H | The loop's merge end: an auto-merge switch (off by default), the record dispatches the next build, the record-merge fixes | M | Opus | you+ (by hand: it changes .github/, rule 6 and the handbook; added 15 Dec) | B05G |
+| B05I | v2-agent-build accepts the loop's own dispatch (allowed_bots: github-actions); the merge gate checks both paths of a rename | S | Opus | you+ (by hand: it changes .github/; added 16 Dec) | B05H |
+| B05J | next_action ignores the loop's own automation jobs when judging v2-build's checks; Postgres pulled from ECR Public | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05I |
+| B05K | v2-agent-build runs the model the spec names; a plain step brings the build branch up to date with v2-build before every round | M | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05J |
+| B05M | A halt reaches the founder as a short plain notice with lettered options; '/answer <letter>' on the pull request clears it, through a spec amendment when the option needs one | M | Opus | you+ (by hand: it changes .github/, v2/tools/loop and the handbook; added 16 Dec) | B05K |
+| B05N | The loop re-dispatches a merge record that never happened (Codex P2 on #95) | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05M |
+| B05L | Two builders on the ladder: a build is Claude's or Codex's, one in flight each, and the reviewer is always the other vendor | M | Opus | you+ (by hand: it changes v2/tools/loop; added 16 Dec) | B05N |
+| B05P | A Claude review mode for Codex-built pull requests: findings posted as a review with severity tags, read by the chain; the review's model follows the build's size | M | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 16 Dec) | B05L |
+| B05Q | Codex builds on the VPS: a plain runner does every git step, Codex (ChatGPT sign-in, no API key) only writes code, and never sees a GitHub credential | M | Opus | you+ (by hand: it adds AGENTS.md and v2/tools/loop files, and needs you on the VPS; added 16 Dec) | B05P |
+| B05R | The merge-record retry waits an hour after the merge and reads the live status, so it never duplicates a record that just landed; the Claude review's mutation evidence moves to its summary | S | Opus | you+ (by hand: it changes v2/tools/loop and .github/; added 17 Dec, amended 21 Dec) | B05N |
+| B05S | The earlier-tests job takes v2/tools/loop from the pull request when the spec lets it edit a loop test, and runs in a git repository | S | Opus | you+ (by hand: it changes v2/tools/guards; added 20 Dec) | B05L |
+| B05T | The Codex runner runs Codex's code only as a third user with no token, no ChatGPT sign-in and no access to the repository: tests, ruff and dependency installs, in a throwaway copy | M | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 21 Dec) | B05Q |
+| B05U | A commit-msg hook in v2-agent-build keeps the session's Chronos-Role line in the commit's final trailer block, so a halt commit with a co-author line passes the roles guard | S | Opus | you+ (by hand: it changes .github/ and v2/tools/loop; added 21 Dec) | B05K |
+| B05W | A 'Review:' halt answer sends the build to review without a tick, the first round after any answer is never stopped by the tick limit, a ticks halt's 'one more tick' answer can be written, and every halt's options carry the prefix the loop acts on | M | Opus | you+ (by hand: it changes v2/tools/loop and .github/; added 21 Dec) | B05M |
+| B05V | The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit | M | Opus | you+ (by hand: the loop's own tests; added 21 Dec) | B05R |
+| B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | Opus | you+ (by hand: it changes v2/tools/loop/vps and the VPS setup; added 21 Dec) | B05T |
+| B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 22 Dec) | B05X |
+| B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | Opus | you+ (by hand: it changes the builders' own instructions; added 23 Dec) | B05W |
+| B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | Opus | you+ (by hand: it changes v2/tools/loop and the VPS setup; added 23 Dec) | B05Y |
+| B04A | Nothing waits without a reason: every ready item handled on each wake-up, the loop woken by events, a merge by the loop wakes what the founder's merge would, the level script and level 1 (V2-D57) | M | Opus | you+ (by hand: it changes the loop and its workflows; added 24 Dec, V2-D57) | B05Z |
+| B04B | The director (V2-D57): the latest Opus decides level 2 in its own lane, picks the strictest workable option, makes small spec corrections in every mode, retries each halt a different way, sets a stuck build aside, keeps the gate list, alerts the founder at once for level 3 and for a result that undermines the plan, once a day for the rest, every alert also saved as data; off by default, and it must pass its exam first | M | Opus | you+ (by hand: it changes the loop and its workflows; added 24 Dec, V2-D57) | B04A |
+| B04C | Spec drafting (V2-D57), behind the founder's SPEC_DRAFTING switch (off, review, auto): off alerts when a builder has fewer than 3 specced builds ahead; review drafts with Opus, checks, one Codex review and the founder's approval; auto merges what is not level 3; never past the next gate, never over the founder's own spec | M | Opus | you+ (by hand: it changes the loop and its workflows; added 24 Dec, V2-D57) | B04B |
+| B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | Opus | you+ (by hand: it changes three workflows; added 27 Dec) | B04A |
+| B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | Opus | you+ (by hand: the guards, the loop's tests and the level 3 list; added 27 Dec) | B04D |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
+| B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
 | B08 | Statistics III: cross-checks against three outside libraries | S | Opus | loop (you approve its pull request: it adds libraries) | B07 |
 | B09 | Trial store I: Postgres harness, migrations, append-only, audit | M | Opus | loop (you approve its pull request: it adds a library) | G1 |
+| B09A | The migration runner refuses a missing or empty folder, ships its SQL in the package, and requires autocommit | S | Opus | loop (you approve its pull request: it changes `v2/pyproject.toml`) | B09 |
 | B10 | Trial store II: ids, code coordinate, hypotheses, SEARCH/VERIFICATION, honest N | M | Opus | loop | B09 |
 | B11 | Trial store III: returns, trades, data footprint, compare guard, seal audit | M | Opus | loop | B10 |
 | B12 | Data I: bar schema, Parquet store, snapshot hash | M | Opus | loop | G1 |
 | B13 | Data II: validate and clean | M | Opus | loop | B12 |
 | B14 | Data III: the data door, seal guard, footprints | M | Opus | loop | B11, B13 |
-| B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | Opus | loop | B14 |
-| B16 | Costs: venue fee schedules, cost components, 2× and adverse-funding stress | M | Opus | loop | B11 |
+| B15 | Data IV: file loaders (Kraken candles, Bitstamp minute set) | S | Sonnet | loop | B14 |
+| B16 | Costs: venue fee schedules, cost components, 2× and adverse-funding stress | M | Sonnet | loop | B11 |
 | B17 | Slippage and spread measurement method | S | Opus | loop | B16 |
 | B18 | Search-fragmentation warning | M | Opus | loop | B06, B11 |
 | B19 | Synthetic world generator | S | Opus | loop | B12 |
-| B20 | Touchstones as pre-registered fixtures (written down, not run) | M | Opus | loop (you approve its pull request) | B06, B19 |
-| B21 | Costs vs typical price moves by holding time (P-12) | S | Opus | loop | B15, B16 |
-| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | Opus | loop | B08 |
+| B20 | Touchstones as pre-registered fixtures (written down, not run) | M | Sonnet | loop (you approve its pull request) | B06, B19 |
+| B21 | Costs vs typical price moves by holding time (P-12) | S | Sonnet | loop | B15, B16 |
+| B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | Sonnet | loop | B08 |
 | **G2** | **Foundations audit.** v1-vs-v2 parity table, sabotage run, blind re-derivation, doc sync, re-size | — | Opus | gate | B06–B22 |
 
 Three chains start independently here (statistics B06→B08, trial store B09→B11, data B12→B13), so a halt in one doesn't block the others. They join at the data door (B14).
@@ -587,39 +630,41 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | Opus | loop | G2 |
+| B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | Sonnet | loop | G2 |
 | B24 | Criterion (a): match v1's engine; five fill tests on two engines | M | Opus | loop | B23 |
-| B25 | Criterion (b): our cost model plugged into the engine | S | Opus | loop | B24 |
-| B26 | IBKR paper hookup on the Mac; find the nano contract | S | Opus | you+ (your accounts, your Mac) | B23 |
-| B27 | Criterion (e): paper-trade nano both ways; funding, fees, nano contract bars | M | Opus | you+ | B26 |
+| B25 | Criterion (b): our cost model plugged into the engine | S | Sonnet | loop | B24 |
+| B26 | IBKR paper hookup on the Mac; find the nano contract | S | Sonnet | you+ (your accounts, your Mac) | B23 |
+| B27 | Criterion (e): paper-trade nano both ways; funding, fees, nano contract bars | M | Sonnet | you+ | B26 |
 | B28 | Criterion (f): broker refuses an oversize order; a second connection can flatten | S | Opus | you+ | B27 |
-| B29 | Criterion (d): two strategies, two venues, one node | S | Opus | you+ | B27 |
-| B30 | Criterion (c): several days unattended, across a Monday re-login | S | Opus | you+ (calendar time) | B28, B29 |
-| B31 | Spike report | S | Opus | loop | B24, B25, B30 |
+| B29 | Criterion (d): two strategies, two venues, one node | S | Sonnet | you+ | B27 |
+| B30 | Criterion (c): several days unattended, across a Monday re-login | S | Sonnet | you+ (calendar time) | B28, B29 |
+| B31 | Spike report | S | Sonnet | loop | B24, B25, B30 |
 | **G3** | **Engine decision** (V2-D04 becomes final, or is re-argued) | — | Opus | gate | B31 |
 
 ### Phase 3 — Always-on collection (step 4) · cards in `BUILD_CARDS.md`
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B32 | Server up: hardening, Postgres, backups, UTC | M | Opus | you+ (you pay and click; Claude drives) | G3 |
+| B32 | Server up: hardening, Postgres, backups, UTC | M | Sonnet | you+ (you pay and click; Claude drives) | G3 |
 | B33 | Budget guard for paid APIs (V2-D41) | M | Opus | loop | G3 |
-| B34 | Collector frame: schedule, raw files and hashes, gap rows, alerts | M | Opus | loop | B32 |
-| B35 | Kraken trade recorder (V2-D26) | M | Opus | loop | B34 |
-| B36 | Kraken bulk trade files; side check against the recorder | M | Opus | you+ (one real file from you) | B35 |
-| B37 | News catalog import (AGPL licence), headline recorder | M | Opus | loop | B34 |
-| B38 | GDELT collector | S | Opus | loop | B34 |
-| B39 | Grok/X collector, both scorers logged | M | Opus | you+ (API keys) | B33, B37 |
-| B40 | Macro actuals with release times | S | Opus | loop | B34 |
-| B41 | IBKR spread snapshots (IB Gateway on the server) | M | Opus | you+ | B34 |
+| B34 | Collector frame: schedule, raw files and hashes, gap rows, alerts | M | Sonnet | loop | B32 |
+| B35 | Kraken trade recorder (V2-D26) | M | Sonnet | loop | B34 |
+| B36 | Kraken bulk trade files; side check against the recorder | M | Sonnet | you+ (one real file from you) | B35 |
+| B37 | News catalog import (AGPL licence), headline recorder | M | Sonnet | loop | B34 |
+| B38 | GDELT collector | S | Haiku | loop | B34 |
+| B39 | Grok/X collector, both scorers logged | M | Sonnet | you+ (API keys) | B33, B37 |
+| B40 | Macro actuals with release times | S | Sonnet | loop | B34 |
+| B41 | IBKR spread snapshots (IB Gateway on the server) | M | Sonnet | you+ | B34 |
 | **G4** | **Collection audit:** a week unattended, gap report, spend report | — | Opus | gate | B35–B41 |
 
 ### Phase 4 — The validation acceptance test (step 5) · cards in `BUILD_CARDS.md`
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | Opus | you+ (you download the files) | G2 |
-| B43 | Screening wrapper: five fixes, every variant a counted trial | M | Opus | loop | G2 |
+| B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | Haiku | you+ (you download the files) | G2 |
+| B22A | The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66) | S | Opus | loop (level 3: merges with your approval; added 27 Dec) | G2 |
+| B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | Opus | loop (level 3: merges with your approval; added 27 Dec) | B22A |
+| B43 | Screening wrapper: five fixes, every variant a counted trial | M | Opus | loop | G2, B22A |
 | B44 | Look-ahead test kit: slice, warm-up, nudge | M | Opus | loop | B43 |
 | B45 | Null benchmark (V2-D21) with its four known-answer tests | M | Opus | loop | B43 |
 | B46 | Sealed-look ledger, series windows; refusal enforced in the database | M | Opus | loop | G2 |
@@ -627,10 +672,10 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 | B48 | Edge check II: neighbourhood, sealed-look confirm, warnings, one fixture per test | M | Opus | loop | B45, B47 |
 | B49 | Change check with its fixtures (V2-D32) | M | Opus | loop | B47 |
 | B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check | M | Opus | loop | G2 |
-| B51 | Run the touchstones against their pre-registered verdicts | M | Opus | loop | G3, B44, B48, B50 |
+| B51 | Run the touchstones against their pre-registered verdicts | M | Sonnet | loop | G3, B44, B48, B50 |
 | B52 | Planted-edge calibration: write the criteria (before running) | S | Opus | you+ (you approve the criteria) | B48 |
 | B53 | Planted-edge calibration: run it, pick the rule by the written criteria | M | Opus | loop (long compute) | B51, B52 |
-| B54 | Acceptance report | S | Opus | loop | B49, B53 |
+| B54 | Acceptance report | S | Sonnet | loop | B49, B53 |
 | **G5** | **Acceptance test passed** → V2-D08 stops being conditional. Blind re-derivation required | — | Opus | gate (protected) | B42, B54 |
 
 **Sequencing rule (V2-D50).** Phase 2 needs you and a week of calendar time. So the loop doesn't sit idle, builds B43–B50 don't depend on the engine and may run while phases 2–3 wait on you. B51–B54 wait for G3. Nothing from phase 4 is *trusted* until G5.
@@ -698,7 +743,7 @@ Approving a gate is two clicks on GitHub, on two pull requests the loop opens fo
 | 8 | Kronos shadow signal | A baseline exists | Each of its three roles judged separately |
 | 9 | Research MCP server | Phases 4 and 2 exist to wrap | Tool list asserted at startup; every answer carries its footprint |
 | 10 | **L4 tiny live → L5** | Founder, O-7 answered | — |
-| — | FX and equities unpark | Crypto at L3 | — |
+| — | Futures beyond crypto open, with S-ORDERFLOW; FX after them (V2-D55, V2-D56) | Crypto at L3 | — |
 
 ---
 

@@ -4,6 +4,543 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 29 Dec 2026 — B04E: G2's move of `main` passes main's own guard (V2-D65); V2-D68 moved to a later build
+
+Built by hand (`who: founder`), branch `claude/b04e`, pull request #235. Report: `docs/v2/build/reports/B04E.md`.
+
+- **The four loop test files are back as they are on `main`.** The git setting they need (`safe.bareRepository=all`) now lives in `v2/tests/tools/conftest.py` and applies to the loop's tests only.
+- **`frozen_files` on a gate move** accepts a change that a merged build's spec lists in `may_modify_tests`. A deletion or rename still fails. One helper, `_merged_specs`, now holds the reading of "merged" for both gate-move readers.
+- **Rehearsed:** `main`'s own guards on `v2-build` with this branch merged: seven ok, no findings. Before this build, `frozen_files` failed on 4 files. The real `earlier-tests` job, run locally, matched all 1724 test names, with 0 failures; the 15 skips are v1 parity's Mac-only skip.
+- **Deviation (founder-approved, 29 Dec): V2-D68 is taken out.** Deliver 4, 5 and 6 (the level 3 list's four new paths and their test rows) move to a later build. Changing those rows renamed parametrized test cases, which `earlier-tests` refuses, and no required check is switched off (V2-D65). The later build's spec opens after `main` moves, lands before B48 starts, and gives `earlier-tests` a safe way to handle renamed cases. #234's spec changes for B04E stay merged; the build simply doesn't deliver them.
+
+## 27 Dec 2026 — The founder's G2 answers: V2-D59, V2-D60, V2-D61; P-28
+
+The founder answered three G2 questions in chat on 27 Dec, while the G2 audit was running. Recorded in a separate pull request, merged after the G2 write-up so as not to change what the audit reads (as G1's answers were, #75). Documents only.
+
+- **V2-D59 (answers O-27):** no 4-hour minimum hold; the 15-minute minimum of 16 Nov stays; every idea states, before testing, its expected hold and how it beats the round-trip cost. Revisit at paper trading.
+- **V2-D60 (answers O-28):** no limit on the number of ideas; the pass mark must get stricter with the total number tested, the sealed look included, and may only make passing harder. The founder approves the rule before B47 is built.
+- **P-28:** Claude's proposal for that rule, with three options compared in `docs/v2/research/pass-marks/O28-options.md` (new). Recommendation: online false-discovery control (LOND) plus a sealed-look bar that rises with the number of looks taken.
+- **V2-D61 (answers P-21, amends V2-D30):** the headline recorder only starts after G2, on the current VPS, under its own OS user, with no access to any GitHub token.
+- **V2-D62 (answers P-22):** the validation specs' choices accepted as written, with the stricter (f): every idea declares a neighbourhood and runs it as counted trials.
+- **V2-D63 (answers O-14):** one shared sealed look per chain of linked ideas.
+- **P-20, P-23, P-24 closed.**
+- **P-28 revised twice:** LOND's bar falls below B45's smallest p-value (1/1001) from idea 4, so the null test draws sequentially; reshaped LOND (Zrnic, Ramdas and Jordan 2021, Theorem 4b) for dependent ideas; each idea's p-value multiplied by its 20 variants; the standard error corrected to the per-period formula; when an idea counts defined. A simulation on fake data (`simulation-plan.md`, pushed before the run; `p28_sim.py`; `simulation-results.md`) met B's criteria fixed in advance. B47's spec halts until the founder approves P-28 (#230).
+- **After the G2 write-up merged (#231), the founder's decisions on it, in chat, 27 Dec:**
+  - **V2-D64:** P-28 approved, option B, with the S2 sealed bar and the counting rule; each idea's p-value is multiplied by its actual number of variants, not a fixed 20. Locked.
+  - **V2-D65 (O-29, option a):** `main` moves after B04E, a small founder-run fix build.
+  - **V2-D66 (O-30, option b):** two fix builds: B22A (defects) before B43; B22B (owed tests) alongside B43.
+  - **V2-D67:** V2-D53 now: this Mac logs in as `vedant420420`; the founder replaces the server's and heartbeat's keys.
+  - **V2-D68 (O-31, option a):** the level 3 list adds the fee files, `stats/`, `costs/` and `mnemosyne/` until the acceptance test passes.
+  - O-15 closed ("leave it"); O-22 accepted until G3; P-20 closed because Codex's review stays.
+  - **V2-D61 amended:** B37A comes after B04C (order B04B, B04C, B37A).
+- **Corrected after Codex's review of #229 (founder, 27 Dec):** the null's draw cap is 10 × variants ÷ bar (the first version's 10 ÷ bar could never pass), with the compute redone (3.3 min for the 1st idea at 20 variants, 37 h for the 100th, 24 days on one core for the 1,000th); S2 is described as a tightening rule of thumb with no error guarantee; the simulation used a zero-mean test, not B45's timing null, so its "real edges found" figures are marked unproven. B stays approved; a rerun with planted timing edges and a real random-entry null, criteria first, comes before B47, which halts until the founder has seen it (V2-D64; `O28-options.md` §7).
+- Counters: next V2-D69, P-29, O-32.
+
+## 27 Dec 2026 — Gate G2: the foundations audited; the write-up
+
+By the auditor, a session that built and reviewed nothing in the phase. Documents only. Report: `docs/v2/build/gates/G2-report.md`, with every rule-file change (`G2-rule-changes.md`) and every sabotage survivor (`G2-sabotage.md`).
+
+- **Held:** G1's 416 tests from `main`'s own copy on today's code; v1's 315; the statistics against four papers, statsmodels and scipy; v2 bit for bit equal to v1 on fresh inputs; B21's 288 rows rebuilt from the raw prices; the seal; one run of the whole path on real data.
+- **Broke:** the move of `main` fails `frozen_files` (O-29); the data door marks a short read complete (O-30); most refusals of bad input have no test; the automation acts partly through the founder's account (V2-D53 not done); the level 3 list omits the fee files and the statistics code (O-31); `earlier-tests` was taken off `v2-build`'s required checks for 25 minutes on 21 Dec and that was not recorded.
+- **`CHRONOS_V2.md`:** §1, §2 and §12 brought up to date. Nothing added to §10. Next proposal P-28, next open question O-32.
+- **Also:** four traps in `BUILD_NOTES.md`; the Bitstamp licence in `COMPONENTS.md`; the new folders in `CODEBASE.md`; the empty actuals in `LEDGER.md`, and B10's merge date.
+
+---
+
+## 27 Dec 2026 — B04D: CI uses the runner's own PostgreSQL 16, no registry pull
+
+On the founder's instruction (27 Dec): fix the Postgres outage at its source, first. `v2` tests, `v2-guards` earlier-tests and `v2-agent-build` run on `ubuntu-24.04` and start its built-in PostgreSQL 16.16 instead of pulling `public.ecr.aws/docker/library/postgres:16` on every run (which refused for hours on 26–27 Dec). Pinned, because `ubuntu-latest` (26.04) has PostgreSQL 18. No test changed; 1724 passed before and after. Report: `docs/v2/build/reports/B04D.md`.
+
+---
+
+## 27 Dec 2026 — V2-D57 amended: the SPEC_DRAFTING switch, small corrections, alerts as data, plan alerts; P-26, P-27; O-27, O-28 for G2
+
+On the founder's decision in chat, 27 Dec. Documents only; no code. Two pull requests, because the guards keep specs on `spec/` branches: this one, and the companion `spec/b04-switches`.
+
+- **`CHRONOS_V2.md` §10, V2-D57:** spec drafting sits behind the repository variable `SPEC_DRAFTING` (unset or `off`: no drafting, an alert naming the cards when a builder has fewer than three specced builds ahead; `review`: Opus drafts, the script checks, Codex reviews once, the founder approves each; `auto`: the same, merging by itself unless level 3). In every mode drafting stops at the next gate and never overwrites the founder's spec. The founder starts on `review`. The director may make small corrections to an approved spec to answer a level 2 halt in every mode; a redraft or a split follows the switch. Every alert and daily summary is also saved as structured data, never with a secret. A result that undermines a locked decision or the current plan reaches the founder at once and stops nothing.
+- **§12:** P-26 (a founder notification app reading those alerts) and P-27 (LangGraph for the research layer only, never the build loop), both potential, not approved, revisited after one real strategy has been tested from start to finish. For G2: O-27 (a minimum hold of about 4 hours) and O-28 (a fixed number of ideas set before research starts). S-INTRADAY stays first and V2-D28 is unchanged; the founder has seen B21's result. Counters: next proposal P-28, next open question O-29.
+- **The companion spec pull request:** B04B and B04C as amended, their ladder and blueprint titles, and the exam's cases 40–42.
+
+---
+
+## 26 Dec 2026 — B04A: nothing waits without a reason; the level script; level 1 (V2-D57)
+
+Built by hand (`who: founder`). Report: `docs/v2/build/reports/B04A.md`.
+
+- **`chain.py`:** `plan()` returns every ready step, at most one v2-agent-build dispatch and one merge per run, with a reason for every pull request left alone. The V2-D57 merge rule: P0/P1 count, level 3 paths, code owners, and a changed test needs "Easier to pass: no". Settled threads resolved (outdated and the same vendor finds no P0/P1, or the founder's "accepted"). Transient check failures rerun once per head. v2-build red or running stops merging. Runner alerts posted once.
+- **`next_action.py`:** a parked build (waiting on the founder with green checks, or passed) no longer counts as in flight, and still holds its paths for its own builder.
+- **`levels.py`, `level3.yaml`:** the level script and the hard path rules (no word list; `oceanus/door.py`, the dependency files and the loop's own tests are hard), and the decision log on `chronos-log`.
+- **`codex_runner.py`, the timer:** a look every 2 minutes; an idle look uses no AI and no counted API call; an hourly cap of 1,000 calls. A halt keeps the halt and discards leftovers; a refused round, a usage limit (no tick), an environment failure (no tick) and any runner error reach the founder as an alert with the reason. Claude-built CHANGELOG-only conflicts are synced.
+- **Workflows:** v2-loop carries out the whole plan and, after a merge, dispatches v2-record-merge, v2 on v2-build and itself; `v2.yml` gains `workflow_dispatch`.
+- **HANDBOOK §2A:** the 2-minute timer and its reinstall commands; what wakes the loop; every timer and wait.
+## 26 Dec 2026 — B17 measures slippage separately from spread
+
+Chronos can now replay a market order against synthetic trades, flag insufficient
+volume and summarize slippage by order size. The spread estimate weights each
+change of side by both trades’ combined size. Real venue measurements remain
+pending. B16 and its tests are unchanged. See the [build report](build/reports/B17.md).
+## 26 Dec 2026 — B21 · BTC moves and trading costs
+
+[Bitstamp, not Kraken](research/cost-feasibility/RESULTS.md) reproduces the 2024 hourly audit. Neither nano BTC nor MBT meets the provisional 55% symmetric break-even limit through 24 hours across 2022–2025 at doubled costs with 2, 5 or 10 bps assumed spread and slippage. Recheck after the spike. No strategy trial.
+
+---
+
+## 24 Dec 2026 — B18 build round 3: word-valued settings, on the founder's answer (a)
+
+- **What changed.** Report: `docs/v2/build/reports/B18.md`, "Build round 3". `mnemosyne/lineage.py` now treats a setting whose values are words (e.g. `mode: ["fast", "slow"]`) as overlapping when the two hypotheses share at least one value on it, as the amended spec (#212) says. Number settings keep the lowest-to-highest rule. A string counts as a number only when it is text the store writes for one. A setting that is neither all numbers nor all words, or numbers in one hypothesis and words in the other, is still refused. `COMPONENTS.md` §2's row says so.
+- **Tests:** 9 new tests in `test_lineage.py`, including one through the store to the warning; the test that expected words to be refused was replaced, because the amended spec reverses it. 6 red before, all green after.
+- **For the gate:** the settings the founder's rule doesn't cover (mixed, numbers against words, true/false) are still refused; none exists today.
+- **Checks:** full suite 1580 passed; ruff and guards clean. Tick 3 of 3. Status `needs_review`.
+
+## 24 Dec 2026 — B18: the search-fragmentation warning
+
+- **What now exists.** Report: `docs/v2/build/reports/B18.md`.
+  - **`mnemosyne/lineage.py`**: `siblings`, `lineage`, `union_n`. Two hypotheses are siblings when they share a strategy class and grid axes, their ranges overlap on every axis (compared as numbers), and they were registered within 90 days of each other (from the protected file, inclusive). A lineage is a hypothesis with its direct siblings. `union_n` counts each distinct SEARCH try once.
+  - **`moirai/fragmentation.py`**: `fragmentation_warning` lists the siblings and shared axes, and gives DSR at the hypothesis's own N and at the union N (B06's `dsr`). It lists a chain (siblings of siblings) without counting it, and returns `None`, reported as "no siblings found", when there are no siblings. Warn-only (V2-D31). Nothing calls it yet (B47).
+  - **`moirai/legacy_grid.py`**: v1's strict grid-string parser, for reading old descriptions only.
+  - **`COMPONENTS.md`** §2: the search-fragmentation row says it was ported in B18, with the sibling rule.
+- **Deviations:** none that change a result. The functions take a database connection first, like every Mnemosyne function. The class is `FragmentationWarning`, with the spec's `Warning` as an alias. All of it is listed in the report.
+- **For the gate:** a grid with a category axis can't be judged by the overlap rule, and B18 refuses it rather than guess (options in the report). O-14, chains and sealed looks, is still open.
+- **Checks:** 41 new tests; full suite 1555 passed; ruff and guards clean. Tick 1 of 3. Status `needs_review`.
+
+## 24 Dec 2026 — V2-D57: the director, and the rules it replaces; V2-D58: adverse funding
+
+On the founder's two instructions in chat, 24 Dec; the second narrowed level 3 to a short list and answered O-26. Documents only; no code. **Merging this pull request is the lock on V2-D57 and V2-D58.**
+
+- **`CHRONOS_V2.md`:** V2-D57 added to §10. Level 3 is a short list: 3a no workable option; 3b real money or access; 3c making it easier to pass, or opening sealed data; 3d replacing the broker, the trading engine or a market; 3e the director's own rules, code, workflows and permissions; 3f gates and `main`. Statistics, costs and architecture details are level 1 or 2. Also in V2-D57: stricter is fine, easier is not (with the one review question for spec changes); the merge rule; hard path rules only in the level script (the word list dropped); the gate list; one-letter alerts; the exam; the runner's CHANGELOG-only fixes on Claude-built pull requests approved; spec drafting stops at the next gate; the freeze lifted for B04A–B04C only. **V2-D58** added: the adverse-funding run charges max(observed, adverse) per trade; code in B47. O-26 resolved by it; V2-D35 and V2-D39's status cells point to it. The 16 Nov "How Chronos is built" row is annotated (forks and halts amended). §2a's build-loop row notes V2-D57. Counters: next decision V2-D59, next open question O-27.
+- **Rules changed, one by one:**
+  1. `CLAUDE.md` hard rule 9: "the founder decides" becomes "who decides follows V2-D57's levels": the short level 3 list, and anything unsure whether it is on it, stay the founder's; the director decides the rest, alone only where the result is equally strict or stricter; "only the founder locks decisions" stays.
+  2. `CLAUDE.md` build loop: a new fifth bullet gives the merge rule (every check passes, no open P0/P1 from the other vendor, follows its merged spec, nothing on the level 3 list; P2/P3 logged, never holding). The four existing bullets stay word for word (a frozen test pins them): never into `main`, never an approval, never a founder-owned file.
+  3. `BLUEPRINT.md` 2.2, the founder's row: "decide forks … clear halts" becomes "decide level 3" (the short list), keeping protected changes, and adds reading the gate list at each gate.
+  4. `BLUEPRINT.md` 2.6, the fork trigger: "only the founder decides" becomes the levels.
+  5. `BLUEPRINT.md` 2.6: "a halt is cleared by the founder … nothing proceeds around a halt" becomes "cleared by whoever its level names; a level 3 halt pauses only that build and the builds that need it".
+  6. `BLUEPRINT.md` 2.6, "when a spec is wrong": a spec correction that is not level 3 is the director's to merge after one review by the other vendor, which also answers "does this make it easier for a strategy or a build to pass?".
+  7. `HANDBOOK.md` §0: the founder's table lists level 3 halts only, answered with one letter, and a new row for the gate list; safety rule 3 "if unsure, it stops" becomes "if unsure, it is level 3 and the rest keeps moving".
+  8. `HANDBOOK.md` §3: only level 3 halts come to the founder, with the director's recommendation, answered with one letter; two rows of the table say so.
+  9. `BUILD_NOTES.md` §1: "stop and flag … ask" names who answers by level.
+- **Not changed here, and why:** `docs/v2/build/specs/README.md` (builder rule 9 on halts, reviewer rule 6 on merges) can only change on a `spec/` branch, so it changes in the companion spec pull request for B04A–B04C. `AGENTS.md` and `.claude/agents/*` can change only in a build whose spec lists them, so B04B lists them. Hard rule 7 (protected changes) and the gate and `main` rules are not replaced: they are level 3.
+- **Recorded in `BUILD_NOTES.md` §4:** for B46, Codex's P2 on #196 (stored-frame corruption escapes `door.py` as `ValueError`, not `DataIntegrityError`); for B47, V2-D58; for the next build that touches the Bitstamp loader, its docstring's licence (the set's data is CC BY-SA 4.0 and CC BY 4.0, not MIT).
+- Until B04A–B04C are built, pass the exam and the founder switches the director on, everything still reaches the founder as before.
+
+---
+
+## 24 Dec 2026 — B15: file loaders (Kraken candles, Bitstamp minute set)
+
+- **What now exists.** Report: `docs/v2/build/reports/B15.md`.
+  - **`oceanus/loaders/kraken_ohlcvt.py` and `bitstamp_minute.py`**: read a candle file, refuse a bad row with its row number (time backwards, repeated, not a number, impossible candle), store the bars, and record the file's SHA-256, row count and first and last times beside the stored version. Loading the same file again stores nothing. Bars past the seal date are kept and the door still refuses them to research.
+  - **`oceanus/instruments.py`**: the Bitstamp series `BTCUSD` maps to the `BTC` seal.
+  - **`COMPONENTS.md`**: the Kraken row says loader built, real-file check pending; a new row for the Bitstamp set (MIT, stand-in only).
+- **Not proven:** no real file has been read. Both `VERIFIED_AGAINST_REAL_FILE` flags are `False`, and a test fails if one is set without an evidence file.
+- **Deviations (2, not founder-cleared, in the report):** the footprint has no source field, so the test ties it to `bitstamp` through the snapshot hash in the loader's record; and the file record is a JSON file beside each version, not Parquet metadata, because `store.py` is outside this build's paths.
+- **Checks:** see the report's final run. Tick 1 of 2. Status `needs_review`.
+## 24 Dec 2026 — B16 futures costs and stress tests
+
+The cost model now reports seven separate dollar amounts for a round trip. The three-contract nano BTC example nets $12.78 at normal costs and $10.71 with doubled frictions. The adverse scenario requires a protected hourly rate for funded contracts. The rate table remains empty.
+
+The offline build uses 16 November fees. ETH fees await verification, the MBT regulatory fee is approximate, and BFF pricing is blocked by its unknown fee. See the [B16 report](build/reports/B16.md).
+
+---
+
+## 23 Dec 2026 — B14: the data door and the seal's date guard
+
+- **What now exists.** Report: `docs/v2/build/reports/B14.md`.
+  - **`oceanus/door.py`**: `get_bars(key, start, end, *, purpose, root)` is the one read. A research read ending after the asset's seal date (from the protected file) is refused, and so is every sealed look until B46, and any instrument with no mapping or no seal date. Each read returns a footprint: the seal asset, the open time of the last bar returned, the snapshot hash, and gaps with `partial`.
+  - **`oceanus/instruments.py`**: instrument → seal asset (Kraken spot, Coinbase nano and CME futures → `BTC`/`ETH`). The nano codes are unchecked.
+  - **A boundary test**: only the door and the loaders may import the store, and nothing outside `oceanus/` reads parquet.
+  - `BUILD_NOTES.md` §6 and `COMPONENTS.md` §2 updated as the spec asks.
+- **Deviations (4, in the report):** an extra `root` argument. The door returns its own `Footprint`, B11's fields less `code_coordinate`, because B12 forbids the data layer from importing the trial store. The no-seal row is tested through a private function. One test was strengthened after a deliberate break.
+- **Checks:** a stored result with the door's footprint passes B11's `audit_seal`, and fails when moved to the seal. Full suite 1458 passed; ruff and guards clean. Tick 1 of 3. Status `needs_review`.
+
+## 23 Dec 2026 — B05Z: every branch fetched; two shared documents; finished builds kept mergeable
+
+- **What now exists.** Report: `docs/v2/build/reports/B05Z.md`.
+  - **The Codex unit fetches every branch** (`--prune`, `+refs/heads/*`), so the runner never reads a stale status or lock. The HANDBOOK says how to remove the 23 Dec drop-in.
+  - **`COMPONENTS.md` and `BUILD_NOTES.md` join `RECORD_FILES`**, so Claude's and Codex's builds stop waiting on each other over them.
+  - **A finished build that conflicts with v2-build:** `gather` reads the conflict with `git merge-tree`. Codex's runner merges v2-build into a Codex-built one (CHANGELOG only; no tick, no Codex) and pushes, which starts the checks; any other conflict halts. A Claude-built one gets one notice per head.
+- **Checks:** `v2/tests/tools` 841 passed; ruff clean; guards pass but `scope`, which needs the spec fix #197.
+
+## 23 Dec 2026 — market order and order flow (V2-D55, V2-D56)
+
+- **Founder, in chat (22 Dec Toronto time):** by equities he mainly means futures contracts; they come before forex; the rule against order flow changes, because he will explore it. He doubts it helps Bitcoin.
+- **Written:** V2-D55 (crypto → futures → FX) and V2-D56 (order flow in scope; no HFT stays) in master doc §10; O-24 and O-25 in §12 for what he hasn't decided. §10's decision counter still read V2-D52 with V2-D52–D54 in use; corrected.
+- **Swept:** master doc §1, §2, §3, §5, §9, §13; `CLAUDE.md` hard rule 6; BUILD_NOTES §8; COMPONENTS; CODEBASE; BLUEPRINT (two rows); the order-flow dossier; the sentiment spec's note.
+- **Not changed:** any risk limit (V2-D40's 2× ceiling stands), validation, the build order before L3, any code. `README.md` still says "then forex, then equities": a `doc/` branch may not touch it.
+- **Sources for the contract sizes in §3:** CME's E-nano S&P 500 page; brokerchooser.com for MES exposure (read 22 Dec).
+
+## 23 Dec 2026 — B22 sabotage harness
+
+- The harness now changes one piece of Python at a time in a temporary copy, runs the matching tests and records the seeded sample and survivors.
+- The [first statistics run](build/sabotage/G2-stats.md) caught 137 of 150 changes (91.33%). G2 has 13 findings to answer.
+- All 159 sabotage and stats tests passed. Ruff passed. The full suite had one failure and 57 errors because the sandbox blocked PostgreSQL. [Build report](build/reports/B22.md) · `needs_review`.
+
+## 22 Dec 2026 — B05V: the loop's tests allow bare repositories themselves
+
+- **What now exists.** Report: `docs/v2/build/reports/B05V.md`.
+  - **A `bare_repositories_allowed` fixture** in the loop's conftest adds `safe.bareRepository=all` for the test that uses it. Six loop test files that work inside a bare "origin" opt in with one `pytestmark` line each.
+  - **`test_bare_repositories.py`** runs every loop test file that makes a bare repository under `safe.bareRepository=explicit`, so a new one that forgets to opt in fails.
+- **Why:** claude-code-action sets `safe.bareRepository=explicit`, which made every agent build's final-tree check red (B20 halted on it twice). Amended by #184: 31 failures in six files, not 17 in four.
+- **Checks:** the loop folder 660 passed with and without the setting; full suite 1338 passed and 15 skipped (oracles in CI); ruff clean; guards clean. Tick 1 of 3. Status `needs_review`.
+## 22 Dec 2026 — B05Y: Codex's sandbox on the VPS
+
+- **What now exists.** Report: `docs/v2/build/reports/B05Y.md`.
+  - **Codex's command** pins `approval_policy="never"` and no network, and a test keeps every way out of the sandbox out of it.
+  - **A sandbox check** (`codex sandbox -- true` as `chronos-agent`) runs before anything is decided, so a sandbox that doesn't start ends the run green without claiming a build or spending a tick.
+  - **HANDBOOK §2A** gets every VPS step found since 21 Dec: bubblewrap with Ubuntu's `bwrap-userns-restrict` profile, `config.toml` and the sandbox checks, the venv, the emergency-stop test run, and a dry run before the timer.
+- **Why:** B22's first Codex round (22 Dec) failed safely. Ubuntu 24.04's user-namespace restriction kept the sandbox from starting, and exec mode can't answer approval requests.
+- **Checks:** full suite 1336 passed and 15 skipped (oracles in CI), ruff clean, guards clean. Tick 1 of 2. Status `needs_review`.
+## 21 Dec 2026 — B11: trial store III (returns, trades, footprint, compare guard, seal audit) — halted on size
+
+- **What now exists.** Report: `docs/v2/build/reports/B11.md`.
+  - **`mnemosyne/result.py`:** the one result shape every engine hands over (V2-D48): `Trade` (seven separate costs and a stated net), `Calendar`, `Footprint`, `TrialResult`.
+  - **`0003_payloads.sql` and `mnemosyne/store.py`:** each trial's daily returns, trades and data footprint, stored append-only, hashed and journaled (V2-D33, V2-D42). Refused: costs that don't add up to the net, gaps without `partial`, a footprint with no assets, a second calendar for one dataset and window. Also `compare` (refuses partial results and any mismatch in dataset, window, costs, seed or baseline) and `audit_seal` (footprints at or after their asset's seal date, and assets with no seal date).
+  - **`core/protected.py`:** `load_validation()` reads the founder's protected file strictly, without PyYAML. It returns the seal dates and the file's SHA-256.
+- **Why:** spec B11. A trial that stores only its summary can't be re-examined, and the footprint is what lets an audit prove nothing read sealed data.
+- **Checks:** B11's 35 tests pass (with B09/B10's, 145 in `tests/core` + `tests/mnemosyne`). 5,000 × 800 returns take 43.4 MB (cap 60). Storing a trial takes 18 ms (halt line 50). Ruff clean, guards clean. Full suite: 18 failed, 1288 passed. The 18 are this runner's git setting in `tests/tools/loop`, and untouched `v2-build` fails the same 18.
+- **Halted:** code is 447 strict lines against the M cap of 400 (1.12×). The options for the founder: clear it, or split the build. Tick 1 of 3. Status `halted`.
+
+## 21 Dec 2026 — B05X: the tester's own repository, and no other-user access
+
+- **What now exists.** Report: `docs/v2/build/reports/B05X.md`.
+  - **`chronos-test`** makes its throwaway copy a one-commit git repository of its own, named after the archive's commit, with hooks off and no remote. Tests that read their checkout, like B10's, now pass in Codex suite runs.
+  - **HANDBOOK §2A** gives other users no access to `/var/lib/chronos-codex` (`2770`, `o-rwx`), and the service uses `UMask=0007`. Step 3 ends with a check, run as the tester, that must be refused, and a `grep` showing no token in the runner's git config.
+- **Why:** Codex P1 and P2 on #165 (B05T), open when it merged.
+- **Checks:** full suite 1205 passed and 15 skipped, ruff clean, shellcheck clean, guards clean. Tick 1 of 2. Status `needs_review`.
+## 21 Dec 2026 — B05W: halt answers that do what they say
+
+- **What now exists.** Report: `docs/v2/build/reports/B05W.md`.
+  - **Halt options carry their action in their first words:** `Spec change: `, `Review: ` or neither, never a letter label. The writer (`halt_ticks`), a `check-halt` command, a plain workflow step after Build and the chain all check it. The chain refuses to act on a malformed halt and posts its problems.
+  - **A `Review:` answer** clears the halt and the next round only sets `needs_review`. The first round after any answer is never stopped by the tick limit.
+  - **`extra_ticks`** on a ladder row grants ticks past the size's default, so a ticks halt's "one more tick" answer can be written.
+- **Why:** on #146 (B20), an answer meaning "go to review" at tick 3 of 3 could only re-halt on ticks, and "one more tick" couldn't be written because the ladder fixes ticks per size.
+- **Checks:** full suite 1240 passed and 15 skipped, ruff clean, actionlint clean. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B05T: Codex's code never runs where the push token is
+
+- **What now exists.** Report: `docs/v2/build/reports/B05T.md`.
+  - **The Codex runner** runs nothing from a Codex branch as `chronos-runner`. Step 1's tests, ruff, the suite and the dependency install all run as a third user, `chronos-tester` (no token, no ChatGPT sign-in, no repository access). They get a `git archive` piped to the root-installed `/usr/local/bin/chronos-test`, which works in a throwaway copy. All of the runner's git calls run with hooks off.
+  - **HANDBOOK §2A** creates the user, installs the script and adds the second sudo line. The service lets the tester write its home.
+- **Why:** Codex P1 on #152. A process under the runner's uid can read the push token from `/proc`, so isolation had to be a different user.
+- **Checks:** full suite 1192 passed and 15 skipped, ruff clean, shellcheck clean. Guards clean except the one file amendment #164 allows. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B05U: the role trailer stays in the trailer block
+
+- **What now exists.** Report: `docs/v2/build/reports/B05U.md`.
+  - **A `commit-msg` hook** that v2-agent-build installs before every Build step. When a session's `Chronos-Role` line sits in an earlier paragraph than its other trailers, the hook joins them into one block. It never adds a role and never blocks a commit.
+  - **Why:** on #146, B20's halt commits (791b041, then 63db16d) had the role and a `Co-Authored-By` line as two paragraphs. Git reads only the last as trailers, so the roles guard failed and the founder had the messages rewritten by hand.
+- **Checks:** red first on 791b041's exact message, through the function, real git and the roles guard. Full suite 1171 passed and 15 skipped, ruff clean, guards clean, actionlint clean. Tick 1 of 2. Status `needs_review`.
+## 21 Dec 2026 — B05Q: Codex builds on the VPS
+
+- **What now exists.** Report: `docs/v2/build/reports/B05Q.md`.
+  - **`codex_runner.py`,** run every 20 minutes by a systemd timer as `chronos-runner`. For `builder: codex` rungs it fixes checks, fixes Claude review findings, resumes or starts builds. It refuses to run with an API key, without a ChatGPT sign-in, or under the emergency stop.
+  - **How Codex runs:** as `chronos-agent` through `sudo -n`, with no token, no network and a read-only `.git`. It only writes files and a step list; the runner commits each step with the trailer, and refuses a list that doesn't match what changed.
+  - **`AGENTS.md`, the units, and HANDBOOK §2A** with the founder's exact VPS commands.
+- **Spec amendment #151 (merged):** Codex can't commit in its sandbox, so the runner commits from Codex's step list.
+- **Checks:** full suite 1129 passed and 15 skipped, ruff clean, guards clean. `systemd-analyze verify` is the founder's step on the VPS. Code 264 strict lines plus 30 unit lines; tests 187. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B05R: the merge-record retry without the race; the mutation evidence in the summary
+
+- **What now exists.** Report: `docs/v2/build/reports/B05R.md`.
+  - **The record retry waits an hour** after a merge, and reads the live status from v2-build through the API, so it never records a merge twice (B05L's #140/#142).
+  - **The Claude review's "what I broke on purpose"** goes in its summary as `mutation`, not as a finding, so a clean Codex-built pull request can auto-merge (Codex P2 on #143, amendment #150). A mutation no test caught still counts as blocking.
+- **Checks:** full suite 1118 passed and 15 skipped, ruff clean, actionlint clean. Guards are red only on #150's files until it merges. Tick 1 of 2. Status `needs_review`.
+
+---
+
+## 21 Dec 2026 — B05S: earlier-tests takes the loop's code with a loop test, and runs in a git repository
+
+- **What now exists.** Report: `docs/v2/build/reports/B05S.md`.
+  - **The loop rule:** when the base spec lists a test under `v2/tests/tools/loop/`, the hybrid tree takes `v2/tools/loop/**` from the pull request too. `v2/tools/guards/**` never comes from it. Found on #143, where B05P's edited `test_two_builders.py` met the base's `chain.py`.
+  - **A git repository:** the hybrid tree is committed once, so B10's checkout test passes. Since #134 it had failed every pull request's earlier-tests.
+- **Spec amendment, before merge:** #145 gained the second fix while it was open.
+- **Checks:** guards tests 130 passed, full suite 1082 passed and 15 skipped, ruff clean. #143's head, run locally with this code: 0 failed. Tick 1 of 2. Status `needs_review`.
+
+---
+
+## 17 Dec 2026 — B05P: the Claude review of Codex-built pull requests
+
+- **What now exists.** Report: `docs/v2/build/reports/B05P.md`.
+  - **v2-agent-build mode `review`,** for `builder: codex` builds only.
+    - **Model:** sonnet for size S, opus for M.
+    - **What the reviewer has:** no `gh` and no push. It checks out the head, runs everything itself and writes `.chronos-review.json`.
+  - **`review_post.py`,** a plain step copied from v2-build before the head is checked out. It checks that file and posts one review with `**[P0]**`…`**[P3]**` comments and a summary marker, all as github-actions[bot].
+  - **`chain.py`, for Codex-built pull requests:**
+    - green and unreviewed → `DISPATCH review`, once per head;
+    - blocking → a wait for B05Q's runner;
+    - clean → `LABEL`, or `MERGE` under B05H's conditions.
+
+    Only the bot's markers and threads count.
+  - **v2-loop** dispatches the review and marks the pull request.
+- **Spec amendment #141** lets B05P edit B05L's three "until B05P" tests. It was raised at step 1.
+- **Checks:** 1045 passed and 15 skipped, ruff clean, actionlint clean, guards clean with #141, dry-runs 7/7. Code 156 strict lines of Python plus 141 workflow lines; tests 161. Tick 1 of 3. Status `needs_review`.
+## 21 Dec 2026 — B20: touchstones as pre-registered fixtures
+
+- **What now exists.** Report: `docs/v2/build/reports/B20.md`.
+  - **Six definitions written down before any check exists:** `v2/src/chronos2/fixtures/touchstones/T-a1.yaml` … `T-e.yaml`, each with its world, strategy, v1's outcome, v2's expected verdict, and the reason. Nothing was run to write them.
+  - **T-a1's call: PASS, with the breadth and subperiod warnings expected.** The full reasoning, and what would count as a finding, are in the file and the report. The founder approves it.
+  - **v1's T-e returns** (4,344 values) copied byte for byte, SHA-256 `43472f…9518`, plus a `MANIFEST.json` of every file's hash.
+  - **A schema** (`touchstone_schema.py`) that rejects an expectation with an empty reason, a bare-date or non-UTC time, or a world that is not one of B19's oracle cases.
+  - **T-e is asserted now:** DSR 0.563048882547666 as one try and 0.05423064441493044 at N = 280, each to 1e-12.
+- **Checks:** ruff clean, guards clean, 51 new tests pass. The full suite on this runner has the same 12 loop-test failures as before (`safe.bareRepository=explicit`). Tick 1 of 3.
+
+---
+
+## 17 Dec 2026 — B10: trial store II: hypotheses, SEARCH/VERIFICATION, honest N (halted on size)
+
+- **What now exists.** Report: `docs/v2/build/reports/B10.md`.
+  - **Migration `0002_ontology`:** three append-only tables, `hypothesis`, `trial` and `trial_event`, with row hashes and journal lines. `kind` and `state` are enums. No orphan trials. `started` is written with the trial row, and the database refuses a second terminal event.
+  - **`chronos2.mnemosyne.ids`:** content ids `hypothesis_id`, `trial_key`, `trial_id`, `version_id`, and `code_coordinate()`, which refuses uncommitted code under `v2/src/`.
+  - **`chronos2.mnemosyne.ontology`:** `register_hypothesis`, `start_trial` (`kind` required), `finish_trial`, `state_of`, `trials_for`, and `search_n`, the honest N: distinct SEARCH trials, whatever happened to them.
+  - **The laundering pair end to end:** DSR 0.0542 at the store's N = 280, and 0.5630 at N ≈ 1.
+  - **B09's two migration tests** no longer assume `0001` is the only file (the founder's answer (a), #139).
+- **One deviation, for the reviewer:** as the owner, a plain `TRUNCATE` of the two tables that others reference is refused by Postgres (`0A000`) before B09's trigger runs. It is asserted as such; `TRUNCATE … CASCADE` shows the trigger still refuses (`P0001`).
+- **Halted:** code is 417 strict lines against the M cap of 400 (17 over). Only the founder clears it; options are in the report.
+- **Checks:** ruff clean, guards clean, 86 store tests pass. Full suite on this runner: 12 failed, 1080 passed. The 12 are loop tests that this runner's `~/.gitconfig` (`safe.bareRepository=explicit`) breaks, and they fail the same way on untouched `v2-build`. Tests 477 strict lines. Tick 2 of 3.
+
+---
+
+## 17 Dec 2026 — B05L: two builders on the ladder
+
+- **What now exists.** Report: `docs/v2/build/reports/B05L.md`.
+  - **A ladder field, `builder: claude | codex`.** It defaults to claude, and no entry carries it yet. The loaded ladder also holds each spec's `touches`.
+  - **`next_action.decide(..., builder=)`:**
+    - one build in flight per builder;
+    - a start waits while the other builder's build in flight shares a path with it, not counting the CHANGELOG, LEDGER, status files or reports;
+    - the answers for today's all-Claude ladder are unchanged.
+  - **`chain.py` routes by builder.** Codex-built pull requests only wait: no build or fix round from the chain, and never a Codex review, because the reviewer is always the other vendor. The Claude review is B05P. Only Claude-built pull requests stop the fallback start.
+- **Not here:** the LADDER header's line for the field. The guards refuse the ladder from a build branch, so it's in spec PR `spec/b05l-ladder-header`.
+- **Checks:** 1023 passed and 15 skipped, ruff clean, guards clean. The other-vendor walk covers 288 cases. Code 66 strict lines, tests 153. Tick 1 of 3. Status `needs_review`.
+
+---
+
+## 17 Dec 2026 — B05N: a merge record that never happened is retried
+
+- **What now exists.** Report: `docs/v2/build/reports/B05N.md`.
+  - **The chain finds unrecorded merges:** `chain.py` looks for `claude/*` pull requests merged into v2-build in the last 7 days whose status still says `needs_review`, with no record pull request open and no record run active. This is Codex's P2 on #95.
+  - **A new step, `RECORD`,** right after the emergency stop. v2-loop dispatches v2-record-merge for the pull request once per merge commit (the marker `record-asked`). If that retry also fails, the founder gets one `record-failed` notice to record it by hand (rule 6).
+- **Checks:** 1003 passed and 15 skipped, ruff clean, guards clean, actionlint clean (no new finding), dry-runs 5/5. Code 70 strict lines, tests 101. Tick 1 of 2. Status `needs_review`.
+
+---
+
+## 16–17 Dec 2026 — B05M: the plain halt notice; /answer by reply
+
+- **What now exists.** Report: `docs/v2/build/reports/B05M.md`.
+  - **A halt is a short plain notice on the build's pull request:** the reason, then the options lettered (a), (b), (c), then "Reply /answer a (or b, c)". It's cleaned of code, paths and links and stays under 150 words (`chain.halt_notice`).
+  - **`/answer <letter>` from the owner only** (login and association `OWNER`, after the halt, a real option) wakes and steers the loop. Everything else is ignored and logged.
+    - **No spec change:** the halt is cleared with the answer recorded first in `halt_options` (`branch_ops.py clear`), and the build resumes.
+    - **"Spec change:":** v2-agent-build's new `amend-spec` mode writes that one amendment, on Opus, and tells the founder. Merging it clears the halt.
+  - **Running out of ticks is written as a halt** (`branch_ops.py halt`) with two tick options. `chain.py` still answers `NOTIFY ticks-exhausted` (frozen B05G tests; spec #129).
+  - **v2-loop also wakes on `/answer` comments and when v2 finishes on v2-build.**
+  - **The HANDBOOK** says to reply `/answer a` on the pull request.
+- **Checks:** 991 passed and 15 skipped, ruff clean, guards clean, actionlint clean, dry-runs 8/8. Code 352 lines, tests 309. Tick 1 of 3. Status `needs_review`.
+
+---
+
+## 16 Dec 2026 — B05K: the spec's model; build branches kept current
+
+- **What now exists.** Report: `docs/v2/build/reports/B05K.md`.
+  - **v2-agent-build runs the model the spec names:** `haiku`, `sonnet` or `opus`; anything else runs on opus, with a notice. One gate output drives the action's model and the builder agent file, in every mode. `ladder.MODELS` gains haiku, and `.claude/agents/chronos-builder-haiku.md` is added.
+  - **A plain step, "Bring the branch up to date",** runs before every round (`v2/tools/loop/branch_ops.py`). It merges v2-build into `claude/<id>` when the branch is behind. The merge commit is made locally and goes out with the builder's first push. A conflict only in the CHANGELOG keeps both sides, v2-build's first. Any other conflict is a plain halt, pushed under the lock. Ticks never change.
+- **Checks:** 963 passed and 15 skipped, ruff clean, guards clean, actionlint clean, dry-runs 6/6. Code 174 strict lines, tests 260. Tick 1 of 3. Status `needs_review`.
+
+---
+
+## 16 Dec 2026 — B08: Statistics III (outside-library cross-checks)
+
+- **What now exists.** Report: `docs/v2/build/reports/B08.md`.
+  - **A test-only `oracles` dependency group**: arch 9.0.0, quantstats 0.0.86 and ml4t-diagnostic 0.2.1, installed together on Python 3.14. `tests/test_oracles_are_test_only.py` fails if anything under `v2/src/` imports them.
+  - **Cross-checks against arch and quantstats**:
+    - arch's Newey–West equals ours at m = 0, 4, 12, within 3e-16 relative;
+    - the stationary bootstraps (ours, arch's, Lemma 1) agree within 0.21%;
+    - quantstats' Sharpe at `periods=365` equals ours exactly, and its 252-day default is pinned as a trap.
+  - **ml4t-diagnostic's DSR, four checks per the amended spec (#123, the founder's option (a) after tick 1's halt)**:
+    - it ignores skew and kurtosis against zero;
+    - only its shrink factor stops at N = 100;
+    - T, not T − 1;
+    - its default corrects for lag-1 autocorrelation.
+  - `BUILD_NOTES.md` §2 gains the autocorrelation trap and the arch mapping. The `COMPONENTS.md` §1 rows are updated.
+- **Checks:** 958 passed, ruff clean, guards clean. Tests are 261 strict lines (488 raw). 8 files plus the build's own 3. Tick 2 of 2. Status `needs_review`. `v2/pyproject.toml` is founder-owned, so the founder reviews this pull request.
+
+---
+
+## 16 Dec 2026 — B05J: the loop's own jobs don't count as v2-build's checks; Postgres from ECR Public
+
+- **What now exists.** Report: `docs/v2/build/reports/B05J.md`.
+  - **`facts._checks()` ignores `AUTOMATION_JOBS`** (`chain`, `build`, `resolve`, `record`: the jobs of v2-loop, v2-agent-build and v2-record-merge), in every state. Every other check counts as before. Fixes the halt after agent-build #13's Docker Hub failure landed a red `build` check on v2-build (`2675bcb`).
+  - **Postgres services use `public.ecr.aws/docker/library/postgres:16`** in v2-agent-build, v2 and v2-guards. The index digest equals Docker Hub's: `sha256:a58e0deb…c811`.
+- **Checks:**
+  - 22 tests (red first: 16 failed, the 6 unchanged CI cases passed); loop tests 361 passed;
+  - the workflow check: all pass (red first: 2 failed);
+  - ruff and actionlint clean.
+- **Code +2 strict and three image lines; tick 1 of 2.** Status `needs_review`.
+
+---
+
+## 16 Dec 2026 — B07: Statistics II (the math probe as tests, mid-rank counters, the floating-point tie case)
+
+- **What now exists.** Report: `docs/v2/build/reports/B07.md`.
+  - `chronos2.stats.ranks`: `p_upper`, `p_lower`, `percentile_rank` (mid-rank ties, exact float equality, NaN and empty null raise) and `strict_percentile_rank` (the artefact only, never for decisions).
+  - v1's 28-check math probe as `v2/tests/stats/test_math_probe.py`, against `stats.core`; same names, values and tolerances; v2's numbers equal v1's printed output.
+  - The floating-point tie case (`test_fp_tie_case.py`, seed 23, `numpy.sum`): strict rank 38.87 (bound < 45), mid-rank 50.15 (bound [49, 51]), 22.6% exact ties (bound ≥ 5%).
+  - `v2/tests/test_no_naive_rank.py`: fails on a mean/sum/count of a `<`/`>` comparison anywhere in `v2/src/` outside `stats/ranks.py`; 14 planted offenders all fire.
+  - `BUILD_NOTES.md` §2 (the ranks rule and the built-in `sum()` trap) and `COMPONENTS.md` §2 (rows "Known-answer tests", "Null benchmark").
+- **Checks:** red first (module missing); 919 passed, ruff and guards clean. Uniformity (seed 11): mean 0.4909, KS 0.0208.
+- **One deviation, disclosed:** the `p_upper + p_lower == (2 + B)/(1 + B)` check is made in exact arithmetic, because two rounded floats miss it by one unit in the last place (B = 41). No tolerance.
+- **Code 31 strict; tests 278 strict; tick 1 of 3.** Status `needs_review`.
+
+---
+
+## 16 Dec 2026 — B05I: the loop's own dispatch reaches the builder; renames in the merge gate
+
+- **What now exists.** Report: `docs/v2/build/reports/B05I.md`.
+  - **The builder step accepts the loop:** `allowed_bots: "github-actions"` on v2-agent-build's claude-code-action step. Exactly that bot, never `*`. Fixes runs #8–#10, refused as "non-human actor".
+  - **Renames:** `changed_files()` returns a rename's `previous_filename` too, so a founder-owned source blocks auto-merge (Codex P2 on #112). Completeness is still counted per API record.
+- **Checks:**
+  - `test_chain_renames.py`: 6 passed (red first: 2 failed);
+  - the workflow check: all pass (red first: 5 failed);
+  - loop tests 339 passed; ruff and actionlint clean.
+- **Found while checking:**
+  - agent-build runs started by `github-actions[bot]` don't wake v2-loop through `workflow_run`;
+  - the repository has no `schedule` runs at all yet.
+- **Code +3 strict; tick 1 of 2.** Status `needs_review`.
+
+---
+
+## 15 Dec 2026 — B05H: the loop's merge end
+
+- **What now exists.** Report: `docs/v2/build/reports/B05H.md`.
+  - **The auto-merge switch, off unless the repository variable `AUTO_MERGE` is exactly `on`.** The loop then squash-merges a loop build's PR with `GITHUB_TOKEN` (`--match-head-commit`) only if all four hold for the head: the five checks passed; Codex reviewed the head with no inline comment; size S or M; no founder-owned path in `CODEOWNERS`. Then it dispatches `v2-record-merge -f pr=<n>` and notifies "merged automatically". Otherwise it labels, naming the failed condition.
+  - **A draft is marked ready first** (`gh pr ready`, `GITHUB_TOKEN`) before asking Codex, labelling or merging (Codex P2 on #108, added to B05H by spec amendment #111).
+  - **`v2-record-merge`:**
+    - a `workflow_dispatch` input `pr`, gated to merged `claude/*` PRs into `v2-build`;
+    - a placeholder Merged cell under `merged` status is filled from the squash commit's time, keeping the footnote mark (the #84/#83 fault);
+    - one concurrency group per build;
+    - a green record wakes `v2-loop`.
+- **Checks:** 6 of 6 (red first, 0 of 6 on `v2-build`); `test_chain_merge.py` 32 passed (red first: ImportError); full suite 853 passed, 15 skipped (Mac parity); ruff, actionlint, shellcheck clean. **No live merge yet:** the switch is off.
+- **Code +181 strict; tests 100 strict / 144 raw; 9 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
+## 15 Dec 2026 — B05G: the continuous loop
+
+- **What now exists.** `v2-loop.yml` runs `v2/tools/loop/chain.py` (a pure decision function, like `next_action.py`) and does the one step it prints: start `fix-checks` or `fix-review` within ticks, ask Codex, label `ready-to-merge`, start the next build, or nothing. Report: `docs/v2/build/reports/B05G.md`.
+  - **Wakes on:** `v2-agent-build`, `v2` or `v2-guards` finishing on `claude/**`; Codex's summary comment, created or edited; a heartbeat at :00 and :45. No `pull_request_review` trigger: its workflow file comes from the build branch.
+  - **One build at a time:** nothing while an agent-build run is queued or running, and nothing new while a build PR waits.
+  - **Notices:** comments by `github-actions[bot]` that @-mention the founder, once per kind and head (ready-to-merge, halted, ticks-exhausted), plus chain-step-failed on a `chronos-loop` issue. `chronos-halt` stops every run, the heartbeat included.
+  - **`v2-agent-build`:** the `build` input is optional (chain.py picks); `gh pr ready` and `--undo` use `GITHUB_TOKEN`; a halted build ends green.
+- **Checks:** 6 of 6 (red first, 0 of 6 on `v2-build`), every chain branch dry-run with a stub `gh`; `test_chain.py` 30 passed; full suite 797 passed, 15 skipped (Mac parity); ruff, actionlint, shellcheck clean. **Not yet run live** (check 8).
+- **Deviation, recorded:** the chain acts only on PRs of `who: loop` builds, never on a founder-run build's PR.
+- **Review round 1 (tick 2, by hand):** Codex's four findings on #108 fixed:
+  - only `needs_review` enters the review chain, and a stale `building` PR resumes through `next_action`;
+  - the halt is read with `facts.halt_in_force` (owner-only release);
+  - `v2-agent-build` completions on `v2-build` wake the loop;
+  - review threads are read to the last page, or the run refuses.
+  - 41 chain tests; checks 6 of 6 (2 red against `dd6af9f`).
+- **Code 389 strict (pre-cleared to 450); tests 197 strict / 309 raw; 5 files; 0 libraries; tick 2 of 3.** Status `needs_review`.
+
+---
+
+## 15 Dec 2026 — B06A: the oracle check reads text-encoded floats
+
+- **What now exists.** `compare_oracle_outputs.py` reads B06's `{"float": "<text>"}` and `{"float[]": [...]}` values as numbers, under B19's rule (rtol = atol = 1e-12; `realized_sharpe` 1e-12 absolute; NaN == NaN; inf exact). Every other string, the ints and the argument hashes stay exact. Fixes the `v1-oracle` flake seen on #104 and #106 (`sample_skewness` seed 1005, about 2e-17 apart). Report: `docs/v2/build/reports/B06A.md`.
+- **Checks:** 13 tests in a new `test_compare_oracle_outputs.py`; red first, 4 of 12; the #104 value passes, a 1e-9 change fails; tolerance-0 sabotage turns 4 red. Full suite 780 passed, 15 skipped (Mac parity); ruff clean.
+- **Code +31 strict / +41 raw; tests 71 strict / 119 raw; 2 files; 0 libraries; tick 1 of 2.** Status `needs_review`.
+
+---
+
+## 15 Dec 2026 — B09A: migration runner fixes from #84's review
+
+- **What now exists.** `apply_migrations` now refuses three things, each before it sends a single statement:
+  - a missing migrations folder, a file where the folder should be, or a folder with no `.sql` file (the message names the folder);
+  - a connection without autocommit (each migration must commit on its own).
+- **Packaging.** The wheel carries `v2/migrations/` as `chronos2/mnemosyne/migrations/` (hatch `force-include` in `v2/pyproject.toml`, founder-owned, so the PR needs the founder's review). An installed package resolves that copy through `importlib.resources`; a source checkout falls back to `v2/migrations/`, which stays the source of truth and is unchanged. These are Codex's two P2s on #84 (`migrate.py:23`, `migrate.py:59`).
+- **Checks.** 8 new tests in `test_store_migrate_b09a.py`. Red first, 7 of 8; the 8th is the "source checkout still applies `0001`" known answer, green on both sides by design. The wheel's `0001_foundation.sql` sha256 equals the base's (`f99408dc…`). Three sabotages each turned tests red. Sabotage 1 first exposed a test that matched `"autocommit"` in its own `tmp_path` name; it was tightened in step 3a. Full suite 693 passed; ruff clean; guards no findings. `COMPONENTS.md`'s PostgreSQL row gained the B09A clause.
+- **Code +22 strict (`migrate.py`) and +5 raw (`pyproject.toml`); tests 102 strict / 148 raw, 8 cases; 7 files; 0 libraries; tick 1 of 2.** Status `needs_review`. Report: `docs/v2/build/reports/B09A.md`.
+
+---
+
+## 15 Dec 2026 — B06: Statistics I, the ported core and the v1 oracle
+
+- **What now exists.** `chronos2.stats.core`: v1's 17 statistics functions (Lo SE, Newey–West, stationary bootstrap, PSR/DSR with floored `SR*`, effective trials, years to significance), same maths. Report: `docs/v2/build/reports/B06.md`.
+  - **The v1 oracle.** `v2/tools/v1_oracle/dump_stats.py` runs in v1 and writes `stats.json` (17 functions × 50 seeds); CI's `v1-oracle` job regenerates it byte for byte.
+  - **Parity** (`test_v1_parity.py`) under the amended rule, `|v2 − v1| ≤ max(1e-10·|v1|, 4·eps·n·S)` (#98). Exact parity runs on CI (Linux x86); on a machine that can't rebuild v1's inputs exactly (an Apple-silicon Mac) it skips with that reason (#99).
+- **Checks:** 35 ported tests pass (block_p 7, effective_trials 10, lo_2002 2, newey_west_1987 5, politis_romano_1994 3, psr_dsr 8); B06's own known answers 10 of 10; five planted bugs each rejected on 50 of 50 seeds, in the test file and in `core.py` sabotage runs on the Mac. Full suite 735 passed, 15 skipped (Mac parity); ruff clean.
+- **Deviations, recorded:** one blank line in `test_effective_trials.py` (ruff I001); two files the spec doesn't list (`stats_inputs.py`, `test_b06_known_answers.py`).
+- **Code 366 strict / 661 raw; tests 410 strict / 782 raw; 16 files (over the M cap of 14, cleared by the founder); 0 libraries; tick 2 of 3** (tick 1 halted at step 4; tick 2: review round 1 by hand, the amended rule and step 6). Status `needs_review`.
+
+---
+
+## 15 Dec 2026 — B05F: the agent build workflow, fixed from the B13 run
+
+- **What now exists.** Four fixes from B13's run (#93). Report: `docs/v2/build/reports/B05F.md`.
+  - **The final-tree check.** In every mode of `v2-agent-build`, the builder runs `ruff check .` and the full v2 suite on its final tree before its last push, and fixes anything red without weakening a test.
+  - **`fix-checks` mode.** A plain step hands the builder the failing checks on the PR's head, with up to 300 failing log lines per job. The builder fixes only those, as a counted review round, and halts if the ticks are used up.
+  - **The lock release.** A last `if: always()` step releases `lock/<id>` with `lock.py`'s own `release`, only if this run's session (`agent-build-<run id>-<attempt>`) holds it.
+- **`v2-record-merge.yml`, new.** When a `claude/*` PR is merged into `v2-build`, it opens `doc/<id>-merged`: `status/<id>.json` goes from `needs_review` to `merged`, and the build's LEDGER "Merged (UTC)" cell is filled.
+  - **Tokens:** the PR is opened with `CODEX_TRIGGER_TOKEN`, in a step whose only call is `gh pr create`. Everything else uses the workflow's own `GITHUB_TOKEN`.
+  - **The merge:** it squash-merges with `GITHUB_TOKEN` only if the branch is this run's, the diff is exactly the record, and all five required checks passed. Otherwise it comments and leaves the PR for the founder (founder's limits, on #94; rule 6 amended for record PRs only).
+- **Checks:** 1–7 met; red first (6 of 6); five planted breaks each turned their check red. Full suite 603 passed; ruff clean; guards no findings; actionlint clean on both workflows. **Not yet run live:** the first proof is #95's own merge, which should record B05F through the new workflow.
+- **Code 451 strict / 535 raw (workflow YAML, over the M cap of 400; the merge limits are about 110 of it); checks 611 lines, run by hand; 6 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
+## 14 Dec 2026 — B13: Data II, validate and clean
+
+- **What now exists.** `chronos2.oceanus.validate`: v1's seven checks (naive timestamp, duplicate, out of order, gap, impossible value, OHLC, outlier >25% close-to-close), named by a `SeriesKey`. It reports and changes nothing. `chronos2.oceanus.clean`: v1's policy with v1's defaults. It sorts, drops duplicates and impossible rows, flags outliers rather than removing them, and refuses `fill_gaps=True`. It now also returns every dropped row with its reason (`duplicate` / `impossible` / `outlier`), every hole in the output as a half-open UTC range (for `Footprint.gaps`), and the report's flags on bars it kept. It refuses a report that does not describe the frame.
+- **Checks:** v1's 7 + 7 tests ported and passing; 44 new cases: a 3-bar gap stays missing and is one range; output times ⊆ input times on 5 fixtures × 3 policies; no `ffill`/`bfill`/`fillna`/`interpolate` anywhere in `oceanus/`; `dropped + output == input`; a 40% bar kept with a flag; the same frame and `snapshot_hash` twice. Red first, for a missing module; five planted breaks each turned a test red.
+- **Deviation, recorded:** the ported tests' call sites pass `KEY` and a report, because the spec's new signatures and "imports changed only" cannot both hold (B12 did the same). Not cleared by the founder.
+- **Code 300 strict / 466 raw; tests 311 strict / 510 raw, 58 cases; 9 files; 0 libraries; tick 2 of 3** (tick 2: review round 1 by hand, lint only: two test files' import order, no logic change). Status `needs_review`. Report: `docs/v2/build/reports/B13.md`.
+
+---
+
+## 14 Dec 2026 — B19: synthetic world generator
+
+- **What now exists.** `chronos2.fixtures.generator`: v1's generator of made-up markets with a planted answer (single drift, or bull/bear regimes), ported with the same draws in the same order; `GENERATOR_VERSION` stays `"v1"`, `provenance()` is `synthetic:v1@7c0b19aa`. Frames pass B12's `validate_frame_shape` and are never written to disk.
+- **Parity with v1: exact.** `v2/tools/v1_oracle/dump_generator.py` ran v1's generator in the v1 environment on the five touchstone frames (T-a1, T-a2, T-b, T-c, T-d; checked against v1's `touchstones.py` before writing) and five extras → `v2/tests/known_answers/v1_oracle/generator.json`. v2's `snapshot_hash` and realised Sharpe equal v1's on 10 of 10, across numpy 2.5.1 (v1) and 2.5.5 (v2), so no halt.
+- **Planted answer:** v1's 7 × 1,000-frame test, ported, passes; the means sit 0.002–0.019 from target, inside ±0.05.
+- **Deviations, recorded:** built on instruction while the loop named B13; one ported test calls `validate_frame_shape` (v2 has no `validate` before B13); Sharpe parity compared by `repr` because v1 returns `NaN` for a two-bar frame; `int(round())` → `round()` for lint; code 263 strict vs the S cap of 150 with the oracle tooling counted (generator alone 105), recorded under V2-D54.
+- **Not B19's:** 20 loop lock tests fail on this machine and on the base commit alike (global git `safe.bareRepository=explicit`).
+- **Review round 1 (by hand, 14 Dec).** CI showed exact-hash parity can't hold across machines (last-bit float differences, not a port bug). Following the amended spec (#89), the oracle now stores v1's frames as zstd Parquet (10 files, 5.2 MB). Parity is exact on non-floats and within 1e-12 on floats and Sharpe, and the hash is recorded, not asserted. Two planted bugs (prices one bar late; log-return sign flipped) turned the parity tests red on the Mac and in CI, and were reverted. `v1-oracle` stays red until B05E moves it to the same rule.
+- **Code 275 strict / 445 raw (oracle tools included); tests 182 strict / 293 raw, 32 cases; 8 files plus 10 Parquet frames; 0 libraries; tick 2 of 2, 1 review round.** Status `needs_review`. Report: `docs/v2/build/reports/B19.md`.
+
+---
+
+## 14 Dec 2026 — B05E: the agent build workflow, fixed from the B19 trial
+
+- **What now exists.** In `v2-agent-build.yml`, the builder stops after its last push. A last plain shell step, the only one with `CODEX_TRIGGER_TOKEN`, waits for the PR's checks (`gh pr checks --watch --fail-fast`, 20 min). Only if all pass does it run `gh pr ready` and comment `@codex review`; otherwise the PR stays (or becomes) a draft with a comment naming what failed, and the run is red. The builder lost `gh pr ready` and `gh pr comment`, and its report lists its permission denials (`show_full_output` stays false). The Claude step gets 60 minutes. Report: `docs/v2/build/reports/B05E.md`.
+- **`fix-review` mode.** A new `mode` input. It gives the builder the PR's unresolved Codex P0/P1 threads in a file. The builder fixes only those, as a counted review round, and halts if the ticks are used up.
+- **`v1-oracle` by B19's parity rule.** `v2.yml`'s job runs the new `v2/tools/v1_oracle/compare_oracle_outputs.py` instead of `git diff --exit-code`: non-floats exact, floats within 1e-12, Sharpe within 1e-12 absolute. B19's `generator.json` hash is printed, not failed; every other hash stays exact.
+- **Lock tests.** The three lock test files' git helpers allow a bare repository in their own env only (founder-approved edit to frozen tests). Under the action's `safe.bareRepository=explicit`, the 20 failures become 260 passed. The action's protection is kept.
+- **Checks:** 1–8 met; red first (8 of 8); four planted breaks each turned their check red. **Not yet run live:** the workflow runs from `v2-build`, so after merge. `fix-review`'s live proof is the first later PR where Codex raises a P0/P1 (not #88, which Codex never reviewed).
+- **Code 277 strict; tests +66/−3 lines in 3 files; 7 files; 0 libraries; tick 1 of 3.** Status `needs_review`.
+
+---
+
+## 14 Dec 2026 — B05D: a build started from the Actions tab
+
+- **What now exists.** `.github/workflows/v2-agent-build.yml`. From GitHub's Actions tab, one named build (default B19) runs on GitHub's machines as the Opus builder, under the builder rules. It opens a draft pull request into `v2-build`, marks it ready, and comments `@codex review`. It never merges. An open `chronos-halt` issue, or a halt check that cannot run, stops it before anything happens. A bad build id is refused. One run at a time; 90 minutes each; the daily schedule is present but switched off. Handbook §2 says how to run and stop it. Report: `docs/v2/build/reports/B05D.md`.
+- **Identity.** No `github_token`, with `id-token: write`, so it signs in as the Claude GitHub App. In agent mode the action's v1 source points `git` and `gh` at that token, so its pull requests should start `v2-guards`. Read in the source; not yet seen live.
+- **Additions, stated in the report:** `--permission-mode default` (otherwise the tool list is not strict), `--model opus`, setup-uv, `TZ: UTC`, a full-history checkout.
+- **Checks:** 1–6 met (actionlint 1.7.12 clean, after being seen red on a broken copy). The spec's break and a second break both turned check 3 red. **Not yet run on GitHub**: the first real run is after merge.
+- **Review round 1 (Codex P1):** the job now has `v2.yml`'s Postgres service and `CHRONOS2_TEST_DSN`, because the full suite needs Postgres (`test_postgres_select_1` fails without it). New check 7 pins it to `v2.yml`.
+- **Code 112 strict / 150 raw (workflow) + 8 handbook lines; tests 0 in the repository (153-line check script in the report); 5 files; 0 libraries; tick 2 of 2.** Status `needs_review`.
+
+---
+
+## 1 Dec 2026 — B12: Data I — bar schema, Parquet store, snapshot hash
+
+- **What now exists.** `chronos2.oceanus`: v1's bar schema (`Timeframe`, `BAR_COLUMNS`, `Bar`) plus `SeriesKey` and `validate_frame_shape`; a versioned Parquet store with one series per folder (each file records its key), refusal of stacked multi-asset frames, and half-open `get_range` that refuses bare dates; and `snapshot_hash`, built a column at a time and equal to v1's hash on 20 of 20 frames that v1 hashed itself (`v2/tools/v1_oracle/dump_snapshot_hashes.py` → `v2/tests/known_answers/v1_oracle/snapshot_hashes.json`).
+- **Speed** (one million one-minute bars, this session's 2-vCPU machine): v2 2.65–3.82 s, v1's own code 6.11–6.69 s, same hash. On GitHub the 5-second test passed, but it also passed at step 3 with v1's row-by-row loop, so it does not tell the two apart. Python's float `repr` dominates; Arrow's faster formatter writes some numbers differently and is not used.
+- **Deviations, recorded:** the ported store tests' call sites follow the spec's new signatures; `# noqa` markers on five kept v1 lines; `Bar` ported although Deliver 1 does not name it (the ported tests need it); lines within the M caps counted strictly, over them raw (V2-D54).
+- **Code 393 strict / 630 raw (oracle tools included); tests 542 strict / 811 raw, 155 cases; 14 files; 0 libraries; tick 1 of 3.** Status `needs_review`. Report: `docs/v2/build/reports/B12.md`.
+
+---
+
+## 1 Dec 2026 — B09: Trial store I — Postgres harness, migrations, append-only, audit
+
+- **What now exists.** Mnemosyne's first table, the journal, in Postgres: the account code logs in with may only add and read (8 of 8 destructive statements refused with `42501`), the owner is stopped by triggers (`P0001` on update, delete and truncate), and `audit()` finds a row a superuser changed or deleted with the triggers off. A migration runner applies `v2/migrations/` in number order, once each, and refuses if an applied file was edited. The test harness makes a throwaway database per session (and a copy per test), and fails with one line, never skips, when Postgres is not there. Report: `docs/v2/build/reports/B09.md`.
+- **Checked on GitHub only** [run, read through the API]: step 2 red (`No module named 'chronos2.mnemosyne'`), step 4 `440 passed`. This cloud machine's Postgres asks for a password and the permission system refused switching it to trust, so no database test ran here; the cloud-vs-CI halt check is not done (open question in the report).
+- **Library:** `psycopg[binary]` 3.3.9 (LGPL-3.0-only), named in the spec; `v2/pyproject.toml` and `v2/uv.lock` are founder-owned, so the pull request needs the founder's review. `COMPONENTS.md` PostgreSQL row updated.
+- **Code 220 / tests 363 lines (strict; raw 330 / 536); 13 files; 24 test cases; tick 1 of 3.** Status `needs_review`.
+
+---
+
 ## 1 Dec 2026 — G1: `main` brought into `v2-build`; the move of `main` opened
 
 - **#79** merged `main` into `v2-build` once, by a real merge commit (`dec3009`), bringing #16 (specs B43–B50 and their lines in the ladder, blueprint, cards, handbook, ledger and specs/README); the two conflicts kept `v2-build`'s text. "Allow merge commits" was ticked on `v2-build`'s ruleset for that merge and unticked straight after (read back: squash only).

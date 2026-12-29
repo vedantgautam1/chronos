@@ -8,6 +8,7 @@ dependencies = [
     "scipy",
     "pandas",
     "pyarrow",
+    "psycopg[binary]>=3.3.9",
 ]
 
 [dependency-groups]
@@ -16,6 +17,13 @@ dev = [
     "ruff",
     "pyyaml",
 ]
+# B08: outside libraries used only as test oracles. Nothing under src/ may
+# import them (tests/test_oracles_are_test_only.py). Versions pinned by uv.lock.
+oracles = [
+    "arch",
+    "quantstats",
+    "ml4t-diagnostic",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -23,6 +31,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chronos2"]
+
+# B09A: v2/migrations/ stays the source of truth; the wheel carries a copy
+# inside the package, which an installed chronos2 resolves for itself.
+[tool.hatch.build.targets.wheel.force-include]
+"migrations" = "chronos2/mnemosyne/migrations"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

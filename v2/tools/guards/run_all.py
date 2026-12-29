@@ -188,6 +188,12 @@ def _earlier_tests(ctx: Context, args: argparse.Namespace) -> int:
     may_modify = list(spec.may_modify_tests) if spec else []
     if may_modify:
         print(f"  the base spec allows these earlier test files to change: {may_modify}")
+    takes_loop = earlier_tests.takes_loop_dir(may_modify)
+    if takes_loop:
+        print(
+            "  v2/tools/loop/ is taken from this pull request: the base spec lets it "
+            "edit a loop test."
+        )
 
     with tempfile.TemporaryDirectory() as work:
         result = earlier_tests.run(
@@ -204,9 +210,15 @@ def _earlier_tests(ctx: Context, args: argparse.Namespace) -> int:
         if not result.ok:
             print()
             print("  The earlier builds' tests are run from the base branch's copy of")
-            print("  everything under v2/ except the package, the migrations and the two")
-            print("  dependency files, with entry-point plugins off. So this is a result")
-            print("  about this pull request's package, not about its tests.")
+            if takes_loop:
+                print("  everything under v2/ except the package, v2/tools/loop/, the")
+                print("  migrations and the two dependency files, with entry-point plugins")
+                print("  off. So this is a result about this pull request's package and")
+                print("  loop code, not about its tests.")
+            else:
+                print("  everything under v2/ except the package, the migrations and the two")
+                print("  dependency files, with entry-point plugins off. So this is a result")
+                print("  about this pull request's package, not about its tests.")
             print()
             print(result.output[-4000:])
         return 0 if result.ok else 1

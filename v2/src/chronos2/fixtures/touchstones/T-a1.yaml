@@ -1,0 +1,73 @@
+# T-a1: a faint regime edge, timed by a slow moving-average crossover.
+# Pre-registered in B20. Nothing was run to write this file.
+id: T-a1
+world:
+  generator: generate_regime_frame
+  arguments:
+    bull_sharpe: 3.0
+    bear_sharpe: -3.0
+    half_life_days: 45
+    n_bars: 27312
+    seed: 314
+    start: "2019-12-11T00:00:00+00:00"
+  seed: 314
+  frame_window:
+    start: "2019-12-11T00:00:00+00:00"
+    end: "2023-01-22T00:00:00+00:00"
+strategy:
+  class: MACrossover
+  parameters:
+    fast: 270
+    slow: 1080
+    fraction: "0.95"
+run_window:
+  start: "2020-01-01T00:00:00+00:00"
+  end: "2023-01-01T00:00:00+00:00"
+v1_outcome: >-
+  The five edge gates passed (4.1 signal-vs-null, 4.3 deflated Sharpe, 4.4
+  shuffle, 4.5 cost stress, 4.9 null benchmark). Two failed: 4.0 breadth (10
+  round trips against a floor of 30) and 4.8 subperiod. v1 recorded the verdict
+  as PASS_DEFERRED and never asserted it in CI.
+v2_expectation:
+  verdict: PASS
+  must_pass:
+    - edge_check
+  expected_warnings:
+    - breadth
+    - subperiod
+  rationale: >-
+    Call: PASS, with two warnings expected, breadth and subperiod. This call is
+    made from reasoning alone; no backtest was run to reach it, and none could
+    be, because no v2 engine exists yet.
+    Why PASS. v1's own measured table for this exact world and strategy has the
+    five edge-clarity checks passing and only two things failing: the minimum
+    number of round trips (10 against a floor of 30) and subperiod stability.
+    In v2 both of those are warnings, not gates (V2-D08, master doc section 6),
+    so the two things v1 failed on do not stop a pass. The edge itself is
+    planted by construction (within-regime annual Sharpe of plus and minus 3,
+    45-day persistence, long enough to be timeable by the rule that a regime
+    must last at least 8760 / S squared hours, about 41 days), and the
+    strategy's speed was fixed by a stated rule (slow = the half-life in hours,
+    fast = slow / 4) before any run; nothing was searched, so the edge check
+    sees one pre-registered candidate. Two things differ in v2 and neither
+    should flip the answer: costs are the real venue's full costs, but ten
+    round trips in three years at 95% sizing leave cost drag small beside an
+    edge this large; and drawdown is a sizing input, not a reject gate, while
+    v1's shuffle stage already passed this world at 95% sizing.
+    Why not REPORT_ONLY. The prediction does not depend on any number only a
+    run could give: v1's measured outcomes exist, and v2's treatment of the two
+    failing items is written down. Confidence: likely, not certain.
+    What would count as a finding. (1) The edge check FAILS on this world: that
+    is a finding about the v2 edge check (too harsh, or broken). It is never a
+    reason to change the world, the seed or the strategy. (2) The edge check
+    passes but the breadth warning or the subperiod warning is missing: a
+    finding about the warnings, reported as such and not pinned either way.
+    (3) A pass that appears only after sizing or cost settings were changed
+    following a first result: not a pass; the first result stands. Any
+    surprise goes to the founder, and no seed is replaced.
+pinned_on: "2026-12-21 (B20); v1 values read 2026-11-16"
+source: >-
+  v1 src/chronos/moirai/calibration/touchstones.py: TA1_FRAME_SEED,
+  TA1_BULL_SHARPE, TA1_BEAR_SHARPE, TA1_HALF_LIFE_DAYS, _TA1_SLOW, _TA1_FAST,
+  _TA1_MA_PARAMS, TA1_OBSERVED_EDGE_GATES_PASSED, TA1_OBSERVED_FAILS, and the
+  window in build_t_a1 (3 years plus a 3-week margin each side).

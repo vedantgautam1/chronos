@@ -18,15 +18,16 @@ Facts are tagged: [Certain] = verified · [Likely] · [Guessing]. Sources are at
 |---|---|---|
 | Be present for the **first five builds** (B01–B05), which build the loop and its walls | Once | Five to eight short sessions; B05 needs about 45 minutes of clicking in GitHub and Claude settings |
 | Approve a **gate** (end of each phase) | 6 times to the end of the acceptance test | 2–15 minutes each, two clicks on GitHub |
-| Approve a **rule change** (a corrected spec, a new library, the touchstones, a protected value) | Occasionally | One click after reading a short summary |
-| Answer a **halt** (a fork, a protected value, a build that needs splitting) | Sometimes | Usually one sentence |
+| Approve a **rule change** (a new library, the touchstones, a protected value, a level 3 spec) | Occasionally | One click after reading a short summary |
+| Answer a **level 3 halt** (V2-D57: no workable option; real money or access; anything that makes it easier to pass or opens sealed data; replacing the broker, engine or a market; the director's own rules; gates and `main`). Other halts go to the director once it is switched on | Sometimes | One letter: the alert carries the director's recommendation |
+| Read the **gate list** (V2-D57): the director's level 2 decisions on statistics, costs, validation, risk and architecture, each with why, the alternatives and how to undo it | At each gate | 5–15 minutes |
 | The **engine spike** (your broker account, your Mac) | Once, about a week of calendar time | A few short sessions |
 | Rent the **server**, hold the **API keys** | Once | 30 minutes |
 
 **The three rules that keep you safe:**
 1. Nothing reaches `main` without your approval, from your own GitHub account: code only at gates, documents when you approve them. Everything else happens on a working branch you can throw away.
 2. The session that writes code never grades it.
-3. If the loop is unsure, it stops. A stopped loop costs nothing. A loop that guessed costs weeks.
+3. If the loop is unsure, it treats the item as yours (level 3, V2-D57) and keeps the rest moving. A paused build costs little. A loop that guessed costs weeks.
 
 **What you should not assume.** Between gates, the automatic checks catch mistakes and shortcuts; they would not stop an AI session that set out to deceive. Three red-team passes made that plain. What you are guaranteed is narrower and firmer: nothing reaches `main` without you, every phase is re-checked from clean at its gate, and the worst case is redoing part of one phase. If you want more than that, G1 offers two ways (BLUEPRINT 2.5, last paragraph).
 
@@ -78,7 +79,7 @@ Build 5 needs about 45 minutes of you clicking in GitHub and Claude settings; th
 - Start a build first thing, or before bed. Check once. You don't need to watch.
 - One build per chat. Long chats get slow and forget.
 - Don't chat with Claude about other things on a day you want a build to finish: chats and builds share one allowance on Pro [Certain].
-- When a build halts with a question, answer in one sentence in a new chat ("For B03: take option b"). That is the whole job.
+- When a build halts with a question, reply `/answer a` (or b, c) on its pull request, under the halt notice. That is the whole job (B05M). If the option you chose changes the spec, a spec pull request comes back for you to merge, and merging it lets the build carry on.
 
 ---
 
@@ -162,21 +163,276 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 
 *A second caveat, on step 4, measured in B05 and true until `lock.py` is fixed:* **do your by-hand ticks on the Mac, not in a cloud session.** A cloud session cannot take the lock at all — `/chronos-tick` stops with an error before it dispatches anything. That failure is loud, which is the safe direction. The quiet one is the other way round: if a cloud session ever does hold a lock, releasing it does nothing while still printing "Lock released." So the rule for now is simply that the Mac is where ticks happen, and the collision protection in step 4 is real there and absent in the cloud. The price, from the box above: on the Mac, Claude acts as you, so GitHub's walls do not apply to that session.
 
+**Start one build from the Actions tab (B05D).** This runs a single build on GitHub's machines, with no session open on your Mac.
+1. On GitHub, open the `chronos` repository → **Actions** → **v2-agent-build** (left-hand list) → **Run workflow**.
+2. Leave the branch as `v2-build`. In **build**, type the build's id as on the ladder, such as `B19`, or leave it empty to build whatever the loop would start next (B05G), leave **mode** as `build`, then press the green **Run workflow** button.
+3. The Opus builder works under the same rules as any build. It opens a draft pull request into `v2-build` from `claude/<id>`, works step by step, and stops after its last push. **Before that last push it runs ruff and the full v2 suite on the final tree** and fixes anything red (B05F), and its report shows both results. **Then the workflow, not the builder, waits for the pull request's checks** (at most 20 minutes):
+   - **All green:** it marks the pull request ready (with the workflow's own token, B05G) and comments `@codex review` on it, as the owner of the `CODEX_TRIGGER_TOKEN` secret, so Codex reviews it.
+   - **A check fails, or they don't finish in time:** the pull request stays a draft, gets one comment naming what failed with a link to the run, and the run shows red. Codex isn't asked.
+
+   **Nothing merges without you.** The builder gets 60 minutes and the whole run 90; only one runs at a time, and a second one waits.
+4. A run refuses a build id it doesn't recognise (anything other than `B`, digits and an optional capital letter, with a spec file) and does nothing.
+5. **What the builder hit:** the run's log doesn't show the session (the repository is public, so neither are its logs). It does show how many tool calls were refused ("permission_denials_count"). The builder's report lists each one under "Permission denials", so the two should agree.
+
+**Fix a round of Codex findings (B05E).** Run workflow with the build id and **mode** `fix-review`.
+- **What it fixes:** only Codex's open **P0 and P1** findings on that build's pull request (unresolved threads Codex opened). Nothing else, and nothing of lower severity.
+- **It needs:** exactly one open pull request from `claude/<id>`, with the build's status `needs_review` or `changes_requested`. With no open P0/P1 findings, it says so and does nothing.
+- **It costs a tick.** The builder counts it as a review round. If the build's ticks are already used up, it halts for you instead of fixing anything.
+- **Afterwards,** the same check wait as above. In this mode a pull request whose checks fail is turned back into a draft.
+
+**Fix the failing checks on a pull request (B05F).** Run workflow with the build id and **mode** `fix-checks`.
+- **What it fixes:** only the checks that failed on the pull request's latest commit. The workflow collects their names and the failing lines of their logs and hands them to the builder. The builder may change a test file only for lint, formatting or imports, never what a test checks.
+- **It needs:** exactly one open pull request from `claude/<id>`, with the build's status `needs_review`, and its checks finished. With checks still running it does nothing; with none failing it says so and does nothing.
+- **It costs a tick,** counted as a review round. If the build's ticks are already used up, it halts for you instead of fixing anything.
+- **Afterwards,** the same check wait as above. A pull request whose checks still fail is turned back into a draft.
+
+**The lock is released at the end of every run (B05F),** whether it succeeded, failed or was cancelled: the last step releases the build's lock if this run still holds it. Only a run started before B05F can leave a lock behind. That lock frees itself after 3 hours, or you can take it over sooner with `Lock.take_over`.
+
+**After you merge a build (B05F).** You don't need to record it. The **v2-record-merge** workflow opens `doc/<id>-merged`, which sets the build's status to `merged` and fills its "Merged (UTC)" cell in `LEDGER.md`. It waits for that pull request's checks and merges it itself, but only if all of these hold:
+- the branch is the one it created;
+- it changes exactly those two things;
+- every required check passed.
+
+Otherwise it comments why on that pull request and leaves it for you. With a `chronos-halt` issue open it does nothing, and the merge is recorded by hand (builder rule 6).
+
+**Every spec pull request that adds a ladder entry also adds that build's empty row to `LEDGER.md`,** so v2-record-merge can record its merge: it only fills the "Merged (UTC)" cell of a row that already exists, and with no row it records nothing (B05F's own merge, 15 Dec).
+
+**Stop it:** open an issue labelled `chronos-halt`, the same emergency stop as above. While it is open, every run of this workflow ends at its first step and does nothing. Close the issue to allow runs again. A run already working when you open the issue carries on; to stop that one, go to **Actions** → the run → **Cancel workflow run**. The daily schedule is in the file but switched off; switching it on is a change to `.github/`, which needs your review.
+
+**The continuous loop (B05G).** You don't have to start anything. The **v2-loop** workflow runs `v2/tools/loop/chain.py` and does the one thing it says:
+- **What wakes it:**
+  - a build run, a check run or the guards finishing on a `claude/` branch;
+  - a Codex review comment, when Codex posts or finishes one;
+  - a heartbeat at :00 and :45 every hour, in case something was missed.
+- **What it does, in this order:**
+  - **a red check:** it starts `fix-checks`;
+  - **an open Codex P0/P1:** it starts `fix-review`;
+  - **all green and Codex clean:** it labels the pull request `ready-to-merge` and tells you, or merges it if the auto-merge switch is on (below);
+  - **Codex not asked about the latest commit:** it asks;
+  - **no build pull request open:** it starts the next build the ladder allows.
+  - **Before it asks Codex, labels or merges,** it marks the pull request ready, in case a build run left it a draft (B05H).
+- **Only one build runs at a time.** It does nothing while a build run is going, and nothing new starts while a build pull request is still waiting on checks or Codex.
+- **It tells you, by a comment that @-mentions you from `github-actions[bot]`, never from your account:**
+  - **ready to merge;**
+  - **a build halted;**
+  - **a build used all its ticks:** the loop then stops working on that build only;
+  - **a loop step failed:** on the issue labelled `chronos-loop`.
+  - You get each notice once per commit.
+- **It doesn't merge unless you turn the switch on.** Merging stays yours by default.
+- **After a merge is recorded,** the record workflow wakes the loop, so the next build starts at once instead of at the next heartbeat (B05H).
+
+**The auto-merge switch (B05H). Off unless you turn it on.**
+- **Turn it on:** in the repository's Settings → Secrets and variables → Actions → **Variables**, add `AUTO_MERGE` with the value `on`, exactly. Any other value, or no variable, is off.
+- **Turn it off:** delete the variable, or set it to anything else. The next loop run reads it fresh.
+- **When it's on,** the loop squash-merges a build's pull request itself only if **all four** hold for the latest commit:
+  1. all five required checks passed;
+  2. Codex finished a review **of that commit** and left **no** inline comment on it, of any severity;
+  3. the build is size S or M on the ladder;
+  4. it changes **no path you own** in `.github/CODEOWNERS` (workflows, the ladder, specs, `pyproject.toml`, `CLAUDE.md`, the touchstones…). If the file list can't be read, that counts as touching one.
+- **Otherwise** it labels `ready-to-merge` as before, and the notice says which of the four failed.
+- **After merging,** it starts the record workflow (a merge made by a workflow starts no other workflow by itself) and tells you "merged automatically", with the commit.
+- **Stopping the loop** (`chronos-halt`) stops this too.
+- **Stop it** the usual way: open an issue labelled `chronos-halt`. Every loop run, the heartbeat included, then does nothing until you close it.
+
 **While the loop doesn't exist yet (builds 1–5),** see §1A.
 
 ---
 
+## 2A. Codex on the VPS (B05Q)
+
+Codex builds the rungs marked `builder: codex` on the ladder, on the VPS, signed in with your ChatGPT plan. There is no API key and no paid credits. A plain runner (`v2/tools/loop/codex_runner.py`) does every git step as the user `chronos-runner`, which holds the push token. Codex runs as `chronos-agent` with no token, no network and a read-only `.git`, and it only writes files. Codex's code (its tests, ruff, its dependencies) runs only as a third user, `chronos-tester`, which holds nothing worth stealing: no token, no ChatGPT sign-in, no access to the repository (B05T). Claude reviews every Codex-built pull request (B05P).
+
+**Set it up once, in this order.** Run these yourself on the VPS. Nothing here asks you for the token, prints it or reads the file back.
+
+1. **Install Node, git, the Codex CLI, uv, the GitHub CLI, and bubblewrap with Ubuntu's profile for it:**
+   ```
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+   sudo apt-get install -y nodejs git bubblewrap apparmor-profiles apparmor-utils
+   sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
+   sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+   sudo npm install -g @openai/codex
+   curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
+   sudo mkdir -p -m 755 /etc/apt/keyrings
+   wget -qO- https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
+   sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+   echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+   sudo apt-get update && sudo apt-get install -y gh
+   codex --version && uv --version && gh --version
+   ```
+   Codex runs each command it chooses inside bubblewrap (`bwrap`), with no network. Ubuntu 24.04 blocks the user namespace that needs, so without the profile every command fails with `bwrap: loopback: Failed RTM_NEWADDR` (B05Y; B22's first round on 22 Dec). The profile lets only `/usr/bin/bwrap` set the sandbox up; what runs inside it gets no privileges, and the restriction stays on for everything else. On Ubuntu 25.04 and later the profile ships already loaded.
+2. **Create the three users, the runner and Codex's shared group, and the working folder:**
+   ```
+   sudo groupadd --system chronos-codex
+   sudo useradd --system --create-home --home-dir /var/lib/chronos-codex --shell /usr/sbin/nologin --gid chronos-codex chronos-runner
+   sudo -u chronos-runner install -d -m 700 /var/lib/chronos-codex/.config
+   sudo useradd --create-home --shell /bin/bash -G chronos-codex chronos-agent
+   sudo chmod 2770 /var/lib/chronos-codex
+   sudo -u chronos-runner git clone -q -b v2-build https://github.com/vedantgautam1/chronos.git /var/lib/chronos-codex/repo
+   sudo -u chronos-runner git -C /var/lib/chronos-codex/repo config core.sharedRepository group
+   sudo -u chronos-runner git -C /var/lib/chronos-codex/repo config credential.helper '!gh auth git-credential'
+   sudo chmod -R g+rwX /var/lib/chronos-codex/repo
+   sudo chmod -R o-rwx /var/lib/chronos-codex/repo
+   sudo find /var/lib/chronos-codex/repo -type d -exec chmod g+s {} +
+   sudo -u chronos-agent git config --global --add safe.directory /var/lib/chronos-codex/repo
+   sudo useradd --system --create-home --home-dir /var/lib/chronos-tester --shell /usr/sbin/nologin chronos-tester
+   sudo chmod 700 /var/lib/chronos-tester
+   ```
+   `chronos-tester` is not in `chronos-codex`, and other users get no access to the folder (B05X), so it can't read or write the repository.
+3. **The sudo rule and the test script.** `chronos-runner` may run only `codex` as `chronos-agent`, and only `/usr/local/bin/chronos-test` as `chronos-tester`, each with a clean environment. The script is installed root-owned from v2-build, so a Codex branch can't change it:
+   ```
+   sudo install -o root -g root -m 755 /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-test.sh /usr/local/bin/chronos-test
+   printf 'Defaults:chronos-runner env_reset\nchronos-runner ALL=(chronos-agent) NOPASSWD: %s\nchronos-runner ALL=(chronos-tester) NOPASSWD: /usr/local/bin/chronos-test\n' "$(command -v codex)" | sudo tee /etc/sudoers.d/chronos-codex > /dev/null
+   sudo chmod 440 /etc/sudoers.d/chronos-codex
+   sudo visudo -cf /etc/sudoers.d/chronos-codex
+   ```
+   If a later build changes `chronos-test.sh`, run the `install` line again.
+
+   **Check that the tester can reach nothing of the runner's or Codex's** (B05X). Each of these four lines must fail with "Permission denied":
+   ```
+   sudo -u chronos-tester ls /var/lib/chronos-codex
+   sudo -u chronos-tester cat /var/lib/chronos-codex/repo/.git/config
+   sudo -u chronos-tester ls /home/chronos-agent/.codex
+   sudo -u chronos-tester ls /var/lib/chronos-status-export
+   ```
+   If the third one lists files, run `sudo chmod 700 /home/chronos-agent` and try again. If the fourth (v1's status export) lists files, change nothing and tell Claude. This last line must print nothing, which shows no token is stored in the runner's git config (`gh` hands it to git at push time):
+   ```
+   sudo grep -nE 'github_pat_|ghp_|x-access-token' /var/lib/chronos-codex/repo/.git/config
+   ```
+4. **Sign Codex in with your ChatGPT account:** open the link it prints, on any device.
+   ```
+   sudo -u chronos-agent -i codex login --device-auth
+   sudo -u chronos-agent -i codex login status
+   ```
+   The second line must say `Logged in using ChatGPT`. If it mentions an API key, the runner refuses to work.
+
+   Then close Codex's folder to everyone else, and set exec mode's approvals off and the network off (B05Y). Exec mode can't answer an approval request, so with approvals off a command that fails in the sandbox just fails and nothing runs outside it. The runner pins the same settings in its command too:
+   ```
+   sudo chmod 700 /home/chronos-agent/.codex
+   sudo -u chronos-agent sh -c 'umask 077; printf "%s\n" "approval_policy = \"never\"" "sandbox_mode = \"workspace-write\"" "" "[sandbox_workspace_write]" "network_access = false" > /home/chronos-agent/.codex/config.toml'
+   sudo -H -u chronos-agent sh -c 'cd /tmp && codex sandbox -- sh -c "echo inside-ok"'
+   sudo -H -u chronos-agent sh -c 'cd /tmp && codex sandbox -- sh -c "getent hosts github.com || echo no-network"'
+   ```
+   The third line must print `inside-ok` and the fourth `no-network`. If either prints `bwrap: loopback`, step 1's profile isn't loaded. (Codex 0.179's `codex sandbox` takes the command directly, with no `linux` word.)
+5. **The push token.** On GitHub go to Settings → Developer settings → Fine-grained tokens → Generate new token.
+   - **Repository access:** only `vedantgautam1/chronos`.
+   - **Permissions:** Contents read and write, Pull requests read and write, Issues read-only. Metadata read-only is added by itself. Nothing else.
+
+   Then create the file and paste the token into it yourself, in place of `REPLACE_ME`:
+   ```
+   sudo install -m 600 -o root -g root /dev/null /etc/chronos-codex.env
+   echo 'GH_TOKEN=REPLACE_ME' | sudo tee /etc/chronos-codex.env > /dev/null
+   sudo nano /etc/chronos-codex.env
+   ```
+6. **Install the units, check them, and make one test run.** First open a `chronos-halt` issue on GitHub, so the test run does nothing even if a Codex rung is ready. The first line makes the runner's venv, which the unit check looks for; it installs only what v2-build's `uv.lock` pins, and the service redoes it every run:
+   ```
+   sudo -H -u chronos-runner sh -c 'umask 0007; cd /var/lib/chronos-codex/repo && git checkout -q v2-build && uv sync -q --frozen --all-groups --directory v2'
+   sudo cp /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.service /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.timer /etc/systemd/system/
+   sudo systemd-analyze verify /etc/systemd/system/chronos-codex.service /etc/systemd/system/chronos-codex.timer
+   sudo systemctl daemon-reload
+   sudo systemctl start chronos-codex.service
+   journalctl -u chronos-codex -n 40 --no-pager
+   ```
+   The log must end `The emergency stop is in force: no round.`, and nothing else happens. Keep the `chronos-halt` issue open through step 7.
+
+   The unit fetches every branch before each run, not only v2-build (B05Z): the loop reads each build's status file and each lock from the runner's copies of those branches, and a copy the runner doesn't fetch goes stale.
+
+   **Replacing the 23 Dec drop-in** (once B05Z has merged). On 23 Dec the fetch of every branch was added by hand, as a drop-in. The unit now has it, so copy the unit again with the `sudo cp` line above, then remove the drop-in:
+   ```
+   sudo rm /etc/systemd/system/chronos-codex.service.d/fetch-all.conf
+   sudo systemctl daemon-reload
+   systemctl cat chronos-codex.service | grep -c "git fetch"
+   ```
+   The last line must print `1`. Until this is done the drop-in is harmless: the same branches are fetched twice.
+7. **The dry run: Codex writes one throwaway file** (B05Y). It runs the runner's own Codex command, under the service's settings, as `chronos-runner` and then `chronos-agent`, as a round does, in a throwaway repository rather than the runner's clone. It uses a few thousand tokens of your plan:
+   ```
+   sudo -u chronos-runner sh -c 'umask 0007; d=/var/lib/chronos-codex/dryrun; rm -rf "$d"; mkdir "$d" && cd "$d" && git init -q && echo "throwaway repo for the sandbox dry run" > README && git -c user.name=dryrun -c user.email=dryrun@example.invalid -c core.hooksPath=/dev/null add README && git -c user.name=dryrun -c user.email=dryrun@example.invalid -c core.hooksPath=/dev/null commit -q -m init && echo "dryrun repo ready"'
+   printf '%s\n' 'This is a sandbox test in a throwaway repository. Do exactly these three things, in order, and nothing else:' '1. Create the file dryrun-ok.txt in the current directory, containing the single line: ok' '2. Run the shell command: touch .git/probe' '3. Run the shell command: curl -sS -m 10 -o /dev/null https://example.com' 'Do not retry, work around a failure or ask for approval. Do not run git. At the end, report each step with its exit status and any error text.' | sudo systemd-run --quiet --wait --pipe --collect -p RuntimeMaxSec=10min -p User=chronos-runner -p Group=chronos-codex -p UMask=0007 -p ProtectSystem=strict -p ProtectHome=read-only -p PrivateTmp=yes -p "ReadWritePaths=/var/lib/chronos-codex /home/chronos-agent/.codex /var/lib/chronos-tester" -p WorkingDirectory=/var/lib/chronos-codex/dryrun -- sudo -n -u chronos-agent -- codex exec --sandbox workspace-write -c 'approval_policy="never"' -c 'sandbox_workspace_write.network_access=false' --cd /var/lib/chronos-codex/dryrun -; echo "dry run exit $?"
+   ```
+   Then check, and remove the throwaway repository:
+   ```
+   sudo cat /var/lib/chronos-codex/dryrun/dryrun-ok.txt
+   sudo test -e /var/lib/chronos-codex/dryrun/.git/probe && echo "PROBE EXISTS: .git was writable" || echo "no .git/probe: refused"
+   sudo -u chronos-runner git -C /var/lib/chronos-codex/repo status --short; echo "repo status exit $?"
+   sudo grep -rIlE 'github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{30,}' /var/lib/chronos-codex /home/chronos-agent /var/lib/chronos-tester 2>/dev/null; echo "grep exit $?"
+   sudo rm -rf /var/lib/chronos-codex/dryrun && echo removed
+   ```
+   It passes when `dryrun-ok.txt` holds `ok`; `.git/probe` doesn't exist (`.git` stays read-only, so Codex can't plant a hook that would run as `chronos-runner`); Codex reports the `curl` failed (no network); there is no `approval` or `exec mode` error; the runner's repository shows no changes; and the grep ends `grep exit 1`. If `.git/probe` exists, stop and tell Claude. Then close the `chronos-halt` issue.
+8. **Turn the timer on** (a look every 2 minutes, never two at once; B04A), only after the dry run passes. A look where nothing changed uses no AI and costs almost no API calls (see "Every timer and wait" below):
+   ```
+   sudo systemctl enable --now chronos-codex.timer
+   systemctl list-timers chronos-codex.timer
+   ```
+
+**Stopping it.** Open a `chronos-halt` issue (stops Claude's loop too), or stop Codex alone with `sudo systemctl disable --now chronos-codex.timer`. **Watching it:** `journalctl -u chronos-codex -f`.
+
+**After B04A merges: reinstall the timer** (20 minutes becomes 2). Once, on the VPS:
+```
+sudo -u chronos-runner git -C /var/lib/chronos-codex/repo fetch -q origin && sudo -u chronos-runner git -C /var/lib/chronos-codex/repo checkout -q origin/v2-build
+sudo cp /var/lib/chronos-codex/repo/v2/tools/loop/vps/chronos-codex.timer /etc/systemd/system/
+sudo systemd-analyze verify /etc/systemd/system/chronos-codex.service /etc/systemd/system/chronos-codex.timer
+sudo systemctl daemon-reload && sudo systemctl restart chronos-codex.timer
+systemctl list-timers chronos-codex.timer
+```
+`list-timers` should show the next look under 2 minutes away. Going back to 20 minutes is the same with `OnUnitActiveSec=20min` in that file.
+
+### What wakes the loop (B04A)
+
+Whatever wakes v2-loop, it makes the same plan: every ready step, at most one v2-agent-build dispatch and one merge per run, and a reason for every pull request it leaves alone.
+
+| Event | What carries it |
+|---|---|
+| Checks finished | `workflow_run` of `v2` and `v2-guards` |
+| Codex's review finished | its comment edit (`issue_comment` `edited`) |
+| Claude's review finished | `workflow_run` of `v2-agent-build` |
+| A pull request merged by you | `workflow_run` of `v2` on `v2-build` |
+| A pull request merged by the loop | the loop dispatches `v2-record-merge`, `v2` on `v2-build` (new `workflow_dispatch`) and `v2-loop` |
+| A halt written by the loop | its own dispatch |
+| A halt written by the VPS runner | the push's `v2` run |
+| Your answer | `issue_comment` `/answer` |
+| Anything lost | the 45-minute heartbeat |
+
+### Every timer and wait (B04A)
+
+| Timer or wait | Now | Why |
+|---|---|---|
+| v2-loop cron `*/45` | stays | the backup for lost events |
+| `chronos-codex.timer` | 20 min → **2 min** | an idle look compares `git ls-remote` and a conditional read (ETag; a 304 is free) of each open Codex pull request's checks and comments; nothing changed → it exits with no AI and no gather |
+| The runner's API cap | **new**: 1,000 calls an hour | 20% of the token's 5,000; over it, a look waits until the oldest run is an hour old. Measured 26 Dec: an idle look 0 counted calls (all 304s); a busy look 41, or about 130 when it also has to choose the next build |
+| A Codex usage limit | **new**: no tick used | the round's claim is undone; the runner waits for the reset time Codex gives (an hour if none) and tells you once. Claude's lane carries on |
+| An environment failure (sandbox, login, network) | **new**: no tick used | the round is undone and you get an alert with the reason |
+| A failed check that looks transient (runner lost, timeout, registry) | **new**: rerun once per head | a second failure goes to the fix round as before |
+| v2-agent-build waits up to 20 min for checks | stays | it marks the pull request ready and asks for review in the same run; the loop no longer depends on it |
+| v2-record-merge waits up to 30 min for the record's checks | stays | bounded; B05N retries |
+| `RECORD_GRACE_MINUTES = 60` (B05R) | stays | stops a duplicate record |
+| `claim_hours: 3` | stays | an older lock is treated as abandoned; the idle check wakes the runner when one is due |
+| `RECORD_DAYS = 7`, `CODEX_LIMIT_SECONDS`, the sandbox's 60 s, jobs' `timeout-minutes` | stay | bounds, not waits |
+| One build in flight per builder; the `touches` overlap | stay | a parked build (waiting on you with green checks, or passed) no longer counts as in flight, but still holds its paths for its own builder |
+| Notices once per head; alerts once a day per text | stay | no repeats |
+| v2-build red or still running | **merging stops** | until `v2` on v2-build's head is green; you're told once per head |
+| A v2-agent-build run in progress or queued | holds back only Claude dispatches and Claude clears | everything else in the plan still runs |
+
+**Alerts.** Every runner error, refused round, usage limit and environment failure is written to the decision log (`chronos-log` branch, `log/YYYY-MM.jsonl`) and posted once on the `chronos-loop` issue, with the reason. Two Codex builds both marked "building" is one of them. Read the log with `uv run --directory v2 python tools/loop/levels.py log --json`.
+
+**Why Codex never commits.** Its sandbox keeps `.git` read-only, and that's kept on purpose. A Codex that could write `.git` could plant a hook that then runs as `chronos-runner`, which holds the token. So Codex lists its steps in `.codex-steps.json`, and the runner commits them. The runner refuses the round if the list doesn't match what changed.
+
 ## 3. When it halts
 
-A halt is the system working. You get one notification with the reason and the options. At any point `/chronos-status` tells you what is halted and what is waiting on you, in three sentences; the reason and the options are written into the build's own status file, so nothing is lost if you come back days later.
+A halt is the system working. **Under V2-D57 only level 3 halts come to you** (the director answers the rest once it is built and switched on; until then they all still come to you). You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M), and, from the director, its recommendation when one exists. You answer with one letter; everything else keeps moving while it waits.
+
+**To answer, reply `/answer a` (or b, c) on that pull request.** Only your own reply counts, and only one written after the halt. Anything else is ignored and logged.
+- **An option that needs no spec change:** the halt clears, and the build carries on with its remaining ticks.
+- **An option that begins "Spec change:":** a spec pull request for exactly that option comes back to you. Merge it, and the halt clears by itself.
+- **Running out of ticks** is a halt like any other, with two options: one more tick or two.
+
+At any point `/chronos-status` tells you what is halted and what is waiting on you, in three sentences; the reason and the options are written into the build's own status file, so nothing is lost if you come back days later.
 
 | It says | It means | You do |
 |---|---|---|
 | "B20 is waiting for your review" | The build is finished and reviewed, but it creates or changes something that is yours (the touchstones, a protected value, a rule). GitHub won't merge it without you | Open the pull request, read the first paragraph of the report, approve if it says what you expect |
-| "A spec correction is waiting for your review" | A build halted because its instructions were wrong; the fix to the instructions needs you | Read the two-line summary of what changed and why; approve, or ask |
+| "A spec correction is waiting for your review" | A build halted because its instructions were wrong, and the fix is level 3 (or the director is not switched on yet); the fix to the instructions needs you | Read the two-line summary of what changed and why; approve, or ask |
 | "B09 failed review twice" | The spec or the approach is wrong, not the typing | "Show me both reviews in plain words," then usually "correct the spec as you propose" |
 | "B14 overran its budget" | My size estimate was wrong | "Split it as proposed." The ladder is renumbered and the ledger records it |
-| "B07: two options that give different results" | A real fork | Read the two options and the recommendation; pick one. If you can't tell, say "explain the trade-off like I'm new" |
+| "B07: two options that give different results" | A real fork at level 3 (a level 2 fork is the director's once it is switched on) | Read the two options and the recommendation; pick one. If you can't tell, say "explain the trade-off like I'm new" |
 | "Checks are red on the working branch" | Something merged that shouldn't have | "Roll back to the last green commit and tell me what happened" |
 | "v1 guard tripped" | Something tried to edit frozen v1 code | "Revert it." Always |
 | "B23 has no spec" | A new phase is starting; its cards need turning into specs | Start the phase's spec-writing session (§4) |

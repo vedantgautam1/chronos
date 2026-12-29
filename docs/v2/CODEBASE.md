@@ -1,6 +1,6 @@
 # CODEBASE — what every part of this repo is
 
-Companion to `docs/v2/CHRONOS_V2.md`. One line per file or folder: what it is, whether it is v1 (frozen) or v2, and what happens to it in v2. **As of gate G1 (1 Dec 2026) v2 holds the build workshop only** — its project folder, two core helpers, the guards, the loop and its commands (builds B01–B05B, section "v2: the build workshop" below); no trading, statistics or data code yet. Every other `.py` file is v1 or a research check script. Update this file when v2 code lands (CHRONOS_V2 §14).
+Companion to `docs/v2/CHRONOS_V2.md`. One line per file or folder: what it is, whether it is v1 (frozen) or v2, and what happens to it in v2. **As of gate G2 (27 Dec 2026) v2 holds the build workshop and the foundations of step 2** — its project folder, two core helpers, the guards, the loop and its commands (builds B01–B05B, section "v2: the build workshop" below); no trading, statistics or data code yet. Every other `.py` file is v1 or a research check script. Update this file when v2 code lands (CHRONOS_V2 §14).
 
 **v2 fate, in one word:**
 - **Port** — copy the logic into the new v2 package, with its known-answer tests (see `COMPONENTS.md` §2).
@@ -45,7 +45,7 @@ v1 is frozen on branch `v1-final` (commit `6b2b628`). Never edit v1 code (V2-D29
 | `docs/v2/CODEBASE.md` | This file |
 | `docs/v2/CHANGELOG.md` | Dated work log |
 | `docs/v2/build/` | **How v2 gets built:** `BLUEPRINT.md` (system diagrams, the build loop, the ladder of builds and gates), `HANDBOOK.md` (founder's manual), `LADDER.yaml` (the ladder as the loop reads it), `specs/` (one spec per build, B01–B22 plus the inserted fix build B01A), `BUILD_CARDS.md` (phases 2–4), `V1_CARRYOVER.md` (every v1 file's fate after the 16 Nov re-audit; where it differs from this file, that one is newer), `LEDGER.md` (estimate vs actual), `reports/` and `reviews/` (one build report and one review per round, per build), `status/` (each build's live state, as the loop reads it), `gates/` (the G0 red-team findings and one report per gate) |
-| `docs/v2/specs/` | Kronos shadow-signal spec; news/sentiment strategy spec (each with a staleness note); parked order-flow dossier `orderflow-parked.md` (not a spec yet) |
+| `docs/v2/specs/` | Kronos shadow-signal spec; news/sentiment strategy spec (each with a staleness note); order-flow dossier `orderflow-parked.md` (in scope since V2-D56; not a spec yet) |
 | `docs/v2/research/` | Check scripts behind the content-analysis findings (README inside) |
 | `docs/STATE.md` | Pointer: "moved, read the master doc" |
 | `docs/v1-archive/` | Frozen v1 documents: `SPEC_MOIRAI.md`, `SPEC_HEPHAESTUS.md`, `HANDOFF.md` (the v1 decisions log, closed 3 Nov), `SESSION_FINDINGS.md` (measured numbers), build briefs, dated handoffs |
@@ -122,11 +122,21 @@ v1 is frozen on branch `v1-final` (commit `6b2b628`). Never edit v1 code (V2-D29
 | `v2/pyproject.toml`, `v2/uv.lock` | v2's own `uv` project: package `chronos2`, Python 3.14; numpy, scipy, pandas, pyarrow; dev: pytest, ruff, pyyaml (`COMPONENTS.md` §1). Founder-owned | B01 |
 | `v2/src/chronos2/core/timeutil.py` | `require_utc`, `assert_process_utc`, `HalfOpen` — the UTC and half-open-range rules as code | B01 |
 | `v2/src/chronos2/core/canonical.py` | `canonical_json`, `content_hash` — the fingerprint; dict keys must be text | B01, B01A |
-| `v2/tests/` | 404 tests: core helpers, environment, workflow file, guards, loop | B01–B05A |
+| `v2/src/chronos2/core/protected.py` | Reads the protected values, strictly | B11 |
+| `v2/src/chronos2/stats/` | `core.py` (Lo, Newey–West, stationary bootstrap, PSR/DSR, effective trials), `ranks.py` (mid-rank counters) | B06, B07 |
+| `v2/src/chronos2/fixtures/` | The synthetic world generator, and the touchstones with their pre-registered verdicts (founder-owned) | B19, B20 |
+| `v2/src/chronos2/mnemosyne/`, `v2/migrations/` | The trial store on Postgres: append-only tables, ids, hypotheses, trials, results, lineage, audits | B09–B11, B18 |
+| `v2/src/chronos2/oceanus/` | Bar schema, Parquet store, validate and clean, `door.py` (the only way to read data; enforces the seal), `instruments.py`, `loaders/` | B12–B15 |
+| `v2/src/chronos2/costs/`, `v2/config/venues/` | Trade costs, the stress runs, and the fee schedule of each contract with its source | B16 |
+| `v2/src/chronos2/slippage/` | Measuring slippage and spread from a book or a trade tape | B17 |
+| `v2/src/chronos2/moirai/` | The search-fragmentation warning | B18 |
+| `v2/src/chronos2/research/` | B21's cost-feasibility study; results in `docs/v2/research/cost-feasibility/` | B21 |
+| `v2/tools/sabotage/` | Makes small deliberate changes and checks the tests notice; results in `docs/v2/build/sabotage/` | B22 |
+| `v2/tests/` | 1,724 tests at G2 | every build |
 | `v2/tools/guards/` | The seven tripwire checks and the earlier-tests job (`run_all.py`, `checks.py`, `earlier_tests.py`, `gitrepo.py`, `codeowners.py`, `protected_values.py`, `run_guards.sh`). Founder-owned | B02 |
 | `v2/config/protected/validation.yaml` | Protected values already locked in the master doc (seal dates, 2× stress, funding percentile, fragmentation window, 200 sealed trades). Founder-owned | B02 |
-| `v2/tools/loop/` | The loop's decision core: `ladder.py`, `facts.py`, `next_action.py`, `status_report.py`, `lock.py` (git-push lock with release markers), and the two lock proof harnesses. Founder-owned | B03, B05A |
-| `v2/tools/v1_oracle/` | Placeholder for the scripts that regenerate v1's numbers in CI (first used in B06) | B01 |
+| `v2/tools/loop/` | The loop's decision core: `ladder.py`, `facts.py`, `next_action.py`, `status_report.py`, `lock.py` (git-push lock with release markers), the two lock proof harnesses; `chain.py` (what happens to each pull request), `branch_ops.py`, `codex_runner.py` and `vps/` (Codex on the rented server), `review_post.py`, `levels.py` and `level3.yaml` (V2-D57). Founder-owned | B03, B05A, B05G–B05Z, B04A |
+| `v2/tools/v1_oracle/` | The scripts that regenerate v1's numbers in CI, and the comparison that judges them | B01, B06, B12, B19 |
 | `docs/v2/build/templates/` | Shapes for the build report, the review and the gate report | B04 |
 | `docs/v2/build/probe/` | B05's and B05B's evidence: attack results, ruleset read-backs, environment measurements, and the two measurement scripts | B05, B05B |
 | `docs/v2/build/reports/`, `reviews/`, `status/`, `gates/` | One report, its reviews and a status file per build; one report per gate | every build |

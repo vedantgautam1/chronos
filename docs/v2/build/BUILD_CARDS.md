@@ -66,6 +66,8 @@ The founder decides: NautilusTrader final (V2-D04 unconditional), or re-argue. T
 ### B32 — Server up · M · you+
 - **Prove:** hardened Linux box (SSH keys only, firewall, automatic security updates, separate OS users for collectors and, later, the watchdog), `TZ=UTC` asserted at start-up, Postgres with the v2 migrations applied, nightly backups restored once as a test.
 - **Check:** a restore of last night's backup onto a scratch database passes `audit()` (B09).
+- **Known item, deferred here from B11** *(Codex P2 on #174; the founder, 23 Dec)*: `v2/src/chronos2/core/protected.py` finds `config/protected/validation.yaml` through `Path(__file__).parents[3]`. That works only when Chronos runs from the source tree. Installed as a wheel, the path points into the interpreter's `lib/python3.x` folder and `load_validation()` raises `FileNotFoundError`, so the protected-value loader and the seal audit stop working. B32 decides how the server runs Chronos and makes the loader find the file.
+  - **Constraint: no second copy of protected values.** The repo's `config/protected/` files stay the only copy. Not bundled into the wheel as package data, not copied to `/etc` or anywhere else. Ways that fit: run from the checked-out repo, or name the repo's file by an explicit path setting that the loader checks and refuses to run without.
 
 ### B33 — Budget guard (V2-D41) · M · loop
 - **Prove:** one shared client for every paid call: plan the run's maximum cost → reserve it in a Postgres spend ledger → settle with the usage the API reports; unsettled reservations count as spent. Caps to start: $0.50 per run, $3 per day, $25 per month.

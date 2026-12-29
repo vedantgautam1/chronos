@@ -1,0 +1,336 @@
+name: v2-loop
+
+# B05G: the continuous loop. Whenever a step may have finished, and every 45
+# minutes, this runs v2/tools/loop/chain.py from v2-build.
+#
+# B04A: it carries out EVERY step chain.py's plan lists, in order, not just the
+# first (at most one DISPATCH and one MERGE per plan), and logs each to the
+# decision log on the chronos-log branch (levels.py). The kinds:
+#   DISPATCH        start v2-agent-build (build, fix-checks or fix-review);
+#   LABEL           label the pull request ready-to-merge and notify the founder;
+#   NOTIFY          notify the founder (halted, in plain words with lettered
+#                   options, B05M); ticks-exhausted is written as a halt instead;
+#   CLEAR           the founder answered: clear the halt and run again (B05M);
+#   REQUEST_REVIEW  comment "@codex review" with the founder's trigger token;
+#   MERGE           squash-merge; then dispatch v2-record-merge, v2 on v2-build
+#                   and v2-loop itself, so a loop merge wakes what the founder's
+#                   merge would (B04A); notify, naming any P2/P3 findings logged;
+#   RESOLVE         resolve review threads already settled (B04A, level 1);
+#   RERUN           re-run a check that failed on a known transient error, once
+#                   per head (B04A, level 1);
+#   WAKE            run v2 on v2-build, whose head has no v2 run (B04A);
+#   NONE            nothing.
+# A notice that belongs to no pull request (a runner alert, v2-build red) goes on
+# the one open issue labelled chronos-loop.
+# Before REQUEST_REVIEW, LABEL and MERGE it marks the pull request ready with
+# its own token (B05H, Codex P2 on #108): a draft left by an agent run that
+# stopped waiting for checks is never labelled ready-to-merge or merged.
+#
+# The auto-merge switch (B05H). Merging is the founder's unless the repository
+# variable AUTO_MERGE is exactly "on" (Settings > Secrets and variables >
+# Actions > Variables). Then chain.py prints MERGE only if (V2-D57's merge rule,
+# B04A): the five required checks passed on the head; the other vendor completed
+# a review of the head and has no open P0/P1 (P2/P3 findings are logged and never
+# hold it); the build is size S or M; no changed path is founder-owned in
+# v2-build's CODEOWNERS; no changed path matches a level 3 hard rule (levels.py);
+# an existing test changed only with "Easier to pass: no" in the review; and v2
+# on v2-build is green. Otherwise it labels, and the notice names the condition
+# that failed.
+#
+# What wakes it. Every trigger here runs v2-build's own copy of this file:
+#   - schedule: the heartbeat. Cron can't say "every 45 minutes" across the
+#     hour, so "*/45" runs at :00 and :45. GitHub may delay it under load.
+#   - workflow_run: v2 or v2-guards finished on a claude/ branch, or
+#     v2-agent-build finished. v2-agent-build always runs on v2-build (it is
+#     dispatched with --ref v2-build), and a workflow_run branch filter names the
+#     branch the triggering run ran on, so the filter lists v2-build too and the
+#     job's `if:` keeps v2-build only for v2-agent-build (review round 1).
+#   - issue_comment, created or edited, by Codex on a pull request. Codex posts
+#     its summary comment when a review starts and EDITS it to "Completed"
+#     when it ends, so the finished review arrives only as an edit.
+#   - workflow_dispatch: by hand, or by v2-record-merge (B05H), or by itself
+#     after writing a status (B05M).
+#   - issue_comment created, starting "/answer", on a pull request, by anyone
+#     (B05M): chain.py reads the answer from the pull request itself, acts only
+#     on the owner's (login and association OWNER), and logs the rest.
+#   - workflow_run: v2 finished on v2-build, so a merged spec change (B05M) is
+#     seen within minutes.
+# pull_request_review is deliberately not used: it runs the workflow file from
+# the pull request's merge ref, which a build branch could change.
+#
+# Tokens. Everything uses this workflow's own GITHUB_TOKEN -- dispatches made
+# with it still start runs ("workflow_dispatch and repository_dispatch events
+# always create workflow runs", GitHub's GITHUB_TOKEN documentation) -- except
+# the "@codex review" comment, which must come from a person: the founder's
+# trigger token sits in that one step's env, whose only call is that comment.
+#
+# Notices are comments by github-actions[bot] that @-mention the founder, on the
+# build's pull request, or on the one open issue labelled chronos-loop. Each
+# carries a hidden marker, so chain.py sends a kind once per head commit.
+#
+# One run at a time. A pending run dropped by the concurrency group loses
+# nothing: every run decides from the repository's state, not from its event.
+#
+# Stop it: open an issue labelled chronos-halt. Every run then ends at the
+# first step and does nothing.
+
+on:
+  schedule:
+    - cron: "*/45 * * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: [v2-agent-build, v2, v2-guards]
+    types: [completed]
+    branches: ["claude/**", "v2-build"]
+  issue_comment:
+    types: [created, edited]
+
+concurrency:
+  group: v2-loop
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  checks: read
+  contents: write    # B05H: the squash merge under AUTO_MERGE=on
+  issues: write
+  pull-requests: write
+
+jobs:
+  chain:
+    if: >-
+      (github.event_name != 'issue_comment' && github.event_name != 'workflow_run')
+      || (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
+          && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')
+      || (github.event_name == 'issue_comment'
+          && github.event.action == 'created'
+          && github.event.issue.pull_request
+          && startsWith(github.event.comment.body, '/answer'))
+      || (github.event_name == 'workflow_run'
+          && github.event.workflow_run.name == 'v2'
+          && github.event.workflow_run.head_branch == 'v2-build')
+      || (github.event_name == 'workflow_run'
+          && (startsWith(github.event.workflow_run.head_branch, 'claude/')
+              || (github.event.workflow_run.name == 'v2-agent-build'
+                  && github.event.workflow_run.head_branch == 'v2-build')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FOUNDER: vedantgautam1
+    steps:
+      - name: Check out v2-build
+        uses: actions/checkout@v4
+        with:
+          ref: v2-build
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Halt check
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # A check that cannot run is never a pass: if the query fails, nothing runs.
+          if ! open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+                --label chronos-halt --json number --jq length); then
+            echo "The halt check could not run, so nothing runs." >&2
+            exit 1
+          fi
+          if ! [[ "$open" =~ ^[0-9]+$ ]]; then
+            echo "The halt check gave an answer that is not a count ($open), so nothing runs." >&2
+            exit 1
+          fi
+          if [ "$open" != "0" ]; then
+            echo "An issue labelled chronos-halt is open: nothing runs."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install uv
+        if: steps.gate.outputs.run == 'true'
+        uses: astral-sh/setup-uv@v5
+
+      - name: Decide
+        id: decide
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ runner.temp }}/plan.json
+          AUTO_MERGE: ${{ vars.AUTO_MERGE }}
+        run: |
+          set -euo pipefail
+          uv run -q --project v2 python v2/tools/loop/chain.py --ladder docs/v2/build/LADDER.yaml \
+            --repo . --github-repo "$GITHUB_REPOSITORY" --owner "$FOUNDER" --plan > "$PLAN"
+          cat "$PLAN"
+          echo "count=$(jq '.steps | length' "$PLAN")" >> "$GITHUB_OUTPUT"
+          echo "ask=$(jq -r '[.steps[] | select(.kind == "REQUEST_REVIEW") | .pr] | join(" ")' "$PLAN")" >> "$GITHUB_OUTPUT"
+
+      # B04A: every step of the plan, in order, with this workflow's own token; each is
+      # logged to chronos-log. A step that fails stops the run, and the last step below
+      # tells the founder. REQUEST_REVIEW is only marked ready here: its comment needs the
+      # founder's trigger token, which only "Ask Codex" holds.
+      - name: Carry out the plan
+        if: steps.gate.outputs.run == 'true' && steps.decide.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ runner.temp }}/plan.json
+          STEP: ${{ runner.temp }}/step.json
+          SESSION: v2-loop-${{ github.run_id }}-${{ github.run_attempt }}
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          run_url="$GITHUB_SERVER_URL/$R/actions/runs/$GITHUB_RUN_ID"
+          url="${PUSH_URL:-https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${R}.git}"
+          git remote add loop-push "$url"
+          lib=$(mktemp -d "$RUNNER_TEMP/branch-ops.XXXXXX")
+          # levels.py and its list too, with v2-build's interpreter: branch_ops.py leaves a
+          # build branch checked out, which may predate them (Codex P2 on #217).
+          cp v2/tools/loop/branch_ops.py v2/tools/loop/lock.py v2/tools/loop/levels.py v2/tools/loop/level3.yaml "$lib/"
+          py=$(cd v2 && uv run -q python -c 'import sys; print(sys.executable)')
+          trap 'git remote remove loop-push 2>/dev/null || true; rm -rf "$lib"' EXIT
+          field() { jq -r ".$1 // empty" "$STEP"; }
+          log_step() {  # B04A: the decision log; actor script, the step, what it produced, how to undo it
+            jq -nc --arg action "$1" --arg made "$2" --arg undo "$3" --slurpfile s "$STEP" --arg run "$run_url" \
+              '{actor: "script", item: (($s[0].build // "") + (if $s[0].pr then " #\($s[0].pr)" else "" end)),
+                level: $s[0].level, reasons: [$s[0].reason], action: $action, made: $made, undo: $undo, run: $run}' \
+              > "$RUNNER_TEMP/log.json"
+            "$py" -I "$lib/levels.py" log --repo . --remote loop-push --json "$(cat "$RUNNER_TEMP/log.json")" > /dev/null
+          }
+          loop_issue() {
+            gh label create chronos-loop --repo "$R" --color 5319e7 --force > /dev/null
+            issue=$(gh issue list --repo "$R" --state open --label chronos-loop --json number --jq 'map(.number) | min // empty')
+            if [ -z "$issue" ]; then
+              issue=$(gh issue create --repo "$R" --label chronos-loop --title "Chronos loop notices" \
+                --body "Notices from v2-loop that belong to no pull request." | grep -oE '[0-9]+$')
+            fi
+            echo "$issue"
+          }
+          ready() { gh pr ready "$1" --repo "$R"; }  # B05H: never label, ask or merge a draft
+          jq -c '.steps[]' "$PLAN" | while read -r step; do
+            echo "$step" > "$STEP"
+            kind=$(field kind); build=$(field build); mode=$(field mode); pr=$(field pr)
+            head=$(field head); notice=$(field notice); reason=$(field reason)
+            letter=$(field letter); text=$(field text)
+            echo "::group::$kind $build ${pr:+#$pr} $notice"
+            case "$kind" in
+              REQUEST_REVIEW)
+                ready "$pr"
+                log_step request-review "asked in the next step" "none needed" ;;
+              CLEAR|NOTIFY)
+                if [ "$kind" = CLEAR ] || [ "$notice" = ticks-exhausted ]; then
+                  # B05M: the status file on claude/<id>, written by branch_ops.py under the lock.
+                  common=(--repo . --build "$build" --session "$SESSION" --push-remote loop-push --head "$head")
+                  if [ "$kind" = CLEAR ]; then
+                    args=(clear "${common[@]}" --letter "$letter")
+                    spec_pr=$(field spec_pr)
+                    if [ -n "$spec_pr" ]; then args+=(--spec-pr "$spec_pr"); fi
+                  else
+                    args=(halt "${common[@]}" --why "$(field why)" --ticks-allowed "$(field ticks_allowed)")
+                  fi
+                  python3 -I "$lib/branch_ops.py" "${args[@]}"
+                  gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+                  log_step "status-$kind" "claude/${build,,} status" "revert the status commit on claude/${build,,}"
+                else
+                  case "$notice" in
+                    halted) what="$build halted on #$pr (${head:0:7}). Its status file says why." ;;
+                    *) what="${text:-$reason}" ;;
+                  esac
+                  body=$(printf '@%s %s\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' "$FOUNDER" "$what" "$run_url" "$notice" "$head")
+                  case "$what" in "@$FOUNDER"*) body=$(printf '%s\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' "$what" "$run_url" "$notice" "$head") ;; esac
+                  if [ "$notice" = halted ] && [ -n "$text" ]; then
+                    body=$(printf '%s\n\n<!-- chronos-chain:%s:%s -->' "$text" "$notice" "$head")
+                  fi
+                  if [ -n "$pr" ]; then gh pr comment "$pr" --repo "$R" --body "$body"
+                  else gh issue comment "$(loop_issue)" --repo "$R" --body "$body"; fi
+                  log_step notify "$notice" "none needed"
+                fi ;;
+              RECORD)
+                gh workflow run v2-record-merge.yml --repo "$R" --ref v2-build -f pr="$pr"
+                gh pr comment "$pr" --repo "$R" --body "$(printf 'The merge record for %s did not happen; v2-loop has run v2-record-merge again (once).\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' \
+                  "$build" "$run_url" "$notice" "$head")"
+                log_step record "v2-record-merge dispatched" "close the record pull request" ;;
+              DISPATCH)
+                if [ "$mode" = amend-spec ]; then
+                  gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode=amend-spec -f answer="$letter"
+                  gh pr comment "$pr" --repo "$R" --body "$(printf 'Writing the spec change for option (%s) of the halt on %s.%s\n\n<!-- chronos-chain:%s:%s -->' \
+                    "$letter" "${head:0:7}" "$( [ "$notice" = extra-tick ] && echo ' The script answered: one more tick, once per build (B04A).')" "$notice" "$head")"
+                elif [ "$mode" = review ]; then
+                  gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode=review
+                  gh pr comment "$pr" --repo "$R" --body "$(printf 'Asked for the Claude review of %s (%s is Codex-built; the reviewer is always the other vendor).\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' \
+                    "${head:0:7}" "$build" "$run_url" "$notice" "$head")"
+                else
+                  gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode="$mode"
+                fi
+                log_step "dispatch-$mode" "v2-agent-build dispatched" "cancel the v2-agent-build run" ;;
+              LABEL)
+                ready "$pr"
+                gh label create ready-to-merge --repo "$R" --color 0e8a16 --force > /dev/null
+                gh pr edit "$pr" --repo "$R" --add-label ready-to-merge
+                what="${text:-#$pr ($build) is ready to merge: required checks green, Codex found no P0/P1 on ${head:0:7}.}"
+                case "$reason" in "not merged automatically"*) what="$what It was $reason." ;; esac
+                gh pr comment "$pr" --repo "$R" --body "$(printf '@%s %s\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' "$FOUNDER" "$what" "$run_url" "$notice" "$head")"
+                log_step label "ready-to-merge on #$pr" "remove the label" ;;
+              MERGE)
+                ready "$pr"
+                # B04A: each P2/P3 finding is logged before the merge, and named in the notice.
+                minor=$(jq -r '.minor // [] | map("- " + .) | join("\n")' "$STEP")
+                jq -c '.minor // [] | .[]' "$STEP" | while read -r f; do
+                  jq -nc --arg f "$(jq -r . <<<"$f")" --arg item "$build #$pr" \
+                    '{actor: "script", action: "finding-logged", item: $item, level: 1, reasons: [$f], undo: "none needed"}' > "$RUNNER_TEMP/f.json"
+                  "$py" -I "$lib/levels.py" log --repo . --remote loop-push --json "$(cat "$RUNNER_TEMP/f.json")" > /dev/null
+                done
+                gh pr merge "$pr" --repo "$R" --squash --match-head-commit "$head"
+                # A merge made with GITHUB_TOKEN starts no workflow: wake what the founder's merge would.
+                gh workflow run v2-record-merge.yml --repo "$R" --ref v2-build -f pr="$pr"
+                gh workflow run v2.yml --repo "$R" --ref v2-build
+                gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+                body=$(printf '@%s #%s (%s) merged automatically at %s: AUTO_MERGE is on and every merge condition held. v2-record-merge, v2 on v2-build and v2-loop are dispatched.%s\n\nRun: %s\n\n<!-- chronos-chain:merged-automatically:%s -->' \
+                  "$FOUNDER" "$pr" "$build" "${head:0:7}" "$( [ -n "$minor" ] && printf '\n\nP2/P3 findings logged, not holding it:\n%s' "$minor")" "$run_url" "$head")
+                gh pr comment "$pr" --repo "$R" --body "$body"
+                log_step merge "squash-merged #$pr at ${head:0:7}" "revert the merge commit on v2-build" ;;
+              RESOLVE)
+                for id in $(jq -r '.threads[]' "$STEP"); do
+                  # shellcheck disable=SC2016  # $id is GraphQL's variable, not the shell's
+                  gh api graphql -f query='mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { isResolved } } }' -f id="$id" > /dev/null
+                done
+                log_step resolve "$(jq -r '.threads | join(",")' "$STEP")" "unresolve the threads on #$pr" ;;
+              RERUN)
+                for run in $(field run | tr ',' ' '); do gh run rerun "$run" --repo "$R" --failed; done
+                gh pr comment "$pr" --repo "$R" --body "$(printf 'Re-ran a check once: %s\n\nRun: %s\n\n<!-- chronos-chain:rerun:%s -->' "$reason" "$run_url" "$head")"
+                log_step rerun "$(field run)" "none needed" ;;
+              WAKE)
+                gh workflow run v2.yml --repo "$R" --ref v2-build
+                log_step wake "v2 dispatched on v2-build" "none needed" ;;
+              *)
+                echo "::error::unknown step kind $kind"; exit 1 ;;
+            esac
+            echo "::endgroup::"
+          done
+
+      # The only step with the founder's trigger token, and its only call.
+      - name: Ask Codex
+        if: steps.gate.outputs.run == 'true' && steps.decide.outputs.ask != ''
+        env:
+          GH_TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}
+          PRS: ${{ steps.decide.outputs.ask }}
+        run: for pr in $PRS; do gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" --body "@codex review"; done
+
+      - name: Notify that a chain step failed
+        if: failure() && steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          R="$GITHUB_REPOSITORY"
+          gh label create chronos-loop --repo "$R" --color 5319e7 --force > /dev/null
+          issue=$(gh issue list --repo "$R" --state open --label chronos-loop --json number --jq '.[0].number // empty')
+          if [ -z "$issue" ]; then
+            issue=$(gh issue create --repo "$R" --label chronos-loop --title "Chronos loop notices" \
+              --body "Notices from v2-loop that belong to no pull request." | grep -oE '[0-9]+$')
+          fi
+          gh issue comment "$issue" --repo "$R" --body "$(printf '@%s A v2-loop step failed (%s). Run: %s\n\n<!-- chronos-chain:chain-step-failed:%s -->' \
+            "$FOUNDER" "$GITHUB_EVENT_NAME" "$GITHUB_SERVER_URL/$R/actions/runs/$GITHUB_RUN_ID" "$GITHUB_SHA")"

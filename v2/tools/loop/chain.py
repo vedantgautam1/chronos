@@ -1,0 +1,1208 @@
+"""What the loop's chain does next (B05G) -- decided by an ordinary script.
+
+``v2-loop.yml`` runs this whenever a step may have finished (a build run, a
+check run, a Codex comment) and every 45 minutes, and does what it prints. As
+with ``next_action.py``, ``decide`` is a pure function of the facts, with no
+I/O (asserted by a test); ``gather`` reads the facts with ``gh``; ``main``
+prints the step as JSON.
+
+The order, first match wins (spec B05G, Deliver 1):
+
+1. an emergency stop in force (``facts.halt_in_force``: read from the issues'
+   timelines, released only by the owner)                -> NONE
+2. a ``v2-agent-build`` run queued or in progress          -> NONE
+3. for each open ``claude/*`` pull request of a loop build, in number order:
+   status ``halted``                                       -> NOTIFY halted
+   status not ready for review (``building``, none, ...): what next_action says
+   about this build -- RESUME_BUILD -> DISPATCH build, HALT -> NOTIFY
+   ticks-exhausted, anything else -> wait. Only ``needs_review`` (what a build
+   and every fix round end on) goes on to the checks and Codex.
+   conflicting with v2-build (B05Z, ``conflict_with_base``) -> NOTIFY conflict, once
+                                   per head (GitHub runs no check on a conflict);
+                                   Codex-built: wait, the runner merges it
+   a required check pending (or not reported yet)          -> wait
+   a required check failed      -> DISPATCH fix-checks, or NOTIFY ticks-exhausted
+   Codex done on the head, an unresolved P0/P1
+                                -> DISPATCH fix-review, or NOTIFY ticks-exhausted
+   Codex done on the head, none -> LABEL ready-to-merge (and notify), or, with
+                                   AUTO_MERGE=on and merge_blocker() None, MERGE (B05H)
+   Codex not done: not asked since the head -> REQUEST_REVIEW, else wait
+   The first pull request with something to do wins. Any open one that is only
+   waiting means nothing new starts: one build at a time.
+4. no open pull request: next_action says START_BUILD or RESUME_BUILD
+                                -> DISPATCH build; anything else -> NONE
+
+The auto-merge switch (B05H) is off unless the repository variable AUTO_MERGE
+is exactly ``on``. Then a pull request merges only if all four hold for its
+head: the five required checks passed; Codex completed a review of the head
+and left no inline comment on it, of any severity; the build's ladder size is
+S or M; and no changed path is founder-owned (the last matching line of
+v2-build's CODEOWNERS names an owner; an unreadable file list counts as owned).
+Otherwise it is labelled, and the notice names the condition that failed.
+
+Every notice is sent at most once per kind and head commit: it carries the
+hidden marker ``marker(kind, head)``, and ``decide`` skips a kind already sent.
+
+The halt notice and the answer (B05M). A halted build's notice is
+``halt_notice``: one sentence, the question, the options lettered (a), (b),
+(c), and "Reply /answer a (or b, c)", cleaned of code, paths and links and
+capped under 150 words. ``answer_of`` reads the answer from the pull request's
+comments on every run: ``/answer <letter>`` alone, by the owner (login AND
+association OWNER), after the head commit, naming an option; anything else is
+ignored and logged. An option with no spec change -> CLEAR; one that begins
+"Spec change:" -> DISPATCH amend-spec once, then wait for the spec pull request
+``spec/<id>-answer-<letter>-<head7>``: merged -> CLEAR, closed -> a notice.
+Running out of ticks still answers NOTIFY ticks-exhausted (B05G's frozen tests);
+v2-loop turns that notice into a halt written to the status file.
+
+A merge that was never recorded (B05N, Codex's P2 on #95). A v2-record-merge
+run that is cancelled, times out or fails leaves the build ``needs_review`` on
+v2-build. ``merged_unrecorded`` reads every ``claude/*`` pull request of this
+repository merged into v2-build in the last ``RECORD_DAYS`` days. One whose
+status still says ``needs_review``, with no ``doc/<id>-merged`` pull request
+open and no record run active, is unrecorded. For the oldest, right after the
+emergency stop: RECORD once per merge commit (v2-loop dispatches the record),
+then, if it is still unrecorded, the notice ``record-failed`` once.
+
+Two builders (B05L). A pull request is Claude's or Codex's, as its ladder
+entry's ``builder`` says. Claude-built ones go through the order above. For a
+Codex-built one the chain never dispatches a build or fix round (Codex's
+runner on the VPS does those, B05Q) and never asks Codex to review it: the
+reviewer is always the other vendor. Halted, it is answered like any other.
+Only Claude-built pull requests stop the fallback start, and the start asks
+next_action for Claude's builds.
+
+The Claude review (B05P). A Codex-built pull request with green checks and no
+Claude review of its head -> DISPATCH review, once per head (the marker
+``review-asked``); v2-agent-build's mode ``review`` runs the reviewer and
+review_post.py posts its findings. ``claude_review_state`` reads the review
+from github-actions[bot]'s summary markers for the head; its blocking findings
+are the bot's unresolved threads starting ``**[P0]`` or ``**[P1]``. Blocking ->
+wait (B05Q's runner fixes them); clean -> LABEL or MERGE, as for any build,
+with the Claude review standing where Codex's does.
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+import branch_ops
+import facts as facts_mod
+import ladder as ladder_mod
+import levels
+import next_action
+
+# The guards' CODEOWNERS evaluator (last match wins, an ownerless line removes
+# ownership), loaded from its file: tools/guards is not on this script's path.
+_spec = importlib.util.spec_from_file_location("chain_codeowners", Path(__file__).parents[1] / "guards/codeowners.py")
+codeowners = sys.modules.setdefault("chain_codeowners", importlib.util.module_from_spec(_spec))
+_spec.loader.exec_module(codeowners)
+
+REQUIRED_CHECKS = (
+    "tests",
+    "lint",
+    "v1-oracle",
+    "guards (from the base commit's copy)",
+    "earlier-tests (the base's tests, this branch's package)",
+)
+CODEX = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
+NOTICE_AUTHOR = "github-actions[bot]"
+STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR", "RECORD",
+              "RESOLVE", "RERUN", "WAKE")  # B04A: resolve settled threads; re-run a flaky check once per
+# head; WAKE: run v2 on v2-build when its head has no v2 run (a merge made with GITHUB_TOKEN starts none)
+MERGEABLE_SIZES = ("S", "M")
+REVIEW_READY = ("needs_review",)
+CONFLICTS = ("changelog", "other")  # B05Z: the Pull.conflict values that stop a pull request's checks
+MAX_THREAD_PAGES = 20
+PASS = {"success", "neutral", "skipped"}
+CLAUDE_REVIEW = re.compile(r"<!-- chronos-claude-review:v1 (\{.*?\}) -->")
+CLAUDE_BLOCKING = ("**[P0]", "**[P1]")
+BOT_LOGINS = ("github-actions", NOTICE_AUTHOR)  # GraphQL drops "[bot]"
+STATE = re.compile(r"codex-review-state:v1 (\{.*?\}) -->", re.DOTALL)
+MARK = re.compile(r"<!-- chronos-chain:([a-z-]+):([0-9a-f]{40}) -->")
+RECORD_DAYS = 7
+# B05R: a merge younger than this is never recorded or reported. The record run is
+# limited to 45 minutes, so a merge an hour old whose status still says needs_review
+# really was not recorded.
+RECORD_GRACE_MINUTES = 60
+BUILD_REF = re.compile(r"claude/(b\d+[a-z]?)")
+BADGE = re.compile(r"!\[(P[01]) Badge\]")
+MINOR_BADGE = re.compile(r"!\[(P[23]) Badge\]")  # B04A: logged, never holds a pull request
+# B04A: a failed check whose log holds one of these is re-run once per head before any fix round.
+TRANSIENT = ("Data limit exceeded", "toomanyrequests", "TLS handshake timeout", "Could not resolve host")
+ACCEPTED = re.compile(r"^\s*accepted\b", re.IGNORECASE)
+AGENT_MODES = ("build", "fix-checks", "fix-review", "review", "amend-spec")  # what v2-agent-build runs
+ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
+SPEC_CHANGE = branch_ops.SPEC_CHANGE
+REVIEW = branch_ops.REVIEW  # B05W
+REASON_WORDS, OPTION_WORDS = 50, 25
+LINK = re.compile(r"https?://\S+?(?=[,.;:!?)]*(?:\s|$))")
+PATHLIKE = re.compile(r"[\w.~-]*/[\w./~-]*\.\w+|\b[\w-]+(?:\.[\w-]+)*\.(?:py|md|json|yaml|yml|toml)\b")
+
+
+class ChainError(RuntimeError):
+    """A fact could not be read. Never guessed: the run fails and notifies."""
+
+
+@dataclass(frozen=True)
+class Pull:
+    number: int
+    build: str
+    head: str
+    state: str | None
+    ticks: int
+    ticks_allowed: int
+    checks: Mapping[str, str]          # check name -> pass | fail | pending
+    codex: str                         # none | running | completed, for the head
+    blocking: int                      # unresolved Codex P0/P1 threads
+    asked_since_head: bool             # "@codex review" posted after the head commit
+    notices: frozenset[str]            # "kind:head" already sent
+    size: str = ""                     # the build's ladder size (B05H)
+    codex_comments: int = 0            # Codex inline comments on the head commit, any severity
+    files: tuple[str, ...] | None = None  # changed paths; None: not read, or unreadable
+    reason: str = ""                   # halt_reason at the head (B05M)
+    options: tuple[str, ...] = ()      # halt_options at the head, RECORD entries included
+    answers: tuple[dict, ...] = ()     # "/answer" comments: login, association, body, created_at
+    head_date: str = ""                # the head commit's date, ISO 8601
+    url: str = ""                      # the pull request's link
+    spec_pr: int | None = None         # the answer's spec pull request, if one exists
+    spec_pr_state: str | None = None   # open | merged | closed
+    builder: str = "claude"            # the ladder entry's builder (B05L)
+    claude_review: str = "none"        # none | completed | blocking=n, for the head (B05P)
+    claude_blocking: int = 0           # the bot's unresolved [P0]/[P1] threads
+    claude_comments: int = 0           # the bot's inline comments on the head, any severity
+    conflict: str = "none"             # B05Z: none | changelog | other | unknown, against v2-build
+    settled: tuple[str, ...] = ()      # B04A: ids of unresolved P0/P1 threads already settled (resolved, never counted)
+    minor: tuple[str, ...] = ()        # B04A: unresolved P2/P3 findings, one line each: logged, never blocking
+    flaky: tuple[tuple[str, str], ...] = ()  # B04A: (failed check, its workflow run id) whose log is a known transient
+    modified_tests: tuple[str, ...] = ()  # B04A: existing test files the pull request changes or removes
+    easier: str | None = None          # B04A: the other vendor's "Easier to pass:" answer for the head
+
+
+@dataclass(frozen=True)
+class Merged:
+    """A build pull request merged into v2-build lately, and whether it was recorded (B05N)."""
+
+    number: int
+    build: str
+    merge_sha: str
+    merged_at: str                     # ISO 8601, UTC
+    status: str | None                 # status/<id>.json's state on v2-build
+    record_pr_open: bool = False       # doc/<id>-merged is open
+    notices: frozenset[str] = frozenset()  # "kind:sha" markers by this workflow on that pull request
+
+
+@dataclass(frozen=True)
+class Facts:
+    halt_open: bool
+    agent_build_active: bool
+    pulls: tuple[Pull, ...]
+    next_kind: str | None = None
+    next_id: str | None = None
+    next_reason: str = ""
+    auto_merge: bool = False
+    codeowners: str | None = None      # v2-build's CODEOWNERS; None: unreadable
+    owner: str = "vedantgautam1"       # the only account whose /answer counts (B05M)
+    merged: tuple[Merged, ...] = ()    # recent merges, recorded or not (B05N)
+    record_run_active: bool = False    # a v2-record-merge run queued or in progress
+    now: datetime | None = None        # when the facts were read (B05R); None: no grace applied
+    base_green: bool = True            # B04A: the latest v2 run on v2-build's head passed (pending: False)
+    base_head: str = ""                # B04A: v2-build's head, for the once-per-head base-red notice
+    base_run: bool = True              # B04A: a v2 run exists for v2-build's head
+    base_red: bool = False             # B04A: that run finished and failed (pending is not red, only not green)
+    loop_notices: frozenset[str] = frozenset()  # B04A: markers already on the chronos-loop issue
+    alerts: tuple[dict, ...] = ()      # B04A: the runner's alerts from the decision log: id, text, build
+    parked_next: tuple[str, ...] = ()  # B04A: the builds chain handed next_action as parked
+
+
+@dataclass(frozen=True)
+class Step:
+    kind: str
+    build: str | None = None
+    mode: str | None = None
+    pr: int | None = None
+    head: str | None = None
+    notice: str | None = None
+    reason: str = ""
+    letter: str | None = None          # the founder's answer (B05M)
+    spec_pr: int | None = None         # the merged spec pull request a CLEAR names
+    text: str | None = None            # the notice's text, when chain.py writes it
+    why: str | None = None             # ticks-exhausted: what the last round left undone
+    ticks_allowed: int | None = None   # ticks-exhausted: the spec's ticks, for the halt write
+    review: bool = False               # B05W: a CLEAR on a "Review:" answer
+    threads: tuple[str, ...] = ()      # B04A: RESOLVE's thread ids
+    run: str | None = None             # B04A: RERUN's workflow run id
+    level: int | None = None           # B04A: the level script's level for this step
+    minor: tuple[str, ...] = ()        # B04A: P2/P3 findings logged before a MERGE
+
+    def as_dict(self) -> dict:
+        return dataclasses.asdict(self)
+
+
+def marker(kind: str, head: str) -> str:
+    return f"<!-- chronos-chain:{kind}:{head} -->"
+
+
+def _notice(p: Pull, kind: str, reason: str, step: str = "NOTIFY", text: str | None = None,
+            **extra) -> Step | None:
+    if f"{kind}:{p.head}" in p.notices:
+        return None
+    return Step(step, build=p.build, pr=p.number, head=p.head, notice=kind, reason=reason, text=text,
+                **extra)
+
+
+def _clean(text: str, cap: int) -> str:
+    """No backticks, paths or links; at most ``cap`` words, cut with an ellipsis."""
+    text = LINK.sub("a link", text.replace("`", ""))
+    text = PATHLIKE.sub("a file", text)
+    words = text.split()
+    return " ".join(words[:cap]) + "…" if len(words) > cap else " ".join(words)
+
+
+def halt_notice(build: str, reason: str, options, pr_url: str, owner: str = "vedantgautam1") -> str:
+    """The halt notice, in plain words, under 150 words with three options."""
+    lettered = branch_ops.lettered(options)
+    lines = [f"@{owner} {build} halted. {_clean(reason or '', REASON_WORDS)}".rstrip(), ""]
+    if not lettered:
+        lines += ["No options were given: reply on this pull request.", ""]
+    else:
+        letters = [chr(ord("a") + i) for i in range(len(lettered))]
+        lines += [f"({x}) {_clean(o, OPTION_WORDS)}" for x, o in zip(letters, lettered, strict=True)]
+        rest = f" (or {', '.join(letters[1:])})" if len(letters) > 1 else ""
+        lines += ["", f"Reply /answer {letters[0]}{rest}.", ""]
+    return "\n".join([*lines, pr_url])
+
+
+def answer_of(p: Pull, owner: str) -> tuple[str | None, list[str]]:
+    """(the founder's latest valid answer, or None; every ignored /answer, as a log line)."""
+    letter, ignored = None, []
+    lettered = branch_ops.lettered(p.options)
+    for c in sorted(p.answers, key=lambda c: c.get("created_at") or ""):
+        found = ANSWER.fullmatch((c.get("body") or "").strip())
+        why = None
+        if found is None:
+            why = "not '/answer <letter>' alone"
+        elif c.get("login") != owner or c.get("association") != "OWNER":
+            why = "not the owner"
+        elif p.state != "halted":
+            why = f"{p.build} is not halted"
+        elif (c.get("created_at") or "") <= p.head_date:
+            why = "written before the halt's head commit"
+        elif ord(found.group(1).lower()) - ord("a") >= len(lettered):
+            why = f"there is no option ({found.group(1).lower()})"
+        if why:
+            ignored.append(f"ignored /answer from {c.get('login')} ({c.get('association')}) on #{p.number}: {why}")
+        else:
+            letter = found.group(1).lower()
+    return letter, ignored
+
+
+def _auto_tick(p: Pull) -> str | None:
+    """B04A (level 1): a ticks halt whose only options are B05W's one or two more ticks is
+    answered "one more tick" by the script, once per build; then it goes to the founder.
+    ``due``: answer it now; ``given-here``: the script answered this head; ``used``: it
+    answered an earlier head of this build; None: not such a halt."""
+    if f"extra-tick:{p.head}" in p.notices:
+        return "given-here"
+    if any(n.startswith("extra-tick:") for n in p.notices):
+        return "used"
+    return "due" if tuple(branch_ops.lettered(p.options)) == tuple(branch_ops.TICK_OPTIONS) else None
+
+
+def _halted(p: Pull, facts: Facts) -> Step | None:
+    problems = branch_ops.halt_option_problems(p.options)
+    if problems:  # B05W: a mislabelled halt can't be answered into the wrong action
+        text = (f"@{facts.owner} {p.build} halted, but its options can't be answered as written: "
+                + "; ".join(_clean(x, OPTION_WORDS) for x in problems)
+                + ". No answer to it will be acted on. Rewrite the options on the branch.\n\n" + p.url)
+        return _notice(p, "halt-malformed", f"{p.build}'s halt options are malformed", text=text)
+    letter, _ = answer_of(p, facts.owner)
+    auto = _auto_tick(p) if letter is None else None
+    if auto == "due":
+        return Step("DISPATCH", build=p.build, pr=p.number, head=p.head, letter="a", mode="amend-spec",
+                    notice="extra-tick", level=1,
+                    reason="out of ticks with only the tick options: the script answers (a), one more tick, "
+                           "once per build (B04A, level 1)")
+    if auto == "given-here":
+        letter = "a"
+    if letter is None:
+        text = halt_notice(p.build, p.reason, p.options, p.url, facts.owner)
+        return _notice(p, "halted", f"{p.build} halted", text=text)
+    option = branch_ops.lettered(p.options)[ord(letter) - ord("a")]
+    step = {"build": p.build, "pr": p.number, "head": p.head, "letter": letter}
+    if option.startswith(REVIEW):
+        return Step("CLEAR", **step, review=True,
+                    reason=f"the founder answered ({letter}): send it to review as it stands")
+    if not option.startswith(SPEC_CHANGE):
+        return Step("CLEAR", **step, reason=f"the founder answered ({letter}), which needs no spec change")
+    if p.spec_pr_state == "merged":
+        return Step("CLEAR", **step, spec_pr=p.spec_pr,
+                    reason=f"the spec change #{p.spec_pr} for ({letter}) is merged")
+    if p.spec_pr_state == "open":
+        return None
+    if p.spec_pr_state == "closed":
+        return _notice(p, "spec-amend-closed", f"spec change #{p.spec_pr} closed unmerged",
+                       text=f"The spec change #{p.spec_pr} for option ({letter}) was closed without "
+                            f"merging; {p.build} stays halted.")
+    if f"spec-amend-{letter}:{p.head}" not in p.notices and auto != "given-here":
+        return Step("DISPATCH", **step, mode="amend-spec", notice=f"spec-amend-{letter}",
+                    reason=f"the founder answered ({letter}), which needs a spec change")
+    return _notice(p, "spec-amend-missing", f"no spec pull request for ({letter})",
+                   text=f"The spec change for option ({letter}) wasn't opened. The run is linked.")
+
+
+def _fix(p: Pull, mode: str, why: str) -> Step | None:
+    if p.ticks >= p.ticks_allowed:
+        return _notice(p, "ticks-exhausted", f"{why}, and all {p.ticks_allowed} ticks are used",
+                       why=why, ticks_allowed=p.ticks_allowed)
+    return Step("DISPATCH", build=p.build, mode=mode, pr=p.number, head=p.head, reason=why)
+
+
+def switch_on(value: str | None) -> bool:
+    """AUTO_MERGE is on only when it is exactly "on"; anything else, unset included, is off."""
+    return value == "on"
+
+
+def merge_blocker(p: Pull, facts: Facts) -> str | None:
+    """The first auto-merge condition that fails, in plain words, or None.
+
+    V2-D57's merge rule (B04A, on B05H's switch): every required check passed on the head;
+    the other vendor completed a review of the head and has no open P0 or P1 (a P2 or P3
+    is logged and never holds the pull request); the build is size S or M; no changed path
+    has a code owner (GitHub enforces that anyway); no changed path matches a level 3 hard
+    rule (``levels.py``); and where it changes an existing test, the review answered
+    "Easier to pass: no". The guards' scope check, one of the required checks, is what
+    proves the build follows its merged spec."""
+    if any(p.checks.get(name) != "pass" for name in REQUIRED_CHECKS):
+        return "not all five required checks passed on the head"
+    vendor, review, blocking = (("Codex", p.codex, p.blocking) if p.builder == "claude" else
+                                ("Claude", "completed" if p.claude_review != "none" else "none",
+                                 p.claude_blocking))
+    if review != "completed":
+        return f"{vendor} has not completed a review of the head commit"
+    if blocking:
+        return f"{vendor} has {blocking} open P0/P1 finding(s) on it"
+    if p.size not in MERGEABLE_SIZES:
+        return f"the build's ladder size is {p.size or 'unknown'}, not S or M"
+    if p.files is None or facts.codeowners is None:
+        return "the changed files or CODEOWNERS could not be read, so a founder-owned path counts as touched"
+    rules = codeowners.CodeOwners(facts.codeowners)
+    owned = [f for f in p.files if rules.owners_of(f)]
+    if owned:
+        return f"it touches founder-owned paths: {', '.join(owned[:5])}"
+    hard = levels.hard_matches(p.files)
+    if hard:
+        return f"it touches a level 3 path ({hard[0]})"
+    if p.modified_tests and p.easier != "no":
+        return (f"it changes existing tests ({', '.join(p.modified_tests[:3])}) and the review's "
+                f"'Easier to pass' answer is {p.easier or 'missing'}, not no")
+    return None
+
+
+def _ready(p: Pull, facts: Facts) -> Step | None:
+    """Checks green and the other vendor clean of P0/P1: merge (switch on, all hold) or label."""
+    blocker = merge_blocker(p, facts) if facts.auto_merge else None
+    if facts.auto_merge and blocker is None:
+        return _notice(p, "merged-automatically", "AUTO_MERGE=on and every merge condition holds", "MERGE",
+                       minor=p.minor, level=1)
+    return _label(p, f"not merged automatically: {blocker}" if blocker else None)
+
+
+def _label(p: Pull, why: str | None) -> Step | None:
+    vendor = "Codex" if p.builder == "claude" else "Claude"
+    why = why or f"checks green, {vendor} found no P0/P1"
+    text = None if p.builder == "claude" else (
+        f"#{p.number} ({p.build}, Codex-built) is ready to merge: required checks green, "
+        f"the Claude review found no P0/P1 on {p.head[:7]}.")
+    return _notice(p, "ready-to-merge", why, "LABEL", text=text)
+
+
+def conflict_text(p: Pull) -> str:
+    """B05Z: the plain notice for a Claude-built pull request that conflicts with v2-build."""
+    if p.conflict == "changelog":
+        return (f"#{p.number} ({p.build}) can't run its checks: its CHANGELOG entry conflicts with v2-build. "
+                "Merging v2-build into the branch fixes it (keep both entries, newest first). "
+                "Codex's runner on the VPS now makes that merge itself (B04A); nothing to do unless it says otherwise.")
+    return (f"#{p.number} ({p.build}) conflicts with v2-build in files other than the CHANGELOG, "
+            "so its checks can't run. It needs a merge by hand.")
+
+
+def _rerun(p: Pull) -> Step | None:
+    """B04A: a failed check whose log is a known transient line is re-run once per head."""
+    if not p.flaky or f"rerun:{p.head}" in p.notices:
+        return None
+    runs = ",".join(sorted({run for _, run in p.flaky}))
+    names = ", ".join(name for name, _ in p.flaky)
+    return Step("RERUN", build=p.build, pr=p.number, head=p.head, notice="rerun", run=runs, level=1,
+                reason=f"{names} failed on a known transient error; re-run once before any fix round")
+
+
+def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
+    """(the step for this pull request or None, whether it is only waiting)."""
+    if p.state == "halted":
+        return _halted(p, facts), False
+    if p.state in REVIEW_READY and p.conflict in CONFLICTS:  # B05Z: no check runs on a conflict
+        step = _notice(p, "conflict", f"conflicts with v2-build ({p.conflict})", text=conflict_text(p))
+        return step, step is None
+    if p.state not in REVIEW_READY:
+        about_this = facts.next_id == p.build
+        if about_this and facts.next_kind in ("RESUME_BUILD", "START_BUILD"):
+            return Step("DISPATCH", build=p.build, mode="build", pr=p.number, head=p.head,
+                        reason=f"status {p.state}, no run active: {facts.next_reason}"), False
+        if about_this and facts.next_kind == "HALT":
+            return _notice(p, "ticks-exhausted", facts.next_reason,
+                           why="its last round left it unfinished", ticks_allowed=p.ticks_allowed), False
+        return None, True
+    states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
+    if "pending" in states:
+        return None, True
+    if "fail" in states:
+        rerun = _rerun(p)
+        if rerun is not None:
+            return rerun, False
+        failed = [n for n in REQUIRED_CHECKS if p.checks.get(n) == "fail"]
+        return _fix(p, "fix-checks", f"required checks failed: {', '.join(failed)}"), False
+    if p.codex == "completed":
+        if p.blocking:
+            return _fix(p, "fix-review", f"{p.blocking} open Codex P0/P1 finding(s)"), False
+        return _ready(p, facts), False
+    if p.codex == "none" and not p.asked_since_head:
+        return Step("REQUEST_REVIEW", build=p.build, pr=p.number, head=p.head,
+                    reason="checks green; Codex not asked about this head"), False
+    return None, True
+
+
+def _why_waiting(p: Pull, facts: Facts) -> str:
+    """B04A: one plain reason for a Claude-built pull request the plan doesn't act on."""
+    if p.state == "halted":
+        letter, _ = answer_of(p, facts.owner)
+        if letter is None and _auto_tick(p) != "given-here":
+            return "parked: waiting on the founder's answer"
+        if p.spec_pr_state == "open":
+            return f"parked: waiting on the founder to merge the spec change #{p.spec_pr}"
+        return "halted; its notice is sent"
+    if p.state in REVIEW_READY and p.conflict in CONFLICTS:
+        return f"conflicts with v2-build ({p.conflict}); its notice is sent"
+    if p.state not in REVIEW_READY:
+        return f"status {p.state or 'none'}; next_action: {facts.next_kind} {facts.next_id or ''} {facts.next_reason}".rstrip()
+    pending = [n for n in REQUIRED_CHECKS if p.checks.get(n, "pending") == "pending"]
+    if pending:
+        return f"checks pending ({', '.join(pending)})"
+    if any(p.checks.get(n) == "fail" for n in REQUIRED_CHECKS):
+        return "checks failed and all its ticks are used; its notice is sent"
+    if p.codex != "completed":
+        return f"Codex reviewing {p.head[:7]}"
+    if f"ready-to-merge:{p.head}" in p.notices:
+        return "parked: ready to merge, waiting on the founder"
+    if f"merged-automatically:{p.head}" in p.notices:
+        return "merged automatically; waiting for the merge to land"
+    if p.blocking:
+        return f"{p.blocking} open Codex P0/P1 finding(s) and all its ticks are used; its notice is sent"
+    return f"waiting (status {p.state})"
+
+
+def parked(p: Pull, facts: Facts) -> bool:
+    """B04A: a pull request waiting only on a person: halted with its notice sent and no
+    answer yet (or its answer's spec change open for the founder to merge); or labelled
+    ready-to-merge and not merged. A parked pull request never stops another build starting."""
+    if p.state == "halted":
+        letter, _ = answer_of(p, facts.owner)
+        if letter is None and _auto_tick(p) != "given-here":
+            return any(f"{k}:{p.head}" in p.notices for k in ("halted", "halt-malformed")) and _auto_tick(p) != "due"
+        return p.spec_pr_state == "open"
+    return p.state in REVIEW_READY and f"ready-to-merge:{p.head}" in p.notices
+
+
+def _record(facts: Facts) -> Step | None:
+    """B05N: the oldest merge never recorded: RECORD once, then record-failed once."""
+    if facts.record_run_active:
+        return None
+    for m in sorted(facts.merged, key=lambda m: (m.merged_at, m.number)):
+        if m.status != "needs_review" or m.record_pr_open:
+            continue
+        age = facts.now - datetime.fromisoformat(m.merged_at) if facts.now else None
+        if age is not None and age.total_seconds() < RECORD_GRACE_MINUTES * 60:
+            continue  # B05R: too young to judge; the record run may still be landing
+        if f"record-asked:{m.merge_sha}" not in m.notices:
+            return Step("RECORD", build=m.build, pr=m.number, head=m.merge_sha, notice="record-asked", level=1,
+                        reason=f"#{m.number} ({m.build}) merged at {m.merged_at} and is not recorded")
+        if f"record-failed:{m.merge_sha}" not in m.notices:
+            return Step("NOTIFY", build=m.build, pr=m.number, head=m.merge_sha, notice="record-failed",
+                        reason="the record was retried once and is still missing",
+                        text=f"The merge record for {m.build} (#{m.number}) didn't happen after a retry. "
+                             "Record it by hand (rule 6).")
+    return None
+
+
+def _for_codex_pull(p: Pull, facts: Facts) -> tuple[Step | None, str | None]:
+    """B05L, B05P: (the step for a Codex-built pull request, or why it waits).
+    Never a build, fix or Codex review round: the reviewer is the other vendor."""
+    if p.state == "halted":
+        step = _halted(p, facts)
+        return step, None if step is not None else _why_waiting(p, facts)
+    if p.state not in REVIEW_READY:
+        return None, "Codex's runner works on it (B05Q)"
+    if p.conflict in CONFLICTS:
+        return None, "conflicts with v2-build; Codex's runner brings it up to date (B05Z)"
+    states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
+    if "fail" in states:
+        rerun = _rerun(p)
+        if rerun is not None and "pending" not in states:
+            return rerun, None
+        return None, "a check failed; Codex's runner fixes it (B05Q)"
+    if "pending" in states:
+        return None, "checks"
+    if p.claude_review == "none":
+        if f"review-asked:{p.head}" in p.notices:
+            return None, "the Claude review of the head is asked for"
+        return Step("DISPATCH", build=p.build, mode="review", pr=p.number, head=p.head, notice="review-asked",
+                    reason="checks green; no Claude review of this head yet"), None
+    if p.claude_blocking:
+        return None, f"{p.claude_blocking} open Claude P0/P1 finding(s); B05Q's runner fixes Codex-built pull requests"
+    step = _ready(p, facts)
+    if step is None:
+        return None, ("parked: ready to merge, waiting on the founder" if f"ready-to-merge:{p.head}" in p.notices
+                      else "merged automatically; waiting for the merge to land")
+    return step, None
+
+
+def _resolve(p: Pull) -> Step | None:
+    """B04A: threads already fixed or accepted, resolved with the loop's token (level 1)."""
+    if not p.settled:
+        return None
+    return Step("RESOLVE", build=p.build, pr=p.number, head=p.head, threads=p.settled, level=1,
+                reason=f"{len(p.settled)} P0/P1 thread(s) already settled: outdated and the reviewer's "
+                       "review of the head has no P0/P1, or accepted by the founder in the thread")
+
+
+def _loop_notices(facts: Facts) -> list[Step]:
+    """B04A: notices that belong to no pull request, on the chronos-loop issue, once each."""
+    out = []
+    for alert in facts.alerts:
+        aid = str(alert.get("id") or "")
+        if not re.fullmatch(r"[0-9a-f]{40}", aid) or f"runner-alert:{aid}" in facts.loop_notices:
+            continue
+        build = alert.get("build") or None
+        out.append(Step("NOTIFY", build=build, head=aid, notice="runner-alert",
+                        reason="the Codex runner reported an error",
+                        text=f"@{facts.owner} The Codex runner on the VPS reported a problem"
+                             f"{' with ' + build if build else ''}: {alert.get('text', '')}"))
+    if not facts.base_run and facts.base_head:
+        out.append(Step("WAKE", mode="v2", head=facts.base_head, level=1,
+                        reason="v2-build's head has no v2 run (a merge made with GITHUB_TOKEN starts none)"))
+    elif facts.base_red and facts.base_head and f"base-red:{facts.base_head}" not in facts.loop_notices:
+        out.append(Step("NOTIFY", head=facts.base_head, notice="base-red",
+                        reason="v2 on v2-build is red",
+                        text=f"@{facts.owner} v2-build is red at {facts.base_head[:7]}; merging stopped. "
+                             "Fix v2-build first."))
+    return out
+
+
+def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
+    """Every step ready now, in order, and one plain reason per item it doesn't act on."""
+    steps: list[Step] = []
+    waits: list[str] = []
+    record = _record(facts)
+    if record is not None:
+        steps.append(record)
+    steps += _loop_notices(facts)
+    claude_in_flight = False
+    by_pr = {p.number: p for p in facts.pulls}
+    for p in facts.pulls:
+        resolve = _resolve(p)
+        if resolve is not None:
+            steps.append(resolve)
+        if p.builder != "claude":  # B05L: Codex-built
+            step, why = _for_codex_pull(p, facts)
+            if step is not None:
+                steps.append(step)
+            elif why:
+                waits.append(f"#{p.number} {p.build} (Codex-built): {why}")
+            continue
+        if not parked(p, facts):
+            claude_in_flight = True
+        step, _wait = _for_pull(p, facts)
+        if step is not None:
+            steps.append(step)
+        else:
+            waits.append(f"#{p.number} {p.build}: {_why_waiting(p, facts)}")
+    pulled = {p.build for p in facts.pulls}
+    if facts.next_kind in ("START_BUILD", "RESUME_BUILD") and facts.next_id and facts.next_id not in pulled:
+        if claude_in_flight:
+            waits.append(f"{facts.next_id} (next on the ladder): waits, a Claude-built pull request is in flight")
+        else:
+            steps.append(Step("DISPATCH", build=facts.next_id, mode="build", reason=facts.next_reason))
+    elif facts.next_kind and facts.next_kind not in ("START_BUILD", "RESUME_BUILD"):
+        waits.append(f"the ladder: next_action {facts.next_kind} {facts.next_id or ''} {facts.next_reason}".rstrip())
+    out: list[Step] = []
+    dispatched = merged = False
+    # One Claude build building at a time: a CLEAR or a new start takes the lane (Codex P2 on #217).
+    # A halted build doesn't hold it; it is what a CLEAR brings back.
+    lane = any(p.builder == "claude" and p.state != "halted" and not parked(p, facts) for p in facts.pulls)
+    codex_lane = any(p.builder != "claude" and p.state == "building" for p in facts.pulls)  # the same for Codex
+    for s in steps:
+        claude_pull = s.pr in by_pr and by_pr[s.pr].builder == "claude"
+        who = f"#{s.pr} {s.build}" if s.pr is not None else f"{s.build}"
+        if facts.agent_build_active and (s.kind == "DISPATCH" or (s.kind == "CLEAR" and claude_pull)):
+            waits.append(f"{who}: {s.kind.lower()} {s.mode or ''} waits on the v2-agent-build run in "
+                         "progress or queued".replace("  ", " "))
+            continue
+        takes_lane = (s.kind == "CLEAR" and claude_pull) or (
+            s.kind == "DISPATCH" and s.mode == "build" and s.pr is None and s.build == facts.next_id)
+        if takes_lane:
+            if lane:
+                waits.append(f"{who}: {s.kind.lower()} waits; another Claude build holds the one Claude lane")
+                continue
+            lane = True
+        if s.kind == "CLEAR" and s.pr in by_pr and not claude_pull:
+            if codex_lane:
+                waits.append(f"{who}: clear waits; another Codex build holds the one Codex lane")
+                continue
+            codex_lane = True
+        if s.kind == "DISPATCH":
+            if dispatched:
+                waits.append(f"{who}: {s.mode} waits; one v2-agent-build dispatch per run")
+                continue
+            dispatched = True
+        if s.kind == "MERGE":
+            why = ("v2-build's checks are red or not finished" if not facts.base_green else
+                   "one merge per run; the next waits for v2-build's checks" if merged else None)
+            if why:
+                label = _label(by_pr[s.pr], f"not merged automatically: {why}") if s.pr in by_pr else None
+                if label is not None:
+                    out.append(label)
+                else:
+                    waits.append(f"#{s.pr} {s.build}: merge waits: {why}")
+                continue
+            merged = True
+        out.append(s)
+    return out, waits
+
+
+def plan(facts: Facts) -> tuple[Step, ...]:
+    """B04A: every step that is ready now, in the order they should run. The emergency
+    stop gives none. At most one DISPATCH (v2-agent-build runs one at a time) and one
+    MERGE (the next waits for v2 on v2-build); a running v2-agent-build holds back only
+    DISPATCH and a Claude-built pull request's CLEAR."""
+    if facts.halt_open:
+        return ()
+    return tuple(_plan(facts)[0])
+
+
+def decide(facts: Facts) -> Step:
+    """The chain's next step, and why, in one line of plain words: ``plan(facts)[0]``, or
+    NONE whose reason lists every item that waits, each with its reason (B04A)."""
+    if facts.halt_open:
+        return Step("NONE", reason="an issue labelled chronos-halt is open")
+    steps, waits = _plan(facts)
+    if steps:
+        return steps[0]
+    if waits:
+        return Step("NONE", reason="nothing to do now. Waiting: " + "; ".join(waits))
+    return Step("NONE", reason=f"nothing to do; next_action: {facts.next_kind} {facts.next_reason}".strip())
+
+
+# ------------------------------------------------------------------- reading
+
+
+def codex_state(bodies: list[str], head: str) -> str:
+    """none | running | completed, for ``head``, from Codex's summary comments."""
+    for body in reversed(bodies):
+        found = STATE.search(body)
+        if not found:
+            continue
+        review = json.loads(found.group(1)).get("code_review") or {}
+        if review.get("commit_sha") != head:
+            return "none"
+        return "completed" if review.get("status") == "completed" else "running"
+    return "none"
+
+
+def check_states(runs: list[dict]) -> dict[str, str]:
+    """Each check's latest run reduced to pass | fail | pending."""
+    latest: dict[str, dict] = {}
+    for run in sorted(runs, key=lambda r: r["id"]):
+        latest[run["name"]] = run
+    return {
+        name: "pending" if r["status"] != "completed" else ("pass" if r["conclusion"] in PASS else "fail")
+        for name, r in latest.items()
+    }
+
+
+def codex_comments_on(comments: list[dict], head: str) -> int:
+    """Codex's inline review comments made on ``head`` (any severity)."""
+    return sum(1 for c in comments if (c.get("user") or {}).get("login") in CODEX
+               and c.get("original_commit_id") == head)
+
+
+def notices_in(bodies: list[str]) -> frozenset[str]:
+    return frozenset(f"{k}:{h}" for body in bodies for k, h in MARK.findall(body))
+
+
+def claude_review_state(comments: list[dict], head: str) -> str:
+    """none | completed | blocking=n: the latest Claude review marker for ``head``
+    from github-actions[bot] (B05P). Anyone else's marker, or one for another head, is ignored."""
+    state = "none"
+    for c in comments:
+        if (c.get("user") or {}).get("login") not in BOT_LOGINS:
+            continue
+        for raw in CLAUDE_REVIEW.findall(c.get("body") or ""):
+            try:
+                mark = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            if mark.get("head") == head and isinstance(mark.get("blocking"), int):
+                state = f"blocking={mark['blocking']}" if mark["blocking"] else "completed"
+    return state
+
+
+def claude_blocking_threads(nodes: list[dict]) -> int:
+    """Unresolved threads opened by github-actions[bot] with a [P0] or [P1] tag (B05P)."""
+    count = 0
+    for t in nodes:
+        first = ((t.get("comments") or {}).get("nodes") or [{}])[0]
+        login = (first.get("author") or {}).get("login")
+        if not t.get("isResolved") and login in BOT_LOGINS and (first.get("body") or "").startswith(CLAUDE_BLOCKING):
+            count += 1
+    return count
+
+
+def blocking_threads(nodes: list[dict]) -> int:
+    count = 0
+    for t in nodes:
+        first = (t.get("comments") or {}).get("nodes") or [{}]
+        login = (first[0].get("author") or {}).get("login")
+        if not t.get("isResolved") and login in CODEX and BADGE.search(first[0].get("body", "")):
+            count += 1
+    return count
+
+
+def _severe(first: dict) -> str | None:
+    """"Codex" or "Claude" for a thread opened with a P0/P1 by that vendor, else None."""
+    login, body = (first.get("author") or {}).get("login"), first.get("body") or ""
+    if login in CODEX and BADGE.search(body):
+        return "Codex"
+    if login in BOT_LOGINS and body.startswith(CLAUDE_BLOCKING):
+        return "Claude"
+    return None
+
+
+def modified_tests(files: list[dict]) -> tuple[str, ...]:
+    """Existing test files a pull request changes, removes or renames, from GitHub's file list.
+    A rename counts by its old path too, so moving a test away can't skip the review question
+    (Codex P2 on #217)."""
+    def is_test(path: str | None) -> bool:
+        return bool(path) and path.startswith("v2/tests/") and path.endswith(".py")
+
+    out: list[str] = []
+    for f in files:
+        status = f.get("status")
+        if status in ("added", None):
+            continue
+        old = f.get("previous_filename") if status == "renamed" else f.get("filename")
+        if is_test(old):
+            out.append(old)
+    return tuple(out)
+
+
+def settled_threads(nodes: list[dict], vendor: str, owner: str, review_clean: bool) -> tuple[str, ...]:
+    """B04A: the ids of unresolved P0/P1 threads by ``vendor`` that are already settled:
+    (i) outdated, and that vendor's review of the head reports no P0/P1 (``review_clean``);
+    or (ii) the founder's own reply in the thread starts with "accepted". B18 halted on
+    26 Dec on such a thread: outdated, settled by the founder's answer, Codex clean on the head."""
+    out = []
+    for t in nodes:
+        comments = (t.get("comments") or {}).get("nodes") or [{}]
+        if t.get("isResolved") or not t.get("id") or _severe(comments[0]) != vendor:
+            continue
+        accepted = any((c.get("author") or {}).get("login") == owner and ACCEPTED.match(c.get("body") or "")
+                       for c in comments[1:])
+        if accepted or (t.get("isOutdated") and review_clean):
+            out.append(t["id"])
+    return tuple(out)
+
+
+def minor_findings(nodes: list[dict]) -> tuple[str, ...]:
+    """B04A: unresolved P2/P3 threads, one line each (vendor, severity, file, line, first line), for the log."""
+    out = []
+    for t in nodes:
+        first = ((t.get("comments") or {}).get("nodes") or [{}])[0]
+        login, body = (first.get("author") or {}).get("login"), first.get("body") or ""
+        found = MINOR_BADGE.search(body) if login in CODEX else (
+            re.match(r"\*\*\[(P[23])\]", body) if login in BOT_LOGINS else None)
+        if t.get("isResolved") or not found:
+            continue
+        text = re.sub(r"!\[P\d Badge\]\([^)]*\)|<[^>]+>|\*\*|\[P\d\]", "", body).strip().splitlines() or [""]
+        vendor = "Codex" if login in CODEX else "Claude"
+        out.append(f"{vendor} {found.group(1)} {t.get('path') or '?'}:{t.get('line') or '?'} {text[0].strip()[:120]}")
+    return tuple(out)
+
+
+def flaky_checks(repo: str, runs: list[dict], read=None) -> tuple[tuple[str, str], ...]:
+    """B04A: (check, workflow run id) for each failed required check whose log holds a known
+    transient line. A log that can't be read is not flaky: the fix round goes ahead."""
+    read = read or (lambda job: _gh("api", f"repos/{repo}/actions/jobs/{job}/logs"))
+    latest: dict[str, dict] = {}
+    for run in sorted(runs, key=lambda r: r["id"]):
+        latest[run["name"]] = run
+    out = []
+    for name in REQUIRED_CHECKS:
+        run = latest.get(name)
+        if not run or run.get("status") != "completed" or run.get("conclusion") in PASS:
+            continue
+        found = re.search(r"/actions/runs/(\d+)/job/(\d+)", run.get("details_url") or "")
+        if not found:
+            continue
+        try:
+            log_text = read(found.group(2))
+        except ChainError:
+            continue
+        if any(line in log_text for line in TRANSIENT):
+            out.append((name, found.group(1)))
+    return tuple(out)
+
+
+def _gh(*args: str) -> str:
+    done = subprocess.run(("gh", *args), capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        raise ChainError(f"gh {' '.join(args[:3])} failed: {done.stderr.strip()[:200]}")
+    return done.stdout
+
+
+def _items(repo: str, path: str) -> list[dict]:
+    out = _gh("api", "--paginate", f"repos/{repo}/{path}", "--jq", ".[]")
+    return [json.loads(line) for line in out.splitlines() if line.strip()]
+
+
+THREADS = """query($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
+      nodes { id isResolved isOutdated path line
+              comments(first: 50) { nodes { author { login } body } } } } } } }"""
+
+
+def review_threads(repo: str, number: int) -> list[dict]:
+    """Every review thread, read to the last page. A read that can't finish
+    raises: a missed page could hide an open P0/P1 and label the PR ready."""
+    owner, name = repo.split("/")
+    nodes: list[dict] = []
+    after = ""
+    for _ in range(MAX_THREAD_PAGES):
+        args = ["api", "graphql", "-F", f"owner={owner}", "-F", f"name={name}",
+                "-F", f"number={number}", "-f", f"query={THREADS}"]
+        if after:
+            args += ["-f", f"after={after}"]
+        conn = json.loads(_gh(*args))["data"]["repository"]["pullRequest"]["reviewThreads"]
+        nodes += conn["nodes"]
+        info = conn.get("pageInfo") or {}
+        after = info.get("endCursor") or ""
+        if not info.get("hasNextPage"):
+            return nodes
+        if not after:
+            break
+    raise ChainError(f"the review threads of #{number} could not be read to the last page; nothing declared")
+
+
+def halt_from_timelines(repo: str, owner: str) -> bool:
+    """The emergency stop as facts.py reads it: from every halt issue's
+    timeline, ended only by the owner closing it or removing the label."""
+    return facts_mod.halt_in_force(facts_mod._halt_issues(facts_mod._api, repo, "chronos-halt"), owner)
+
+
+def changed_files(repo: str, number: int) -> tuple[str, ...] | None:
+    """The pull request's changed paths, or None if the list can't be read whole.
+
+    A rename gives both paths, its ``filename`` and its ``previous_filename``
+    (B05I, Codex P2 on #112): moving a founder-owned file out of its folder
+    still touches it. Completeness counts API file records, not paths."""
+    try:
+        records = _items(repo, f"pulls/{number}/files?per_page=100")
+        names = tuple(path for f in records for path in (f["filename"], f.get("previous_filename")) if path)
+        total = json.loads(_gh("api", f"repos/{repo}/pulls/{number}"))["changed_files"]
+    except (ChainError, KeyError, TypeError, ValueError):
+        return None
+    return names if len(records) == total else None
+
+
+def spec_pull(repo: str, build: str, letter: str, head: str) -> tuple[int | None, str | None]:
+    """The answer's spec pull request, from ``spec/<id>-answer-<letter>-<head7>``: (number, state)."""
+    branch = f"spec/{build.lower()}-answer-{letter}-{head[:7]}"
+    prs = _items(repo, f"pulls?state=all&head={repo.split('/')[0]}:{branch}&per_page=100")
+    if not prs:
+        return None, None
+    pr = max(prs, key=lambda x: x["number"])
+    return pr["number"], "merged" if pr.get("merged_at") else pr["state"]
+
+
+def _allowed(entry) -> int:
+    """B05W: the build's ticks plus any the founder granted (``extra_ticks``)."""
+    return int(getattr(entry, "allowed", None) or entry.ticks or 0)
+
+
+def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "vedantgautam1") -> Pull:
+    number, head = pr["number"], pr["head"]["sha"]
+    raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
+              f"repos/{repo}/contents/docs/v2/build/status/{entry.id}.json?ref={head}")
+    status = json.loads(raw)
+    runs = json.loads(_gh("api", f"repos/{repo}/commits/{head}/check-runs?per_page=100"))["check_runs"]
+    when = json.loads(_gh("api", f"repos/{repo}/commits/{head}"))["commit"]["committer"]["date"]
+    comments = _items(repo, f"issues/{number}/comments?per_page=100")
+    by = {c: [x for x in comments if x["user"]["login"] in c] for c in (CODEX, (NOTICE_AUTHOR,))}
+    nodes = review_threads(repo, number)
+    answers = tuple(
+        {"login": c["user"]["login"], "association": c.get("author_association"),
+         "body": c["body"], "created_at": c["created_at"]}
+        for c in comments if (c.get("body") or "").lstrip().lower().startswith("/answer"))
+    inline = _items(repo, f"pulls/{number}/comments?per_page=100") if auto_merge else []
+    builder = getattr(entry, "builder", "claude")
+    codex = codex_state([c["body"] for c in by[CODEX]], head)
+    claude_review = claude_review_state(comments, head) if builder != "claude" else "none"
+    vendor = "Codex" if builder == "claude" else "Claude"
+    live = [t for t in nodes if not t.get("isOutdated")]
+    clean = (codex == "completed" and not blocking_threads(live) if vendor == "Codex"
+             else claude_review == "completed")
+    settled = settled_threads(nodes, vendor, owner, clean)
+    counted = [t for t in nodes if t.get("id") not in settled]
+    states = check_states(runs)
+    failed = any(states.get(n) == "fail" for n in REQUIRED_CHECKS)
+    records = _items(repo, f"pulls/{number}/files?per_page=100") if auto_merge else []
+    modified = modified_tests(records)
+    reviews = [r.get("body") or "" for r in _items(repo, f"pulls/{number}/reviews?per_page=100")
+               if (r.get("user") or {}).get("login") in CODEX and r.get("commit_id") == head] if (
+        auto_merge and builder == "claude") else [c["body"] for c in by[(NOTICE_AUTHOR,)]
+                                                  if f'"head": "{head}"' in (c.get("body") or "")]
+    pull = Pull(
+        number=number, build=entry.id, head=head, state=status.get("state"),
+        ticks=int(status.get("ticks") or 0), ticks_allowed=_allowed(entry),
+        checks=states,
+        codex=codex,
+        blocking=blocking_threads(counted),
+        asked_since_head=any(c["body"].strip() == "@codex review" and c["created_at"] >= when
+                             for c in comments),
+        notices=notices_in([c["body"] for c in by[(NOTICE_AUTHOR,)]]),
+        size=entry.size or "",
+        codex_comments=codex_comments_on(inline, head),
+        files=changed_files(repo, number) if auto_merge else None,
+        reason=status.get("halt_reason") or "",
+        options=tuple(str(o) for o in status.get("halt_options") or ()),
+        answers=answers, head_date=when, url=pr.get("html_url", ""),
+        builder=builder,
+        claude_blocking=claude_blocking_threads(counted) if builder != "claude" else 0,
+        # Settled Claude findings settle the review too, so the runner (which reads this marker) and
+        # the plan agree: no fix-review round on accepted code (Codex P2 on #217).
+        claude_review=("completed" if builder != "claude" and settled and claude_review.startswith("blocking=")
+                       and not claude_blocking_threads(counted) else claude_review),
+        claude_comments=sum(1 for c in inline if (c.get("user") or {}).get("login") in BOT_LOGINS
+                            and c.get("original_commit_id") == head),
+        settled=settled, minor=minor_findings(nodes),
+        flaky=flaky_checks(repo, runs) if failed else (),
+        modified_tests=modified, easier=levels.easier_to_pass("\n".join(reviews)),
+    )
+    letter, _ = answer_of(pull, owner)
+    if letter is None and f"extra-tick:{head}" in pull.notices:
+        letter = "a"  # B04A: the script's own answer to a ticks halt
+    if letter and pull.state == "halted":
+        number_, state_ = spec_pull(repo, entry.id, letter, head)
+        pull = dataclasses.replace(pull, spec_pr=number_, spec_pr_state=state_)
+    return pull
+
+
+def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: datetime,
+                      read_status=None) -> tuple[Merged, ...]:
+    """Every claude/* pull request of this repository merged into v2-build in the
+    last RECORD_DAYS days, with its status on this checkout (B05N). B05R: where the
+    checkout says needs_review, ``read_status(repo, build)`` reads the live status
+    instead (``gather`` passes ``live_status``); a read that fails raises."""
+    since = now.timestamp() - RECORD_DAYS * 86400
+    open_refs = {p["head"]["ref"] for p in open_pulls if (p["head"].get("repo") or {}).get("full_name") == repo}
+    out = []
+    for pr in _items(repo, "pulls?state=closed&base=v2-build&sort=updated&direction=desc&per_page=100"):
+        when, head = pr.get("merged_at"), pr["head"]
+        ref = BUILD_REF.fullmatch(head.get("ref") or "")
+        if not when or ref is None or (head.get("repo") or {}).get("full_name") != repo:
+            continue
+        if datetime.fromisoformat(when).timestamp() < since:
+            continue
+        build = ref.group(1).upper()
+        path = Path(repo_dir) / f"docs/v2/build/status/{build}.json"
+        status = json.loads(path.read_text()).get("state") if path.is_file() else None
+        if status == "needs_review" and read_status is not None:
+            status = read_status(repo, build)
+        notices: frozenset[str] = frozenset()
+        if status == "needs_review":
+            comments = _items(repo, f"issues/{pr['number']}/comments?per_page=100")
+            notices = notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR])
+        out.append(Merged(number=pr["number"], build=build, merge_sha=pr["merge_commit_sha"], merged_at=when,
+                          status=status, record_pr_open=f"doc/{ref.group(1)}-merged" in open_refs,
+                          notices=notices))
+    return tuple(out)
+
+
+def live_status(repo: str, build: str) -> str | None:
+    """B05R: the build's status on v2-build at this moment, through the API, never the checkout."""
+    raw = _gh("api", "-H", "Accept: application/vnd.github.raw+json",
+              f"repos/{repo}/contents/docs/v2/build/status/{build}.json?ref=v2-build")
+    try:
+        return json.loads(raw).get("state")
+    except (json.JSONDecodeError, AttributeError) as exc:
+        raise ChainError(f"the live status of {build} can't be read: {exc}") from exc
+
+
+def _runs_active(repo: str, workflow: str, ignore_run: str = "") -> bool:
+    active = False
+    for status in ("queued", "in_progress", "waiting", "pending", "requested"):
+        runs = json.loads(_gh("api", f"repos/{repo}/actions/workflows/{workflow}/runs"
+                                      f"?status={status}&per_page=100"))["workflow_runs"]
+        active = active or any(str(r["id"]) != str(ignore_run) for r in runs)
+    return active
+
+
+def conflict_with_base(repo_dir: Path | None, ref: str) -> str:
+    """B05Z: how ``origin/<ref>`` would merge with ``origin/v2-build``, without touching
+    any working tree: none | changelog | other, or unknown when it can't be read."""
+    if repo_dir is None:
+        return "unknown"
+    done = subprocess.run(["git", "-C", str(repo_dir), "merge-tree", "--write-tree", "--name-only",
+                           "--no-messages", "origin/v2-build", f"origin/{ref}"],
+                          capture_output=True, text=True, check=False)
+    if done.returncode == 0:
+        return "none"
+    lines = done.stdout.splitlines()
+    # A ref that can't be read also exits 1, with nothing on stdout: a conflict always
+    # prints the merged tree's id first, then the conflicted paths.
+    if done.returncode != 1 or not lines or not re.fullmatch(r"[0-9a-f]{40,64}", lines[0]):
+        return "unknown"
+    names = [n for n in lines[1:] if n]
+    if not names:
+        return "unknown"
+    return "changelog" if names == ["docs/v2/CHANGELOG.md"] else "other"
+
+
+def base_state(repo: str) -> tuple[bool, str, bool, bool]:
+    """B04A: (v2 passed on v2-build's head, the head, whether any v2 run exists for it,
+    whether that run finished red). Any event counts; a run not finished is not green."""
+    head = json.loads(_gh("api", f"repos/{repo}/branches/v2-build"))["commit"]["sha"]
+    runs = json.loads(_gh("api", f"repos/{repo}/actions/workflows/v2.yml/runs?branch=v2-build&per_page=20"))
+    mine = [r for r in runs.get("workflow_runs") or [] if r.get("head_sha") == head]
+    if not mine:
+        return False, head, False, False
+    latest = max(mine, key=lambda r: r.get("id", 0))
+    done = latest.get("status") == "completed"
+    return done and latest.get("conclusion") == "success", head, True, done and latest.get("conclusion") != "success"
+
+
+def loop_issue_notices(repo: str) -> frozenset[str]:
+    """B04A: the markers already on the open chronos-loop issue (notices that belong to no pull request)."""
+    issues = _items(repo, "issues?labels=chronos-loop&state=open&per_page=10")
+    if not issues:
+        return frozenset()
+    number = min(i["number"] for i in issues)
+    comments = _items(repo, f"issues/{number}/comments?per_page=100")
+    return notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR])
+
+
+def runner_alerts(repo: str, now: datetime, hours: int = 48) -> tuple[dict, ...]:
+    """B04A: the Codex runner's alerts from the decision log on ``chronos-log`` (this month
+    and last), younger than ``hours``. No branch or no file yet: none."""
+    months = {f"{now:%Y-%m}", f"{datetime.fromtimestamp(now.timestamp() - hours * 3600, UTC):%Y-%m}"}
+    out = []
+    for month in sorted(months):
+        done = subprocess.run(("gh", "api", "-H", "Accept: application/vnd.github.raw+json",
+                               f"repos/{repo}/contents/log/{month}.jsonl?ref={levels.LOG_BRANCH}"),
+                              capture_output=True, text=True, check=False)
+        if done.returncode != 0:
+            if "404" in done.stderr or "Not Found" in done.stderr:
+                continue
+            raise ChainError(f"the decision log can't be read: {done.stderr.strip()[:200]}")
+        for line in done.stdout.splitlines():
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            at = entry.get("at") or ""
+            fresh = bool(at) and now.timestamp() - datetime.fromisoformat(at).timestamp() < hours * 3600
+            if entry.get("action") == "alert" and entry.get("actor") == "runner" and fresh:
+                out.append(entry)
+    return tuple(out)
+
+
+def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", auto_merge: bool = False,
+           for_runner: bool = False) -> Facts:
+    """Every fact ``plan`` needs. ``for_runner`` (B04A): only the open pull requests, which is
+    all the Codex runner reads; no records, no next_action for Claude, no v2-build state, no
+    notices or alerts. It keeps a busy runner run within the API budget."""
+    if halt_from_timelines(repo, owner):
+        return Facts(halt_open=True, agent_build_active=False, pulls=())
+    active = False if for_runner else _runs_active(repo, "v2-agent-build.yml", ignore_run)
+    open_pulls = _items(repo, "pulls?state=open&base=v2-build&per_page=100")
+    now = datetime.now(UTC)
+    merged = () if for_runner else merged_unrecorded(repo, repo_dir, open_pulls, now, read_status=live_status)
+    record_active = any(m.status == "needs_review" for m in merged) and _runs_active(repo, "v2-record-merge.yml")
+    pulls = []
+    for pr in sorted(open_pulls, key=lambda p: p["number"]):
+        ref = pr["head"]["ref"]
+        entry = next((e for e in ladder if not e.gate and ladder.branch_for(e.id) == ref), None)
+        if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
+            p = _pull(repo, pr, entry, auto_merge, owner)
+            pulls.append(dataclasses.replace(p, conflict=conflict_with_base(repo_dir, ref)))
+    nxt: dict = {}
+    who = Facts(halt_open=False, agent_build_active=False, pulls=(), owner=owner)
+    if for_runner:
+        return Facts(halt_open=False, agent_build_active=False, pulls=tuple(pulls), owner=owner, now=now)
+    held = frozenset(p.build for p in pulls if parked(p, who))  # B04A: waiting only on a person
+    own = [p for p in pulls if p.builder == "claude" and p.build not in held]  # B05L: Claude's start
+    if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
+        nxt = next_action.decide(ladder, facts_mod.gather(ladder, repo_dir, repo, owner),
+                                 datetime.now(UTC), parked=held).as_dict()
+    owners = Path(repo_dir) / ".github/CODEOWNERS"
+    green, base_head, base_run, base_red = base_state(repo)
+    return Facts(halt_open=False, agent_build_active=active, pulls=tuple(pulls),
+                 next_kind=nxt.get("kind"), next_id=nxt.get("id"), next_reason=nxt.get("reason", ""),
+                 auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None,
+                 merged=merged, record_run_active=record_active, now=now,
+                 base_green=green, base_head=base_head, base_run=base_run, base_red=base_red, loop_notices=loop_issue_notices(repo),
+                 alerts=runner_alerts(repo, now), parked_next=tuple(sorted(held)))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Print the chain's next step as JSON.")
+    parser.add_argument("--ladder", default="docs/v2/build/LADDER.yaml")
+    parser.add_argument("--repo", default=".")
+    parser.add_argument("--github-repo", default="vedantgautam1/chronos")
+    parser.add_argument("--owner", default="vedantgautam1")
+    parser.add_argument("--ignore-run", default="", help="this run's id, when run from v2-agent-build")
+    parser.add_argument("--auto-merge", default=os.environ.get("AUTO_MERGE", ""),
+                        help="the AUTO_MERGE repository variable; only exactly 'on' turns the switch on")
+    parser.add_argument("--plan", action="store_true", help="print every ready step (B04A), not just the first")
+    args = parser.parse_args(argv)
+
+    ladder = ladder_mod.load(args.ladder, spec_root=Path(args.ladder).parent)
+    facts = dataclasses.replace(
+        gather(ladder, Path(args.repo), args.github_repo, args.owner, args.ignore_run,
+               switch_on(args.auto_merge)),
+        owner=args.owner)
+    for p in facts.pulls:  # B05M: every ignored /answer is logged, never acted on
+        for line in answer_of(p, args.owner)[1]:
+            print(line, file=sys.stderr)
+    steps = plan(facts)
+    if args.plan:  # B04A: every ready step, for v2-loop to carry out in order
+        print(json.dumps({"steps": [s.as_dict() for s in steps], "none": decide(facts).reason if not steps else ""},
+                         indent=2))
+        return 0
+    print(json.dumps(decide(facts).as_dict(), indent=2))
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

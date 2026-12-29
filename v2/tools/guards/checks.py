@@ -495,6 +495,9 @@ def frozen_files(ctx: Context) -> list[Finding]:
     """
     spec = ctx.base_spec
     allowed = set(spec.may_modify_tests) if spec else set()
+    # On a gate move there is no spec: a change a merged build's spec allowed
+    # may differ from main, but a deletion or rename still fails (B04E).
+    changed_ok = _phase_allowed_tests(ctx) if _is_gate_move(ctx) else set()
 
     base: dict[str, str] = {}
     for folder in FROZEN_DIRS:
@@ -519,7 +522,7 @@ def frozen_files(ctx: Context) -> list[Finding]:
                     "in new files.",
                 )
             )
-        elif head[path] != blob:
+        elif head[path] != blob and path not in changed_ok:
             found.append(
                 Finding(
                     "frozen_files",
@@ -907,23 +910,23 @@ def _is_gate_move(ctx: Context) -> bool:
     return ctx.head_ref == "v2-build" and ctx.base_ref == "main"
 
 
-def _phase_named_libraries(ctx: Context) -> set[str]:
-    """Every library named in ``adds_dependencies`` by the spec of a build whose
-    status file on the head reads ``merged``.
+def _merged_specs(ctx: Context) -> list:
+    """The spec header of every build whose status file on the head reads
+    ``merged`` and which has exactly one spec on the head.
 
-    A gate move has no spec of its own, so without this every library the phase
-    added reads as unnamed (G1 audit, finding 1). Reading the head is safe here
-    for two reasons: each of these specs reached ``v2-build`` through a
-    founder-approved ``spec/`` pull request (specs are founder-owned), and each
-    library already passed this check against its own build's base spec. Only
-    ``merged`` counts: a build still in review has not finished its review.
-    A merged build with no single spec on the head names nothing, which makes
-    the check stricter, never looser.
+    The one reading of "merged" that both gate-move readers share
+    (``_phase_named_libraries``, ``_phase_allowed_tests``), so the rule can't
+    drift apart. Reading the head is safe here for two reasons: each of these
+    specs reached ``v2-build`` through a founder-approved ``spec/`` pull
+    request (specs are founder-owned), and each build already passed its own
+    checks against its own base spec. Only ``merged`` counts: a build still in
+    review has not finished its review. A merged build with no single spec on
+    the head counts for nothing, which makes the checks stricter, never looser.
     """
-    if "phase_named_libraries" in ctx._cache:
-        return ctx._cache["phase_named_libraries"]
+    if "merged_specs" in ctx._cache:
+        return ctx._cache["merged_specs"]
     specs = list(ctx.tree_at(ctx.head_sha, SPEC_DIR))
-    names: set[str] = set()
+    headers = []
     for path in sorted(ctx.tree_at(ctx.head_sha, STATUS_DIR)):
         if not path.endswith(".json"):
             continue
@@ -941,13 +944,38 @@ def _phase_named_libraries(ctx: Context) -> set[str]:
         matches = [p for p in specs if p.startswith(prefix) and p.endswith(".md")]
         if len(matches) != 1:
             continue
-        header = parse_spec_header(
-            ctx.file_at(ctx.head_sha, matches[0]) or "", matches[0]
+        headers.append(
+            parse_spec_header(ctx.file_at(ctx.head_sha, matches[0]) or "", matches[0])
         )
+    ctx._cache["merged_specs"] = headers
+    return headers
+
+
+def _phase_named_libraries(ctx: Context) -> set[str]:
+    """Every library named in ``adds_dependencies`` by a merged build's spec
+    (``_merged_specs``).
+
+    A gate move has no spec of its own, so without this every library the phase
+    added reads as unnamed (G1 audit, finding 1).
+    """
+    if "phase_named_libraries" in ctx._cache:
+        return ctx._cache["phase_named_libraries"]
+    names: set[str] = set()
+    for header in _merged_specs(ctx):
         names |= {_normalise(d) for d in header.adds_dependencies}
     names.discard("")
     ctx._cache["phase_named_libraries"] = names
     return names
+
+
+def _phase_allowed_tests(ctx: Context) -> set[str]:
+    """Every frozen file a merged build's spec lists in ``may_modify_tests``
+    (``_merged_specs``). On a gate move ``frozen_files`` lets these differ
+    from ``main`` -- changed, never deleted or renamed (B04E, G2 finding 1)."""
+    paths: set[str] = set()
+    for header in _merged_specs(ctx):
+        paths |= set(header.may_modify_tests)
+    return paths
 
 
 def _lock_graph(parsed: dict) -> dict[str, set[str]]:

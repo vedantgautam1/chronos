@@ -1,0 +1,36 @@
+# T-e: the laundering demo. The only touchstone that runs in B20: it is arithmetic.
+# Pre-registered in B20.
+id: T-e
+world: null
+strategy: null
+run_window: null
+returns_file:
+  name: te_laundering_winner.json
+  sha256: "43472f4e3aff694473d5730bccfd285eb1a03736a3258acd2cfa5d834b759518"
+v1_outcome: >-
+  The deflated Sharpe of the 280-point sweep's winner was 0.5630 counted as one
+  try and 0.0542 at the honest N = 280. v1 asserted the first is larger than
+  the second and the second is below the 0.95 gate.
+v2_expectation:
+  verdict: NUMBERS_REPRODUCED
+  expected_numbers:
+    T: 4344
+    per_bar_sharpe: 0.0024061391952578497
+    sample_skewness: 0.7203182819604969
+    sample_kurtosis_raw: 16.842229132109118
+    V: 8.659587301602424e-05
+    dsr_n_1_0001: 0.563048882547666
+    dsr_n_280: 0.05423064441493044
+    tolerance: 1.0e-12
+  rationale: >-
+    The same two numbers as v1: 0.5630 counted as one try, 0.0542 at the honest
+    N = 280. The identical Sharpe reads as a 56% chance of skill when counted as
+    one try and 5% when the 280 tries that produced it are charged. This is
+    asserted now, to 1e-12, with B06's functions on v1's committed returns, with
+    the sample skewness and kurtosis passed in; leaving them at their defaults
+    gives a different value, which a second test checks.
+pinned_on: "2026-12-21 (B20); v1 values read 2026-11-16"
+source: >-
+  v1 src/chronos/moirai/calibration/touchstones.py: TE_V, TE_N_HONEST,
+  TE_N_NAIVE, TE_DSR_CONFIDENCE, TE_DSR_N1, TE_DSR_N280, and the fixture
+  fixtures/te_laundering_winner.json (copied byte for byte).

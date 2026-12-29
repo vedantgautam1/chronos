@@ -1,0 +1,50 @@
+# T-a2: a higher-frequency regime edge that trades often enough to clear breadth.
+# Pre-registered in B20. Nothing was run to write this file.
+id: T-a2
+world:
+  generator: generate_regime_frame
+  arguments:
+    bull_sharpe: 6.0
+    bear_sharpe: -6.0
+    half_life_days: 12
+    n_bars: 27312
+    seed: 271
+    start: "2019-12-11T00:00:00+00:00"
+  seed: 271
+  frame_window:
+    start: "2019-12-11T00:00:00+00:00"
+    end: "2023-01-22T00:00:00+00:00"
+strategy:
+  class: MACrossover
+  parameters:
+    fast: 72
+    slow: 288
+    fraction: "0.95"
+run_window:
+  start: "2020-01-01T00:00:00+00:00"
+  end: "2023-01-01T00:00:00+00:00"
+v1_outcome: >-
+  47 round trips, so breadth cleared. Edge gates 4.1, 4.3, 4.5, 4.6, 4.7 and 4.9
+  passed. Two failed: 4.4 (95th-percentile maximum drawdown 0.535 against a
+  ruin limit of 0.40 at 95% sizing) and 4.8 subperiod. v1 recorded the verdict
+  as PASS_DEFERRED and never asserted it in CI.
+v2_expectation:
+  verdict: PASS
+  must_pass:
+    - edge_check_when_sized_by_its_drawdown_budget
+  rationale: >-
+    PASS the edge check once the strategy is sized by its drawdown budget
+    (master doc section 6, acceptance test). v1 stopped this world at gate 4.4
+    because 95% sizing gave a maximum drawdown of 0.535 against a limit of
+    0.40; that gate judged the sizing choice, not the edge, and v2 retired it
+    as a reject gate (drawdown is now a sizing input). The edge itself passed
+    every v1 edge check. The sizing step belongs to build B50; this fixture
+    records what must hold when it exists. A failure of the edge check here,
+    after sizing, is a finding about the v2 checks and never a reason to
+    change the world, the seed or the strategy.
+pinned_on: "2026-12-21 (B20); v1 values read 2026-11-16"
+source: >-
+  v1 src/chronos/moirai/calibration/touchstones.py: TA2_FRAME_SEED,
+  TA2_BULL_SHARPE, TA2_BEAR_SHARPE, TA2_HALF_LIFE_DAYS, _TA2_SLOW, _TA2_FAST,
+  _TA2_MA_PARAMS, TA2_OBSERVED_GATES_PASSED, TA2_OBSERVED_FAILS, and the window
+  in build_t_a2.

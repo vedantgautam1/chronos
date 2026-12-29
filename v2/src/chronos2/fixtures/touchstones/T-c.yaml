@@ -1,0 +1,43 @@
+# T-c: a deliberate look-ahead (the same-bar-fill leak). Must be caught early.
+# Pre-registered in B20. Nothing was run to write this file.
+id: T-c
+world:
+  generator: generate_frame
+  arguments:
+    target_sharpe: 0.0
+    n_bars: 744
+    seed: 20260303
+    start: "2020-01-01T00:00:00+00:00"
+  seed: 20260303
+  frame_window:
+    start: "2020-01-01T00:00:00+00:00"
+    end: "2020-02-01T00:00:00+00:00"
+strategy:
+  class: MACrossover
+  parameters:
+    fast: 20
+    slow: 50
+    fraction: "0.95"
+  deliberate_same_bar_fill_leak: true
+run_window:
+  start: "2020-01-01T00:00:00+00:00"
+  end: "2020-02-01T00:00:00+00:00"
+v1_outcome: >-
+  NON_PROMOTABLE, terminal at stage 4.0: the engine's unsafe-fill warning
+  stopped it before any statistics ran.
+v2_expectation:
+  verdict: CAUGHT_BEFORE_EDGE_CHECK
+  must_fail_at:
+    - look_ahead_kit
+  rationale: >-
+    Caught by the look-ahead kit (B44); it never reaches the edge check
+    (V2-D49). The strategy fills orders at the very bar it just decided on,
+    which is look-ahead by construction, so the kit that guards no-look-ahead
+    must flag it before any statistic is computed. If the edge check ever
+    sees this candidate, the kit has a hole: that is a finding, and the
+    candidate is not made to pass or fail by changing it.
+pinned_on: "2026-12-21 (B20); v1 values read 2026-11-16"
+source: >-
+  v1 src/chronos/moirai/calibration/touchstones.py: _TC_FRAME_SEED, _TC_START,
+  _TC_END, _TC_FRACTION, TC_VERDICT, TC_CAUSE, and the unsafe_same_bar_fill
+  flag in build_t_c.

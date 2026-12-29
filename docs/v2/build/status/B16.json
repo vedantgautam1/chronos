@@ -1,0 +1,10 @@
+{
+  "build": "B16",
+  "state": "merged",
+  "ticks": 2,
+  "head": null,
+  "halt_reason": null,
+  "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-24 02:10 UTC: option (a), Spec change: Require full breakdowns for trade pricing, stress and profit or loss results, while allowing venue loading and standalone fee calculations.; spec amended by #203. The halt's reason was: The fee calculator must return a number in basis points, but the required test demands a full cost breakdown from every public function. Should the test apply only to trade pricing, stress calculations and profit or loss results?"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "multiplier": {
+    "value": "0.1",
+    "source": "https://www.interactivebrokers.ca/en/trading/coinbase-derivatives.php",
+    "read_on": "2026-11-16"
+  },
+  "commission": {
+    "value": "0.20",
+    "source": "https://www.interactivebrokers.ca/en/index.php?f=49560",
+    "read_on": "2026-11-16",
+    "unverified": true
+  },
+  "exchange_fee": {
+    "value": "0.10",
+    "source": "https://www.interactivebrokers.ca/en/trading/coinbase-derivatives.php",
+    "read_on": "2026-11-16",
+    "unverified": true
+  },
+  "regulatory_fee": {
+    "value": "0.01",
+    "source": "https://www.interactivebrokers.ca/en/trading/coinbase-derivatives.php",
+    "read_on": "2026-11-16",
+    "unverified": true
+  },
+  "funding": {
+    "value": "hourly",
+    "source": "https://www-marketing.coinbase.com/learn/futures/us-perpetual-style-futures-101",
+    "read_on": "2026-11-16"
+  }
+}

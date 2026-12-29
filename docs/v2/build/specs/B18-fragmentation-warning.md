@@ -17,6 +17,8 @@ may_modify_tests: []
 
 # B18 — Search-fragmentation warning
 
+*Amended 24 Dec 2026 (B05M), the founder's answer to B18's halt, option (a): "a word-valued setting overlaps when the two hypotheses share at least one value on it; number settings keep the lowest-to-highest rule." Rule 3 below now says so.*
+
 ## Why
 Honest counting has a hole: split one big search into several small "different" hypotheses and each faces an easier bar. On pure noise, 12 candidates counted together gave 1% false finds; split into families, 13%; one each, 28% [Certain — run, S12]. v1 already had the answer: look for sibling hypotheses and report the score at their combined count. It is a **warning**, not a gate (V2-D31), because deciding what counts as a sibling takes judgement.
 
@@ -28,7 +30,7 @@ Honest counting has a hole: split one big search into several small "different" 
 Two hypotheses are **siblings** when all four hold:
 1. same `strategy_class`;
 2. same set of grid axis names;
-3. on every axis, their value ranges overlap: `max(min_a, min_b) <= min(max_a, max_b)`;
+3. on every axis, their value ranges overlap: `max(min_a, min_b) <= min(max_a, max_b)` for an axis whose values are numbers; for an axis whose values are words (B10 allows them, e.g. `mode: ["fast", "slow"]`), they overlap when the two hypotheses share at least one value on it;
 4. registered within `fragmentation_window_days` of each other (90, read from the protected file through `core.protected`; this build doesn't change that file).
 
 A **lineage** is a hypothesis together with its **direct** siblings. That is what V2-D31 and V2-D34 say ("the hypothesis plus its V2-D31 siblings"); a sibling of a sibling that isn't itself a sibling is not in. `union_n` = the number of distinct `trial_key` values (B10) among the SEARCH trials of the lineage, so the same try filed under two hypotheses counts once.

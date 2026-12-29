@@ -8,14 +8,17 @@ to do next from a file it had not understood.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
 TICKS_FOR_SIZE = {"S": 2, "M": 3}  # BLUEPRINT 2.7; there is no L
-MODELS = ("opus", "sonnet")  # BLUEPRINT 2.8; never fable, never a local model
+MODELS = ("opus", "sonnet", "haiku")  # BLUEPRINT 2.8 (tier rule, B05K); never fable, never a local model
 WHO = ("loop", "founder")
+BUILDERS = ("claude", "codex")  # B05L: who writes the code; missing means claude
+FRONT_MATTER = re.compile(r"```ya?ml\n(.*?)\n```", re.DOTALL)
 CARD = "card"
 
 
@@ -34,6 +37,14 @@ class Entry:
     who: str | None = None
     spec: str | None = None
     ticks: int | None = None
+    builder: str = "claude"            # B05L
+    touches: tuple[str, ...] = ()      # the spec's front matter; read only with a spec_root
+    extra_ticks: int = 0               # B05W: ticks the founder granted past the size's default
+
+    @property
+    def allowed(self) -> int:
+        """B05W: the ticks this build may use: the size's default plus any granted."""
+        return (self.ticks or 0) + self.extra_ticks
 
     @property
     def is_card(self) -> bool:
@@ -154,6 +165,10 @@ def _entry(row: object, seen: set[str], spec_root: str | Path | None) -> Entry:
             f"not {ticks!r}"
         )
 
+    extra = row.get("extra_ticks", 0)  # B05W: granted by a spec change; absent means none
+    if "extra_ticks" in row and (not isinstance(extra, int) or isinstance(extra, bool) or extra < 1):
+        raise LadderError(f"{entry_id} has extra_ticks {extra!r}; it must be a whole number of 1 or more")
+
     spec = row.get("spec")
     if spec is None:
         raise LadderError(
@@ -164,4 +179,23 @@ def _entry(row: object, seen: set[str], spec_root: str | Path | None) -> Entry:
     if spec != CARD and spec_root is not None and not (Path(spec_root) / spec).is_file():
         raise LadderError(f"{entry_id}'s spec {spec} does not exist under {spec_root}")
 
-    return Entry(entry_id, str(row.get("title", "")), False, needs, size, model, who, spec, ticks)
+    builder = row.get("builder", "claude")
+    if builder not in BUILDERS:
+        raise LadderError(f"{entry_id} has builder {builder!r}; allowed are {', '.join(BUILDERS)}")
+    touches = _touches(entry_id, Path(spec_root) / spec) if spec != CARD and spec_root is not None else ()
+
+    return Entry(entry_id, str(row.get("title", "")), False, needs, size, model, who, spec, ticks,
+                 builder, touches, extra)
+
+
+def _touches(entry_id: str, spec: Path) -> tuple[str, ...]:
+    """The spec's ``touches`` list, from its front matter (B05L)."""
+    found = FRONT_MATTER.match(spec.read_text())
+    try:
+        front = yaml.safe_load(found.group(1)) if found else None
+    except yaml.YAMLError as exc:
+        raise LadderError(f"{entry_id}'s spec front matter is not valid YAML: {exc}") from exc
+    touches = (front or {}).get("touches") if isinstance(front, dict) else None
+    if not isinstance(touches, list) or not all(isinstance(t, str) for t in touches):
+        raise LadderError(f"{entry_id}'s spec {spec.name} has no 'touches' list in its front matter")
+    return tuple(touches)
