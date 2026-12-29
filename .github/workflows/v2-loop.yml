@@ -312,6 +312,20 @@ jobs:
                   "$FOUNDER" "$pr" "$build" "${head:0:7}" "$( [ -n "$minor" ] && printf '\n\nP2/P3 findings logged, not holding it:\n%s' "$minor")" "$run_url" "$head")
                 gh pr comment "$pr" --repo "$R" --body "$body"
                 log_step merge "squash-merged #$pr at ${head:0:7}" "revert the merge commit on v2-build" ;;
+              SPEC_MERGE)
+                # B04B: the founder's (a) on a spec change's alert. GitHub may still ask for their approval there.
+                if gh pr merge "$pr" --repo "$R" --squash --match-head-commit "$head"; then
+                  gh workflow run v2.yml --repo "$R" --ref v2-build
+                  gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+                  log_step spec-merge "squash-merged #$pr at ${head:0:7}" "revert the merge commit on v2-build"
+                else
+                  gh pr comment "$pr" --repo "$R" --body "$(printf '@%s I have your (a), but GitHub refused the merge: it wants your approval on this page, or something here changed. Approve and merge it here.\n\nRun: %s\n\n<!-- chronos-chain:spec-merge-refused:%s -->' "$FOUNDER" "$run_url" "$head")"
+                  log_step spec-merge-refused "the founder told on #$pr" "none needed"
+                fi ;;
+              SPEC_CLOSE)
+                gh pr close "$pr" --repo "$R" --comment "Closed on the founder's (b)."
+                gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+                log_step spec-close "closed #$pr" "reopen #$pr" ;;
               RESOLVE)
                 for id in $(jq -r '.threads[]' "$STEP"); do
                   # shellcheck disable=SC2016  # $id is GraphQL's variable, not the shell's

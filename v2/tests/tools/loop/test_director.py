@@ -839,14 +839,14 @@ def test_the_founders_letter_on_a_spec_alert_is_carried_out(letter, kind):
 def test_a_letter_on_a_spec_alert_counts_only_from_the_founder_after_the_alert():
     for bad in (said("a", login="mallory"), said("a", association="NONE"), said("a", at="2026-12-27T17:00:00Z"), said("c"),
                 said("a is fine")):
-        assert plan(facts(specs=(spec(answers=(bad,)),))) == []
-    assert plan(facts(specs=(spec(alerted_at="", answers=(said("a"),)),))) == [], "no alert for this head"
+        assert plan(facts(specs=(spec(answers=(bad,)),))) == ()
+    assert plan(facts(specs=(spec(alerted_at="", answers=(said("a"),)),))) == (), "no alert for this head"
     changed = spec(answers=(said("a"), said("b", at="2026-12-27T17:40:00Z")))
     assert [s.kind for s in plan(facts(specs=(changed,)))] == ["SPEC_CLOSE"], "the last one counts"
     refused = spec(answers=(said("a"),), notices=frozenset({f"spec-merge-refused:{HEAD}"}))
-    assert plan(facts(specs=(refused,))) == [], "told once, not tried for ever"
+    assert plan(facts(specs=(refused,))) == (), "told once, not tried for ever"
     red = facts(specs=(spec(answers=(said("a"),)),), base_green=False)
-    assert plan(red) == [] and any("#230" in w for w in chain._plan(red)[1])
+    assert plan(red) == () and any("#230" in w for w in chain._plan(red)[1])
 
 
 def test_a_spec_change_nobody_else_would_mention_is_told_to_the_founder_once():
@@ -859,8 +859,8 @@ def test_a_spec_change_nobody_else_would_mention_is_told_to_the_founder_once():
     assert [(s.kind, s.notice) for s in ready] == [("NOTIFY", "spec-ready")]
     for silent in (spec(**quiet, codex="running"), spec(alerted_at=""), spec(**quiet, codex="none", created_at="2026-12-27T17:50:00Z"),
                    spec(**quiet, notices=frozenset({f"spec-ready:{HEAD}"}))):
-        assert plan(facts(specs=(silent,), director=True)) == []
-    assert plan(facts(specs=(spec(**quiet),))) == [], "director off: as before"
+        assert plan(facts(specs=(silent,), director=True)) == ()
+    assert plan(facts(specs=(spec(**quiet),))) == (), "director off: as before"
 
 
 def test_the_loop_reads_a_spec_change_and_the_founders_reply_from_github(monkeypatch):

@@ -528,7 +528,7 @@ def summary(log: list[dict], now: datetime) -> str:
     parts = (
         ("Decided by the director", lines(("answer", "correct", "other-vendor", "dispatch"), lambda e:
             f"{e.get('build')}: {e['action']}{' (' + e['letter'] + ')' if e.get('letter') else ''}, because {why(e)}")),
-        ("Merged by the script", lines(("merge",), lambda e: str(e.get("item")))),
+        ("Merged by the script", lines(("merge", "spec-merge"), lambda e: str(e.get("item")))),
         ("Small findings logged", lines(("finding-logged",), lambda e: f"{e.get('item')}: {why(e)}")),
         ("Set aside", lines(("set-aside",), lambda e: f"{e.get('build')}: {why(e)}")),
         ("Waited for a usage limit", lines(("vendor-wait",), lambda e: f"{e.get('item')} until {e.get('until')}")),
@@ -950,22 +950,19 @@ def spec_items(repo_name: str) -> list[dict]:
     """A halt answer's spec change whose review didn't answer "no": the founder's, with a recommendation."""
     out = []
     for pr in chain._items(repo_name, "pulls?state=open&base=v2-build&per_page=100"):
-        ref = re.fullmatch(r"spec/(b\d+[a-z]?)-answer-[a-z]-[0-9a-f]{7}", pr["head"].get("ref") or "")
+        ref = chain.SPEC_ANSWER_REF.fullmatch(pr["head"].get("ref") or "")
         if not ref or (pr["head"].get("repo") or {}).get("full_name") != repo_name:
             continue
         head, number = pr["head"]["sha"], pr["number"]
-        bodies = [c["body"] for c in chain._items(repo_name, f"issues/{number}/comments?per_page=100") if c["user"]["login"] in chain.CODEX]
-        if chain.codex_state(bodies, head) != "completed":
+        state, review = chain.spec_review(repo_name, number, head, chain._items(repo_name, f"issues/{number}/comments?per_page=100"))
+        if state != "completed":
             continue
-        reviews = [r.get("body") or "" for r in chain._items(repo_name, f"pulls/{number}/reviews?per_page=100")
-                   if (r.get("user") or {}).get("login") in chain.CODEX and r.get("commit_id") == head]
-        answer = chain.codex_easier(reviews, bodies, head)
         files = chain.changed_files(repo_name, number)
         item = {"id": f"spec:{number}:{head}", "kind": "spec", "build": ref.group(1).upper(), "pr": number, "head": head,
                 "url": pr["html_url"], "what": f"A spec change: {pr['title']}", "options": {"a": "Merge it.", "b": "Close it."},
                 "paths": list(files or ()), "touches": [], "facts": [str(pr.get("body") or "")[:3000]],
-                "review": "\n".join(reviews) or f"Easier to pass: {answer}" if answer else "\n".join(reviews)}
-        if script_level(item).n == 3:  # "no" and no hard path: B04C's merge rule, not an item
+                "review": review}
+        if script_level(item).n == 3:  # "no" and no hard path: chain.py's spec-ready notice, not an item
             out.append(item)
     return out
 
@@ -1211,7 +1208,7 @@ def save_plan(plan: Mapping, posted: Mapping[str, str], have: Mapping[str, dict]
                             options, None, link, now, aid=aid))
     seen = {**have, **{x["id"]: x for x in lines}}
     for a in plan.get("answers") or []:
-        aid = alert_id("halt", a["build"], a["head"])
+        aid = alert_id(a.get("kind", "halt"), a["build"], a["head"])
         if aid in seen and (seen[aid].get("answer") or {}).get("at") != a["at"]:
             lines.append(answered(aid, a["letter"], a["at"], a["link"]))
     for w in plan.get("waits") or []:

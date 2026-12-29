@@ -128,7 +128,7 @@ REQUIRED_CHECKS = (
 )
 CODEX = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
 NOTICE_AUTHOR = "github-actions[bot]"
-STEP_KINDS = ("NONE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR", "RECORD",
+STEP_KINDS = ("NONE", "SPEC_MERGE", "SPEC_CLOSE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR", "RECORD",
               "RESOLVE", "RERUN", "WAKE")  # B04A: resolve settled threads; re-run a flaky check once per
 # head; WAKE: run v2 on v2-build when its head has no v2 run (a merge made with GITHUB_TOKEN starts none)
 MERGEABLE_SIZES = ("S", "M")
@@ -159,6 +159,8 @@ ONE_LETTER = re.compile(r"(?:\(([a-z])\)|([a-z]))\.?", re.IGNORECASE)
 DIRECTOR_ANSWER = re.compile(r"<!-- chronos-director:answer:([a-z]):([0-9a-f]{40}) -->")
 DIRECTOR_HANDOFF = re.compile(r"<!-- chronos-director:handoff:([a-z]):(claude|codex):([0-9a-f]{40}) -->")
 DIRECTOR_ALERT = re.compile(r"<!-- chronos-director:alert:[0-9a-f]{40}:([0-9a-f]{40}) -->")
+SPEC_ANSWER_REF = re.compile(r"spec/(b\d+[a-z]?)-answer-[a-z]-[0-9a-f]{7}")
+SPEC_REVIEW_HOURS = 1              # B04B: a spec change Codex hasn't started on by then is told to the founder
 DIRECTOR_GRACE_HOURS = 6           # a halt the director leaves this long goes to the founder
 RERUN_WORKFLOWS = ("v2-agent-build.yml", "v2-record-merge.yml", "v2-director.yml")  # v2-loop's: the director's run
 RERUN_HOURS = 24                   # a failed run older than this is history
@@ -231,6 +233,21 @@ class Merged:
 
 
 @dataclass(frozen=True)
+class SpecPull:
+    """B04B: an open spec change that answers a halt (``spec/<id>-answer-<letter>-<head7>``)."""
+    number: int
+    build: str
+    head: str
+    url: str = ""
+    created_at: str = ""
+    codex: str = "none"                # its review of this head: none | running | completed
+    level: int = 3                     # the level script's, with that review's "Easier to pass" answer
+    alerted_at: str = ""               # when the director alerted the founder about this head
+    answers: tuple[dict, ...] = ()     # comments that may answer that alert, as Pull.answers
+    notices: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class Facts:
     halt_open: bool
     agent_build_active: bool
@@ -254,6 +271,7 @@ class Facts:
     director: bool = False             # B04B: DIRECTOR is exactly "on"
     claude_until: str | None = None    # B04B: Claude's usage limit resets then: no Claude dispatch before it
     failed_runs: tuple[dict, ...] = ()  # B04B: automation runs whose newest run failed (failed_runs())
+    specs: tuple[SpecPull, ...] = ()   # B04B: open spec changes that answer a halt
     base_rerun: str | None = None      # B04B: v2's failed run on v2-build's head, if a transient line explains it
 
 
@@ -371,6 +389,46 @@ def _letter(p: Pull, facts: Facts) -> tuple[str | None, str | None]:
     return letter, "director" if letter else None
 
 
+def spec_letter(s: SpecPull, owner: str) -> tuple[str | None, dict | None]:
+    """B04B: (a, merge it, or b, close it; the comment): the founder's last reply to the alert on this head."""
+    for c in sorted(s.answers, key=lambda c: c.get("created_at") or "", reverse=True):
+        body = (c.get("body") or "").strip()
+        found, short = ANSWER.fullmatch(body), ONE_LETTER.fullmatch(body)
+        said = (found.group(1) if found else (short.group(1) or short.group(2)) if short else "").lower()
+        if (said in ("a", "b") and c.get("login") == owner and c.get("association") == "OWNER"
+                and s.alerted_at and (c.get("created_at") or "") > s.alerted_at):
+            return said, c
+    return None, None
+
+
+def _for_spec(s: SpecPull, facts: Facts) -> Step | None:
+    """B04B: carry out the founder's letter on a spec change; with the director on, tell the founder once of one
+    that nobody else would mention: never reviewed, or reviewed and not level 3 (merging those is B04C's)."""
+    step = {"build": s.build, "pr": s.number, "head": s.head}
+    letter, _ = spec_letter(s, facts.owner)
+    if letter == "a":
+        if f"spec-merge-refused:{s.head}" in s.notices:
+            return None
+        return Step("SPEC_MERGE", **step, letter="a", by="founder", level=3, reason=f"the founder answered (a): merge #{s.number}")
+    if letter == "b":
+        return Step("SPEC_CLOSE", **step, letter="b", by="founder", level=3, reason=f"the founder answered (b): close #{s.number}")
+    if not facts.director or s.alerted_at:
+        return None
+    if s.codex == "completed" and s.level < 3:
+        kind, why = "spec-ready", "reviewed, and nothing merges it by itself yet"
+        text = f"Codex has reviewed the spec change for {s.build} (#{s.number}). Merge or close it on GitHub; {s.build} waits for it."
+    elif s.codex == "none" and facts.now is not None and s.created_at and (
+            facts.now - datetime.fromisoformat(s.created_at) >= timedelta(hours=SPEC_REVIEW_HOURS)):
+        kind, why = "spec-unreviewed", "Codex hasn't started its review"
+        text = (f"Codex hasn't reviewed the spec change for {s.build} (#{s.number}), and only you can ask it to. "
+                f"{s.build} waits for it.")
+    else:
+        return None
+    if f"{kind}:{s.head}" in s.notices:
+        return None
+    return Step("NOTIFY", **step, notice=kind, level=2, reason=f"#{s.number}: {why}", text=f"@{facts.owner} {text}")
+
+
 def _waits_for_ladder(p: Pull, facts: Facts) -> bool:
     """B04B: the founder said yes to the other builder, and the ladder still names the old one."""
     letter, by = _letter(p, facts)
@@ -384,6 +442,11 @@ def founder_answers(facts: Facts) -> list[dict]:
         comment, letter, _ = _founder_answer(p, facts.owner)
         if comment:
             out.append({"build": p.build, "head": p.head, "letter": letter,
+                        "at": comment.get("created_at"), "link": comment.get("url")})
+    for s in facts.specs:
+        letter, comment = spec_letter(s, facts.owner)
+        if comment:
+            out.append({"kind": "spec", "build": s.build, "head": s.head, "letter": letter,
                         "at": comment.get("created_at"), "link": comment.get("url")})
     return out
 
@@ -788,6 +851,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
     if record is not None:
         steps.append(record)
     steps += _loop_notices(facts)
+    steps += [s for s in (_for_spec(x, facts) for x in facts.specs) if s is not None]
     claude_in_flight = False
     by_pr = {p.number: p for p in facts.pulls}
     for p in facts.pulls:
@@ -850,7 +914,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
                 waits.append(f"{who}: {s.mode} waits; one v2-agent-build dispatch per run")
                 continue
             dispatched = True
-        if s.kind == "MERGE":
+        if s.kind in ("MERGE", "SPEC_MERGE"):
             why = ("v2-build's checks are red or not finished" if not facts.base_green else
                    "one merge per run; the next waits for v2-build's checks" if merged else None)
             if why:
@@ -1068,6 +1132,45 @@ def handoff_of(comments: list[dict], head: str) -> tuple[str, str] | None:
     return found[-1] if found else None
 
 
+def replies(comments: list[dict]) -> tuple[dict, ...]:
+    """Every comment that may be an answer: ``/answer …``, or one letter alone. Who may answer is checked later."""
+    return tuple(
+        {"login": c["user"]["login"], "association": c.get("author_association"),
+         "body": c["body"], "created_at": c["created_at"], "url": c.get("html_url")}
+        for c in comments if (c.get("body") or "").lstrip().lower().startswith("/answer")
+        or ONE_LETTER.fullmatch((c.get("body") or "").strip()))
+
+
+def spec_review(repo: str, number: int, head: str, comments: list[dict]) -> tuple[str, str]:
+    """B04B: (Codex's review state on a spec change's ``head``, that review's text with its "Easier to pass" line)."""
+    bodies = [c["body"] for c in comments if c["user"]["login"] in CODEX]
+    state = codex_state(bodies, head)
+    if state != "completed":
+        return state, ""
+    reviews = [r.get("body") or "" for r in _items(repo, f"pulls/{number}/reviews?per_page=100")
+               if (r.get("user") or {}).get("login") in CODEX and r.get("commit_id") == head]
+    answer = codex_easier(reviews, bodies, head)
+    return state, "\n".join(reviews) or (f"Easier to pass: {answer}" if answer else "")
+
+
+def spec_pulls(repo: str, open_pulls: list[dict]) -> tuple[SpecPull, ...]:
+    """B04B: this repository's open spec changes that answer a halt, with the founder's replies on them."""
+    out = []
+    for pr in open_pulls:
+        ref = SPEC_ANSWER_REF.fullmatch(pr["head"].get("ref") or "")
+        if not ref or (pr["head"].get("repo") or {}).get("full_name") != repo:
+            continue
+        number, head = pr["number"], pr["head"]["sha"]
+        comments = _items(repo, f"issues/{number}/comments?per_page=100")
+        state, review = spec_review(repo, number, head, comments)
+        level = levels.level_of({"kind": "spec", "paths": changed_files(repo, number) or (), "review": review}).n
+        out.append(SpecPull(
+            number=number, build=ref.group(1).upper(), head=head, url=pr.get("html_url", ""), created_at=pr.get("created_at") or "",
+            codex=state, level=level, alerted_at=director_marks(comments, head)[1], answers=replies(comments),
+            notices=notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR])))
+    return tuple(out)
+
+
 def codex_easier(reviews: list[str], comments: list[str], head: str) -> str | None:
     """B04B: Codex's "Easier to pass" answer for ``head``: from its reviews of it, or, when it
     found nothing and so posted none, from its summary comment about it (seen on #226)."""
@@ -1266,11 +1369,7 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     comments = _items(repo, f"issues/{number}/comments?per_page=100")
     by = {c: [x for x in comments if x["user"]["login"] in c] for c in (CODEX, (NOTICE_AUTHOR,))}
     nodes = review_threads(repo, number)
-    answers = tuple(
-        {"login": c["user"]["login"], "association": c.get("author_association"),
-         "body": c["body"], "created_at": c["created_at"], "url": c.get("html_url")}
-        for c in comments if (c.get("body") or "").lstrip().lower().startswith("/answer")
-        or ONE_LETTER.fullmatch((c.get("body") or "").strip()))
+    answers = replies(comments)
     marks, alerted_at = director_marks(comments, head)
     options = tuple(str(o) for o in status.get("halt_options") or ())
     inline = _items(repo, f"pulls/{number}/comments?per_page=100") if auto_merge else []
@@ -1498,7 +1597,7 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
                  merged=merged, record_run_active=record_active, now=now,
                  base_green=green, base_head=base_head, base_run=base_run, base_red=base_red, loop_notices=loop_issue_notices(repo),
                  alerts=_alerts_in(log, now), parked_next=tuple(sorted(held)),
-                 director=director, claude_until=until, failed_runs=failed,
+                 director=director, specs=spec_pulls(repo, open_pulls), claude_until=until, failed_runs=failed,
                  base_rerun=base_transient(repo, base_head, log) if base_red else None)
 
 
