@@ -31,6 +31,8 @@ adds_dependencies: []
 
 # B04E — G2's move of `main` passes its own check
 
+> **29 Dec, the founder's approved deviation:** Deliver 4, 5 and 6 (V2-D68's list and its test rows) were not built here. They moved to B04G, after B04F lets `earlier-tests` accept a renamed test case. B04E merged without them (#235).
+
 *The founder's decisions on the G2 write-up, 27 Dec: O-29 option (a) (V2-D65) and O-31 option (a) (V2-D68), "in O-29 if the size limit allows"; "keep O-29 as small as possible". Files touched: 11, four of them only put back. Amended 29 Dec: `test_chain_merge.py` added after the build halted on it at step 3.*
 
 ## Why
