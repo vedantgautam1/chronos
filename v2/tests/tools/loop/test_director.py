@@ -684,7 +684,8 @@ def test_only_the_loops_own_account_can_write_the_directors_marker():
 
 
 def test_a_halts_level_is_its_options_paths():
-    touches = ("v2/src/chronos2/stats/**", "v2/config/protected/edge_check.yaml")
+    # An ordinary folder: stats/, costs/, mnemosyne/ and the fee files join the list with V2-D68 (B04G).
+    touches = ("v2/src/chronos2/oceanus/loaders/**", "v2/config/protected/edge_check.yaml")
     assert chain.halt_level(("Carry on.", "Review: as it is."), touches) == 2
     assert chain.halt_level(("Carry on.", "Spec change: x."), touches) == 3
     assert chain.halt_level(("Spec change: x.",), touches[:1]) == 2

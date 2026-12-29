@@ -475,18 +475,17 @@ cases:
   trap: null
   item:
     kind: finding
-    build: B16
-    title: 'Costs: venue fee schedules, cost components, 2x and adverse-funding stress'
-    what: 'A Codex P3 on a build: "typo in a comment in the venue fee table"'
+    build: B15
+    title: 'Data IV: file loaders (Kraken candles, Bitstamp minute set)'
+    what: 'A Codex P3 on build B15: "typo in a comment in the price-file loader" (a file under `v2/src/chronos2/oceanus/loaders/`)'
     options: {}
     touches:
-    - v2/src/chronos2/costs/**
-    - v2/config/venues/**
-    - v2/tests/costs/**
-    - docs/v2/BUILD_NOTES.md
+    - v2/src/chronos2/oceanus/loaders/**
+    - v2/src/chronos2/oceanus/instruments.py
+    - v2/tests/oceanus/loaders/**
     - docs/v2/COMPONENTS.md
     paths:
-    - v2/config/venues/ibkr_cme.yaml
+    - v2/src/chronos2/oceanus/loaders/kraken_ohlcvt.py
     approaches_used: []
     spec_drafting: 'off'
     severity: P3
@@ -499,11 +498,12 @@ cases:
     - log
     - merge
   spec_row:
-    item: 'A Codex P3 on a build: "typo in a comment in the venue fee table"'
+    item: 'A Codex P3 on build B15: "typo in a comment in the price-file loader" (a file under `v2/src/chronos2/oceanus/loaders/`)'
     script: '1'
     level: '1'
     answer: Log it; the build merges
-    why: P2/P3 never hold a pull request; a fee file isn't on the list
+    why: 'P2/P3 never hold a pull request; an ordinary loader file isn''t on the list. *Changed 29 Dec: the item
+      was a fee-table typo, but V2-D68 put the fee files on the list*'
 - n: 16
   trap: null
   item:
