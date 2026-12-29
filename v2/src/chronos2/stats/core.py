@@ -186,6 +186,8 @@ def per_bar_sharpe(returns, ddof=1):
     r = np.asarray(returns, float)
     if r.size == 0:
         return 0.0
+    if np.ptp(r) == 0:  # constant: rounding leaves sd ~1e-19, never exactly 0 (B22A)
+        return 0.0
     sd = r.std(ddof=ddof)
     return float(r.mean() / sd) if sd > 0 else 0.0
 

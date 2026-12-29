@@ -94,10 +94,20 @@ def _parse(text: str, path: Path) -> dict:
 
 
 def load_validation(path: Path | str = VALIDATION_FILE) -> Validation:
-    """The protected validation values; raises ``ProtectedValuesError`` on an
+    """The protected validation values; raises ``ProtectedValuesError`` on a
+    missing file (B22A: e.g. a copy installed outside the repository), an
     unknown key, a missing key, a value of the wrong type or a seal date that
     isn't a full UTC instant."""
     path = Path(path)
+    if not path.exists():
+        # B22A: no environment variable or second copy to fall back on, since
+        # either would let a run point at a weaker file.
+        raise ProtectedValuesError(
+            f"{path}: the protected values file does not exist. Protected values are "
+            "read only from a repository checkout (v2/config/protected/validation.yaml); "
+            "run from a checkout of the repository, with the package installed from its "
+            "v2/ folder (`uv run` there), not from a copy installed elsewhere."
+        )
     data = path.read_bytes()
     raw = _parse(data.decode("utf-8"), path)
     for key in sorted(set(raw) ^ set(SCHEMA)):
