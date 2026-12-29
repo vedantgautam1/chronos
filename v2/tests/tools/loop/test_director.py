@@ -909,6 +909,69 @@ def test_v2_loop_carries_out_the_letter_with_a_stand_in_for_github(tmp_path, let
         assert (f"chronos-chain:spec-merge-refused:{HEAD}" in said_) == refuses and ("Approve" in said_) == refuses
 
 
+def test_a_refused_check_rerun_is_marked_used_and_the_rest_of_the_plan_goes_on(tmp_path):
+    """The same fault on a pull request's own check: the refusal stopped the whole plan, and was tried again for ever."""
+    script = next(s for s in workflow("v2-loop.yml")["jobs"]["chain"]["steps"] if s.get("name") == "Carry out the plan")["run"]
+    calls, bin_dir = tmp_path / "calls", tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in ("gh", "uv", "git", "python3"):
+        (bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\ncase "$*" in "run rerun"*) exit 1;; '
+                                    f'*sys.executable*) echo "{bin_dir}/python3";; esac\nexit 0\n')
+        (bin_dir / name).chmod(0o755)
+    (tmp_path / "v2/tools/loop").mkdir(parents=True)
+    for name in ("branch_ops.py", "lock.py", "levels.py", "level3.yaml"):
+        (tmp_path / "v2/tools/loop" / name).write_text("")
+    red = {**GREEN, next(iter(GREEN)): "fail"}
+    steps = plan(facts(pull(checks=red, flaky=((next(iter(GREEN)), "9"),)))) + plan(facts(pull(number=8, codex="none", asked_since_head=False)))
+    assert [s.kind for s in steps] == ["RERUN", "REQUEST_REVIEW"]
+    (tmp_path / "plan.json").write_text(json.dumps({"steps": [s.as_dict() for s in steps]}))
+    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "PLAN": str(tmp_path / "plan.json"), "STEP": str(tmp_path / "s.json"),
+           "RUNNER_TEMP": str(tmp_path), "GITHUB_REPOSITORY": "o/r", "GITHUB_SERVER_URL": "https://github.com",
+           "GITHUB_RUN_ID": "1", "FOUNDER": OWNER, "SESSION": "s", "PUSH_TOKEN": "t", "GH_TOKEN": "t"}
+    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, cwd=tmp_path, check=False)
+    assert done.returncode == 0, done.stderr
+    text = calls.read_text()
+    assert f"chronos-chain:rerun:{HEAD}" in text and "refused" in text and "Re-ran a check once" not in text
+    assert "pr ready 8" in text, "the next step still ran"
+
+
+def test_a_clear_after_a_spec_change_names_whose_answer_it_was():
+    both = {"spec_pr": 230, "spec_pr_state": "merged", "director_answers": ({"letter": "b", "head": HEAD},)}
+    step = plan(facts(halted(**both), director=True))[0]
+    assert (step.kind, step.by) == ("CLEAR", "director") and "the director" in step.reason
+    theirs = plan(facts(halted(**both, answers=(said("/answer b"),)), director=True))[0]
+    log = [{"actor": "director", "build": "B15", "action": "answer", "approach": 1},
+           {"action": "status-CLEAR", "item": "B15 #7", "reasons": [theirs.reason]}]
+    assert d.carried_out(log, 0) == "founder" and d.approaches_used(log, "B15", "claude") == []
+
+
+def test_a_builder_switch_written_as_a_spec_change_needs_no_second_one():
+    done = halted(alerted_at="2026-12-27T17:10:00Z", answers=(said("b"),), builder="codex", handoff=("b", "codex"),
+                  options=("Carry on.", "Spec change: the other vendor builds it."))
+    assert [(s.kind, s.letter) for s in plan(facts(done, director=True))] == [("CLEAR", "b")]
+
+
+def test_a_correction_left_half_done_is_written_again_in_its_own_place():
+    """The option was pushed and the comment then failed: the letter alone has no words to carry out."""
+    item = d.prepare({"id": "x", "kind": "halt", "build": "B30", "what": "Which?", "options": {"a": "A.", "b": "B.", "c": d.CORRECTION},
+                      "paths": [], "touches": [], "spec_text": SPEC.format(more=""), "spec": "docs/v2/build/specs/B30-x.md"})
+    assert "exact words" in d.check(item, decision(item, letter="c"))
+    again = decision(item, action="correct", edits=[{"old": "`trial_ids()`", "new": "`trial_keys()`"}])
+    assert d.check(item, again) is None and d.correction_letter(item["options"]) == "c"
+
+
+def test_the_gate_list_is_rewritten_even_when_the_director_had_nothing_to_decide(tmp_path, monkeypatch):
+    """What became of an answer is known only after the loop acts, when no item is open any more."""
+    wrote = []
+    monkeypatch.setattr(d, "_gatelist", lambda args: wrote.append(1))
+    monkeypatch.setattr(d, "read_all_log", lambda *a, **k: [])
+    monkeypatch.setattr(d, "latest_alerts", lambda *a, **k: {})
+    monkeypatch.setattr(chain, "failed_runs", lambda *a, **k: ())
+    out = tmp_path / "asked.json"
+    assert d.main(["act", "--director", "on", "--repo", str(tmp_path), "--items", str(tmp_path / "none.json"), "--out", str(out)]) == 0
+    assert wrote == [1]
+
+
 def test_a_level_3_halt_pauses_only_its_build_and_the_founders_letter_clears_it():
     told = halted(halt_level=3, notices=frozenset({f"halted:{HEAD}"}), alerted_at="2026-12-27T17:10:00Z")
     assert [s.build for s in plan(facts(told, director=True, next_kind="START_BUILD", next_id="B18"))] == ["B18"]
