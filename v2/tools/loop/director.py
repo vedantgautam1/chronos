@@ -23,6 +23,7 @@ that branch is rewritten from the decision log. Nothing there is ever force-push
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -74,6 +75,10 @@ TOPICS = (("stats", "statistics"), ("costs", "costs"), ("moirai", "validation"),
 TOPIC_NAMES = ("statistics", "costs", "validation", "risk", "architecture")
 PLAN_REF = re.compile(r"V2-D\d+|§\s?9")
 MAX_CORRECTION = 20
+MAX_OPTIONS = 3  # AGENTS.md: a halt never has more
+# What a halt's option says for a small correction. Its exact words sit in the comment beside it (edits_marker), and
+# v2-agent-build's amend-spec job reads them there: an option may hold no code, backticks or paths, and 25 words.
+CORRECTION = "Spec change: make the small correction the director wrote out, and nothing else."
 DRAFTS = ("spec", "pull")  # already written and asking to be merged: a level 3 proposal in one is the founder's
 LEVEL3_RUNS = 3  # the founder's rule of 27 Dec: every level 3 exam case this many times, one miss in any run fails
 REPORT_WORDS = 3000
@@ -193,6 +198,16 @@ def apply_edits(text: str, edits) -> str:
     return text
 
 
+def correction_letter(options: Mapping[str, str]) -> str:
+    """Where a small correction goes: its own earlier place, or right after the last option."""
+    return next((x for x, o in options.items() if o == CORRECTION), chr(ord("a") + len(options)))
+
+
+def edits_marker(letter: str, head: str, edits: list[dict]) -> str:
+    """A correction's exact words, hidden in the director's comment; base64, so no text can end the comment early."""
+    return f"<!-- chronos-director:edits:{letter}:{head}:{base64.b64encode(json.dumps(edits).encode()).decode()} -->"
+
+
 def _words(option: str) -> str:
     for label in (branch_ops.SPEC_CHANGE, branch_ops.REVIEW):
         option = option.removeprefix(label)
@@ -264,6 +279,15 @@ def check(item: Mapping, decision: object) -> str | None:
             return "a relabelled option must keep its words and change only its label"
         if branch_ops.halt_option_problems([relabel]):
             return "the relabelled option is malformed: " + branch_ops.halt_option_problems([relabel])[0]
+    if action == "answer" and options[letter] == CORRECTION:
+        return "a correction is made with its exact words, not by its letter"
+    if action == "correct" and ord(correction_letter(options)) - ord("a") >= MAX_OPTIONS:
+        return "the halt already has three options, the most it may have, so there is no room for a correction"
+    new_option = CORRECTION if action == "correct" else relabel
+    if item["kind"] == "halt" and new_option:  # chain.py judges the halt again with this option on it
+        hard = chain.halt_hard([new_option], item.get("touches") or ())
+        if hard:
+            return f"level 3, the founder's: {'; '.join(hard)}"
     if action == "redraft" and drafting(item.get("spec_drafting")) == "off":
         return "SPEC_DRAFTING is off: no redraft; set the build aside"
     problem = _approach_problem(item, decision)
@@ -677,10 +701,10 @@ def _refuse(item: Mapping, why: str, hands: Hands, owner: str, model: str, now: 
           what=None)
 
 
-def _answer(item: Mapping, hands: Hands, letter: str, head: str, reason: str) -> str:
+def _answer(item: Mapping, hands: Hands, letter: str, head: str, reason: str, marker: str = "") -> str:
     text = (f"The director answered ({letter}): {_plain(reason, 60)}\n\n"
             f"A level 2 decision (V2-D57), not the founder's. The founder's own answer replaces it.")
-    return _post(hands, item, f"{text}\n\n<!-- chronos-director:answer:{letter}:{head} -->")
+    return _post(hands, item, f"{text}\n\n<!-- chronos-director:answer:{letter}:{head} -->{marker}")
 
 
 def _tell(item: Mapping, hands: Hands, text: str, now: datetime) -> str:
@@ -700,18 +724,19 @@ def _carry_out(item: Mapping, d: Mapping, hands: Hands, *, owner: str, model: st
         alert(item, hands, level3=d["level3"], letter=letter, why=reason, what=d.get("what"), owner=owner, model=model,
               now=now, injected=d.get("injected"))
     elif action in ("answer", "correct"):
-        head, option = item.get("head") or "", item["options"].get(letter or "", "")
+        head, option, marker = item.get("head") or "", item["options"].get(letter or "", ""), ""
         if action == "correct":
-            letter = more["letter"] = chr(ord("a") + len(item["options"]))
-            edits = "; ".join(f"replace {e['old']!r} with {e['new']!r}" for e in d["edits"])
-            option = f"{branch_ops.SPEC_CHANGE}a small correction and nothing else: {edits}"
+            letter, option = correction_letter(item["options"]), CORRECTION
+            edits = scrub([{"old": e["old"], "new": e["new"]} for e in d["edits"]], os.environ)[0]
+            more = {**more, "letter": letter, "edits": edits}
             head = hands.relabel(item, letter, option)
+            marker = "\n" + edits_marker(letter, head, edits)
         elif d.get("relabel"):
             option = d["relabel"]
             head = hands.relabel(item, letter, option)
         if option.startswith(branch_ops.REVIEW):
             more["approach"] = None  # it goes to review as it stands: no retry
-        link = _answer(item, hands, letter, head, reason)
+        link = _answer(item, hands, letter, head, reason, marker)
         hands.log(_entry(item, action, reason, model, made=link, option=option, **more,
                          undo="delete the marker comment before the next loop run; after it, set the status back to halted"))
         hands.run_workflow("v2-loop.yml")
