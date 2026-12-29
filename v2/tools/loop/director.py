@@ -391,7 +391,8 @@ def alert_text(item: Mapping, level3: str, letter: str | None, why: str, what: s
     lines += [f"({x}) {t}" for x, t in texts.items()] or ["The builder gave no option to choose from."]
     if letter:
         lines += ["", f"I recommend ({letter}) because {_sentence(_plain(why, 20))}"]
-    return "\n".join([*lines, "", "Reply with one letter."]), said, texts
+    end = "Reply with one letter." if options else "No letter will answer this one: tell a session what you want done."
+    return "\n".join([*lines, "", end]), said, texts
 
 
 def plan_text(item: Mapping, decision: Mapping, owner: str) -> tuple[str, str]:
@@ -551,7 +552,12 @@ def gates_before(rows: list[dict]) -> dict[str, str]:
 
 def gate_list(log: list[dict], gates: Mapping[str, str]) -> str:
     """GATE_LIST.md: the director's decisions by gate, newest first."""
-    kept = [e for e in log if e.get("actor") == "director" and e.get("topic") and e.get("gate") and e.get("action") in DECISIONS]
+    kept = []
+    for i, e in enumerate(log):
+        if e.get("actor") == "director" and e.get("topic") and e.get("gate") and e.get("action") in DECISIONS:
+            did = carried_out(log, i) if e["action"] in ("answer", "correct") else "director"
+            if did != "founder":  # the founder's own answer replaced it: not the director's decision any more
+                kept.append({**e, "waits": did is None})
     groups: dict[str, list[dict]] = {}
     for e in sorted(kept, key=lambda e: e["at"], reverse=True):
         groups.setdefault(gates.get(e.get("build"), "a later gate"), []).append(e)
@@ -563,7 +569,8 @@ def gate_list(log: list[dict], gates: Mapping[str, str]) -> str:
         for e in groups[name]:
             g = {f: " ".join(str(e["gate"].get(f) or "").split()) for f in GATE_FIELDS}
             out += ["", f"### {e.get('build')}: {g['decided']}", "", f"- When: {e['at'][:16].replace('T', ' ')} UTC; {e['topic']}",
-                    f"- Why: {g['why']}", f"- The alternatives: {g['alternatives']}", f"- How to undo it: {g['undo']}"]
+                    f"- Why: {g['why']}", f"- The alternatives: {g['alternatives']}", f"- How to undo it: {g['undo']}",
+                    *(["- State: not carried out yet, or its halt changed first"] if e["waits"] else [])]
     return "\n".join(out) + "\n"
 
 
@@ -707,10 +714,10 @@ def _answer(item: Mapping, hands: Hands, letter: str, head: str, reason: str, ma
     return _post(hands, item, f"{text}\n\n<!-- chronos-director:answer:{letter}:{head} -->{marker}")
 
 
-def _tell(item: Mapping, hands: Hands, text: str, now: datetime) -> str:
-    aid = alert_id("set-aside", item.get("build"), item.get("head"))
+def _tell(item: Mapping, hands: Hands, text: str, now: datetime, kind: str = "set-aside") -> str:
+    aid = alert_id(kind, item.get("build"), item.get("head") or item["id"])
     link = _post(hands, item, text + _markers(item, aid))
-    hands.save([record("2", item.get("build"), item.get("head"), "set-aside", text, {}, None, link, now)])
+    hands.save([record("2", item.get("build"), item.get("head"), kind, text, {}, None, link, now, aid=aid)])
     return link
 
 
@@ -762,9 +769,12 @@ def _carry_out(item: Mapping, d: Mapping, hands: Hands, *, owner: str, model: st
         link = _post(hands, item, body + _markers(item, alert_id("result", item.get("build"), item.get("head"))))
         hands.save([record("plan", item.get("build"), item.get("head"), "result", said, {}, None, link, now)])
         hands.log(_entry(item, action, said, model, made=link, undo="none needed: nothing was changed"))
+    elif action == "dispatch" and item.get("builder") != "claude":  # nothing on GitHub can start a Codex round
+        text = (f"@{owner} Codex is idle: {item['build']} can start and hasn't. {_sentence(_plain(reason, 40))} Only its runner on "
+                "the server can start it, so please check that the server is running. Everything else carries on.")
+        hands.log(_entry(item, "told-idle", reason, model, made=_tell(item, hands, text, now, "idle"), undo="none needed", **more))
     elif action == "dispatch":
-        fields = {"build": item["build"], "mode": "build"} if item.get("builder") == "claude" else {}
-        hands.run_workflow("v2-agent-build.yml" if fields else "v2-loop.yml", **fields)
+        hands.run_workflow("v2-agent-build.yml", build=item["build"], mode="build")
         hands.log(_entry(item, action, reason, model, made="a run was dispatched", undo="cancel the run", **more))
     else:  # none, log, merge, wake: only the loop's own script acts
         if action != "none":
@@ -1144,8 +1154,7 @@ def _act_command(args) -> int:
     log = read_all_log(args.repo)
     rerun_loop(chain.failed_runs(args.github_repo, now, log, ("v2-loop.yml",)), hands, args.owner, now,
                told=set(latest_alerts(args.repo)))
-    if items:
-        _gatelist(args)
+    _gatelist(args)
     Path(args.out).write_text(json.dumps(asked))
     _output("asked", str(len(asked)))
     return 0

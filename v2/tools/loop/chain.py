@@ -518,7 +518,9 @@ def _halted(p: Pull, facts: Facts) -> Step | None:
                             f"{p.build}'s builder, which only you can change. No second reply is needed.")
     option = branch_ops.lettered(p.options)[ord(letter) - ord("a")]
     step = {"build": p.build, "pr": p.number, "head": p.head, "letter": letter, "by": by}
-    who = "the director" if by == "director" else "the founder"
+    who = {"director": "the director", "founder": "the founder"}.get(by, "the loop's script")
+    if by == "founder" and p.handoff is not None and p.handoff[0] == letter:  # the ladder names the new builder
+        return Step("CLEAR", **step, reason=f"{who} answered ({letter}), and the ladder names the new builder")
     if option.startswith(REVIEW):
         return Step("CLEAR", **step, review=True,
                     reason=f"{who} answered ({letter}): send it to review as it stands")
@@ -526,7 +528,7 @@ def _halted(p: Pull, facts: Facts) -> Step | None:
         return Step("CLEAR", **step, reason=f"{who} answered ({letter}), which needs no spec change")
     if p.spec_pr_state == "merged":
         return Step("CLEAR", **step, spec_pr=p.spec_pr,
-                    reason=f"the spec change #{p.spec_pr} for ({letter}) is merged")
+                    reason=f"{who} answered ({letter}), and its spec change #{p.spec_pr} is merged")
     if p.spec_pr_state == "open":
         return None
     if p.spec_pr_state == "closed":

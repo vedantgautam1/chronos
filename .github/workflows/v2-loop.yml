@@ -339,9 +339,13 @@ jobs:
                   else log_step rerun-refused "$(field run)" "none needed"; fi
                   echo "::endgroup::"; continue
                 fi
-                for run in $(field run | tr ',' ' '); do gh run rerun "$run" --repo "$R" --failed; done
-                gh pr comment "$pr" --repo "$R" --body "$(printf 'Re-ran a check once: %s\n\nRun: %s\n\n<!-- chronos-chain:rerun:%s -->' "$reason" "$run_url" "$head")"
-                log_step rerun "$(field run)" "none needed" ;;
+                # B04B: a refusal is marked as the one re-run too, so a fix round follows; it must not stop the plan.
+                did="Re-ran a check once" action=rerun
+                for run in $(field run | tr ',' ' '); do
+                  gh run rerun "$run" --repo "$R" --failed || { did="GitHub refused to re-run a check, so it counts as failed"; action=rerun-refused; }
+                done
+                gh pr comment "$pr" --repo "$R" --body "$(printf '%s: %s\n\nRun: %s\n\n<!-- chronos-chain:rerun:%s -->' "$did" "$reason" "$run_url" "$head")"
+                log_step "$action" "$(field run)" "none needed" ;;
               WAKE)
                 gh workflow run v2.yml --repo "$R" --ref v2-build
                 log_step wake "v2 dispatched on v2-build" "none needed" ;;
