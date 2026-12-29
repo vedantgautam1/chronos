@@ -1,6 +1,6 @@
 {
   "build": "B04B",
-  "state": "building",
+  "state": "needs_review",
   "ticks": 2,
   "head": null,
   "halt_reason": null,
