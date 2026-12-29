@@ -4,6 +4,12 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 29 Dec 2026 — Gate G2: `main` moved (#237); V2-D68 now goes to B04G
+
+- **`main` moved** (#237, merged by the founder at 22:12 UTC). It was opened by the automation account, `vedant420420`. `main`'s own guards on the move: 7 ok. All six required checks passed, earlier-tests with `main`'s 416 tests.
+- **V2-D68 amended:** the level 3 list is now added by B04G, not B04E. B04F comes first and lets `earlier-tests` accept a renamed test case, only in a file the spec lists, with every rename shown to the founder. B48 waits for B04G. The two specs are in their own `spec/` pull request.
+- **A Codex test from the automation account:** an "@codex review" from `vedant420420` on #232 got "To use Codex here, create a Codex account and connect to github", and no review.
+
 ## 29 Dec 2026 — B04E: G2's move of `main` passes main's own guard (V2-D65); V2-D68 moved to a later build
 
 Built by hand (`who: founder`), branch `claude/b04e`, pull request #235. Report: `docs/v2/build/reports/B04E.md`.
