@@ -4,6 +4,29 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 27 Dec 2026 — The founder's G2 answers: V2-D59, V2-D60, V2-D61; P-28
+
+The founder answered three G2 questions in chat on 27 Dec, while the G2 audit was running. Recorded in a separate pull request, merged after the G2 write-up so as not to change what the audit reads (as G1's answers were, #75). Documents only.
+
+- **V2-D59 (answers O-27):** no 4-hour minimum hold; the 15-minute minimum of 16 Nov stays; every idea states, before testing, its expected hold and how it beats the round-trip cost. Revisit at paper trading.
+- **V2-D60 (answers O-28):** no limit on the number of ideas; the pass mark must get stricter with the total number tested, the sealed look included, and may only make passing harder. The founder approves the rule before B47 is built.
+- **P-28:** Claude's proposal for that rule, with three options compared in `docs/v2/research/pass-marks/O28-options.md` (new). Recommendation: online false-discovery control (LOND) plus a sealed-look bar that rises with the number of looks taken.
+- **V2-D61 (answers P-21, amends V2-D30):** the headline recorder only starts after G2, on the current VPS, under its own OS user, with no access to any GitHub token.
+- **V2-D62 (answers P-22):** the validation specs' choices accepted as written, with the stricter (f): every idea declares a neighbourhood and runs it as counted trials.
+- **V2-D63 (answers O-14):** one shared sealed look per chain of linked ideas.
+- **P-20, P-23, P-24 closed.**
+- **P-28 revised twice:** LOND's bar falls below B45's smallest p-value (1/1001) from idea 4, so the null test draws sequentially; reshaped LOND (Zrnic, Ramdas and Jordan 2021, Theorem 4b) for dependent ideas; each idea's p-value multiplied by its 20 variants; the standard error corrected to the per-period formula; when an idea counts defined. A simulation on fake data (`simulation-plan.md`, pushed before the run; `p28_sim.py`; `simulation-results.md`) met B's criteria fixed in advance. B47's spec halts until the founder approves P-28 (#230).
+- **After the G2 write-up merged (#231), the founder's decisions on it, in chat, 27 Dec:**
+  - **V2-D64:** P-28 approved, option B, with the S2 sealed bar and the counting rule; each idea's p-value is multiplied by its actual number of variants, not a fixed 20. Locked.
+  - **V2-D65 (O-29, option a):** `main` moves after B04E, a small founder-run fix build.
+  - **V2-D66 (O-30, option b):** two fix builds: B22A (defects) before B43; B22B (owed tests) alongside B43.
+  - **V2-D67:** V2-D53 now: this Mac logs in as `vedant420420`; the founder replaces the server's and heartbeat's keys.
+  - **V2-D68 (O-31, option a):** the level 3 list adds the fee files, `stats/`, `costs/` and `mnemosyne/` until the acceptance test passes.
+  - O-15 closed ("leave it"); O-22 accepted until G3; P-20 closed because Codex's review stays.
+  - **V2-D61 amended:** B37A comes after B04C (order B04B, B04C, B37A).
+- **Corrected after Codex's review of #229 (founder, 27 Dec):** the null's draw cap is 10 × variants ÷ bar (the first version's 10 ÷ bar could never pass), with the compute redone (3.3 min for the 1st idea at 20 variants, 37 h for the 100th, 24 days on one core for the 1,000th); S2 is described as a tightening rule of thumb with no error guarantee; the simulation used a zero-mean test, not B45's timing null, so its "real edges found" figures are marked unproven. B stays approved; a rerun with planted timing edges and a real random-entry null, criteria first, comes before B47, which halts until the founder has seen it (V2-D64; `O28-options.md` §7).
+- Counters: next V2-D69, P-29, O-32.
+
 ## 27 Dec 2026 — Gate G2: the foundations audited; the write-up
 
 By the auditor, a session that built and reviewed nothing in the phase. Documents only. Report: `docs/v2/build/gates/G2-report.md`, with every rule-file change (`G2-rule-changes.md`) and every sabotage survivor (`G2-sabotage.md`).
