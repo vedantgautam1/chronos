@@ -85,9 +85,7 @@ def test_a_build_still_in_review_does_not_count(repo_factory):
 
 
 def test_a_merged_spec_listing_another_file_does_not_count(repo_factory):
-    repo = phase(
-        repo_factory, state="merged", listed=["v2/tests/core/test_other.py"]
-    )
+    repo = phase(repo_factory, state="merged", listed=["v2/tests/core/test_other.py"])
     found = checks.frozen_files(move_context(repo))
     assert len(found) == 1, text(found)
     assert FROZEN in found[0].message
