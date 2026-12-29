@@ -24,6 +24,12 @@ may_modify_tests: []
 
 *Amended 24 Dec 2026 (V2-D58, the founder's decision on O-26): the adverse-funding run charges, per trade, the larger of the observed funding and the adverse charge. B16's `stress(…, "adverse_funding")` replaced observed funding with the adverse charge even when observed cost more (review of #200). This build is the first whose verdict uses the adverse run, so it carries the change: Deliver 5, two files added to `touches`, three known answers.*
 
+*Amended 27 Dec 2026 (V2-D64, the founder's approval of P-28, locked). Two bars are added that get stricter the more ideas are tested; neither removes anything:*
+- *C4's bar: reshaped LOND on the null test's p-value multiplied by the idea's actual number of variants.*
+- *C6's bar: p ≤ 0.5/H_k at the k-th sealed look.*
+
+*Four keys are added to the protected file. C4 and C6's rules, the outcome record, the decision table (baseline and rows 9b–9e, 10, 11, 11b–11d, 20b–20d) and the known answers for the bar change with them. Source: `docs/v2/research/pass-marks/O28-options.md`, with the simulation that chose it on fake data, under criteria fixed before the run.*
+
 ## Why
 The edge check is the centre of Chronos: the one place that says "this strategy has shown an edge" or "it hasn't". Three things make such a verdict worth something, and this build is those three. **The rules are frozen before the result is seen** (choosing the test after the result raised false passes of a useless idea from 0.24% to 12.6%, BUILD_NOTES §2). **The decision is a plain table that code applies**, never a judgement (hard rule 1). **Every number the table needs is gathered by code that can be checked on its own.** This build writes the whole decision table, for all six criteria, and gathers the evidence for the first three. B48 gathers the other three.
 
@@ -48,6 +54,10 @@ The edge check is the centre of Chronos: the one place that says "this strategy 
 | `neighbourhood_rule` | `null` | chosen at gate G5 (V2-D20). While it is `null`, C5 is unavailable and no strategy can pass |
 | `lone_spike.frac`, `.min_neighbours` | `0.25`, `3` | new: when a candidate counts as a lone spike (B48), which fails C5 (red team F25) [Guessing — a starting value for the founder] |
 | `change_check.confidence` | `0.95` | the Šidák level for the change check (B49), shipped here so the file never changes later |
+| `lond.alpha` | `0.05` | V2-D64: the false-discovery level of the stream of ideas |
+| `lond.gamma_terms` | `300000` | V2-D64: γ_i ∝ log(max(i, 2)) / (i · exp(√log i)), normalised so the first 300,000 terms sum to 1; an idea placed after 300,000 has bar 0 and can't pass |
+| `null_stop_hits` | `10` | V2-D64: the null stops once this many draws have beaten the candidate (B45) |
+| `sealed_budget` | `0.5` | V2-D64: the sealed look's bar is `sealed_budget / H_k` at the k-th look (S2) |
 
 `sealed_confirm_min_trades: 200` already lives in `validation.yaml` (B02, V2-D38).
 
@@ -64,7 +74,29 @@ The edge check is the centre of Chronos: the one place that says "this strategy 
 - `net_adverse`, only where the venue's contract has funding: frictions at 1×, and funding as B16's `stress(…, "adverse_funding")` gives it after Deliver 5: the larger of the trade's observed funding and the adverse charge (V2-D58). If the adverse level isn't set yet, it is unavailable.
 - Pass: all of those that apply are `> 0`. (`net_x1 > 0` can never fail on its own when frictions are non-negative. It is kept because the master doc states it, and noted here as deliberate redundancy.)
 
-**C4, C5, C6** take their numbers from B48 (the null's p-value and draw count; the neighbourhood rule's result; the sealed block's trade count and net results). Their pass rules are fixed here: C4 `null_p <= null_alpha` with `null_draws >= null_min_draws` · C5: if `neighbourhood_rule` is `null`, C5 is **unavailable**, whatever the grid (this is checked first, red team F24); otherwise the active rule says pass, and a lone spike (as defined by the protected `lone_spike` keys) is a fail **and** opens a look-ahead review · C6 at least `sealed_confirm_min_trades` trades in the sealed block, `net_x2 > 0` there, and `net_adverse > 0` there where funding applies.
+**The idea's bar (V2-D64).** Each idea (hypothesis) has a place `t` and `R`, the number of earlier ideas that had passed when it entered (B43's `idea_sequence`, fixed before any result). Its bar is **reshaped LOND** (Zrnic, Ramdas and Jordan 2021, Theorem 4b, which holds under any dependence between ideas):
+- `bar_t = lond.alpha × γ_t × max(R, 1) / H_t`, with `H_t = 1 + 1/2 + … + 1/t` and γ as in the protected file's note.
+- `idea_bar(t, R, edge)` in `moirai/edge/lond.py` computes it, pure, with γ normalised by `math.fsum` over the first `lond.gamma_terms` terms.
+- The idea's p-value is `p_idea = min(1, N × null_p)`, where `N` = `search_n(hypothesis)` after the neighbourhood is complete (B48): the idea's **actual** number of variants, every SEARCH trial counted. This is Bonferroni inside the idea, because the best variant is picked after seeing all of them.
+- **The null's draw cap** for the idea: `cap = max(null_min_draws, ceil(null_stop_hits × N / bar_t))`. A run is complete when it stopped on its hits (B45) or made `cap` draws. An early stop always gives `p_idea > bar_t`: then (1 + 10)/(1 + B) with B ≤ cap exceeds `bar_t / N`.
+
+**C4, C5, C6** take their numbers from B48 (the null's p-value, draw count and early stop; the idea's N, place and R; the neighbourhood rule's result; the sealed block's trade count, net results and p-value, and the look's number k). Their pass rules are fixed here:
+- **C4** (V2-D64):
+  - **unavailable** if the idea has no place (`no_idea_place`), or if the run didn't stop on its hits and made fewer than `cap` draws;
+  - **fail** if the idea's bar is 0 (`no_bar_left`: placed after `lond.gamma_terms`), decided before any cap is computed or any draw made;
+  - **fail** if another config of the same hypothesis already wrote the idea's outcome (`idea_already_decided`: an idea is tested once; a reworked idea is a new hypothesis);
+  - otherwise **pass** iff `null_p <= null_alpha` **and** `p_idea <= bar_t`.
+- **C5:** if `neighbourhood_rule` is `null`, C5 is **unavailable**, whatever the grid (this is checked first, red team F24); otherwise the active rule says pass, and a lone spike (as defined by the protected `lone_spike` keys) is a fail **and** opens a look-ahead review.
+- **C6:** at least `sealed_confirm_min_trades` trades in the sealed block, `net_x2 > 0` there, `net_adverse > 0` there where funding applies, **and** (V2-D64, S2) `sealed_p <= sealed_budget / H_k`.
+  - `sealed_p = 1 − Φ(√n × mean / sd)` of the sealed block's per-bar net returns at **2× costs** (`sd` with `ddof=1`, `n` bars).
+  - `k` is this look's number in the ledger: every look stored up to and including it, every asset, series and chain.
+  - 2× costs is stricter than the simulation's plain returns, and only adds.
+
+**The idea's outcome (V2-D64).** When `run_edge_check` stores a verdict in which C4 was judged (pass or fail, not unavailable), and the idea has no outcome yet, it writes one with B43's `record_outcome`:
+- `lond_pass` = (the pre-look verdict is `PENDING_SEALED_LOOK`), with `p_idea` and the config's hash;
+- that is the R of every idea that enters afterwards.
+
+An idea that never gets a verdict with C4 judged never counts as passed (p = 1), and `close` can say so explicitly. `decide` stays pure; `run.py` writes.
 
 **The verdict**, decided in this order:
 1. C1 fails → `INSUFFICIENT_DATA`.
@@ -100,7 +132,7 @@ Warnings (subperiods, trade count, capacity, fragmentation) are carried in the v
 
 **V2-D58, the adverse run's floor** (adverse rate 0.004% an hour, 3 contracts of 0.01 BTC at 100,000, 5 hours, so the adverse charge is 0.60, as B16's spec): observed funding 0.90 (a cost) → 0.90; observed 0.15 → 0.60; observed −0.15 (income) → 0.60. Frictions are untouched in every case.
 
-**The decision table** (`decide`, pure). Unless a row says otherwise: years 8.0 available, 6.18 needed; `dsr 0.97`; `net_x1 +7`, `net_x2 +3`, no funding; `null_p 0.01` with 1,000 draws; rule `test_rule` passes, no lone spike; sealed: 250 trades, `net_x2 +2`.
+**The decision table** (`decide`, pure). Unless a row says otherwise: years 8.0 available, 6.18 needed; `dsr 0.97`; `net_x1 +7`, `net_x2 +3`, no funding; the idea at place 1 with R = 0 and N = 20, so its bar is `0.0054683716054007535` and its cap 36,574 draws; `null_p 0.0002` (`p_idea` 0.004) with 36,574 draws, not stopped early; rule `test_rule` passes, no lone spike; sealed: 250 trades, `net_x2 +2`, `sealed_p 0.01` at look k = 1.
 
 | # | What differs | Verdict |
 |---|---|---|
@@ -113,8 +145,16 @@ Warnings (subperiods, trade count, capacity, fragmentation) are carried in the v
 | 7 | funding applies; `net_adverse −1` | `FAIL` (only C3, adverse run) |
 | 8 | funding applies; adverse level not set | `INCOMPLETE` |
 | 9 | `null_p 0.0501` | `FAIL` (only C4) |
-| 10 | `null_p 0.05` exactly | `PASS` |
-| 11 | `null_p 0.01` with 999 draws | `INCOMPLETE` |
+| 9b | `null_p 0.0003` (`p_idea` 0.006 > the bar) | `FAIL` (only C4: the idea's bar; V2-D64) |
+| 9c | place 10, R = 0 (bar `0.0001359951291121177`), 1,470,641 draws (its cap) | `FAIL` (only C4: `p_idea` 0.004 > the 10th idea's bar) |
+| 9d | place 10, R = 3 (bar `0.0004079853873363531`), `null_p 0.00002`, 490,214 draws (its cap) | `PASS` (`p_idea` 0.0004; three earlier passes raise the bar) |
+| 9e | N = 40, 73,148 draws (its cap) | `FAIL` (only C4: `p_idea` 0.008; p is multiplied by the actual variants) |
+| 10 | N = 1, `null_p` equal to the bar as `idea_bar` computes it, 1,829 draws (its cap) | `PASS` (the bar is inclusive) |
+| 11 | 36,573 draws, not stopped early (one short of the cap) | `INCOMPLETE` |
+| 11b | stopped on its hits after 300 draws, `null_p` = 11/301 | `FAIL` (only C4: `p_idea` = 0.731; never `INCOMPLETE`) |
+| 11c | the idea has no place | `INCOMPLETE` (`no_idea_place`) |
+| 11d | another config of the same hypothesis already wrote the idea's outcome | `FAIL` (only C4, `idea_already_decided`) |
+| 11e | the idea at place 300,001 (bar 0), no null evidence | `FAIL` (only C4, `no_bar_left`; no cap is computed, nothing divides by zero) |
 | 12 | rule says fail, no lone spike | `FAIL` (only C5); `lookahead_review_required` false |
 | 13 | lone spike | `FAIL`; `lookahead_review_required` true |
 | 14 | `neighbourhood_rule` is `null` | `INCOMPLETE` |
@@ -125,12 +165,19 @@ Warnings (subperiods, trade count, capacity, fragmentation) are carried in the v
 | 18 | look refused | `LOOK_SPENT` |
 | 19 | sealed: 199 trades | `DEFERRED_TO_PAPER` |
 | 20 | sealed: 200 trades, `net_x2 −0.01` | `FAIL` (only C6) |
+| 20b | look k = 10 (bar `0.17070857607370277`), `sealed_p 0.18` | `FAIL` (only C6: S2; V2-D64) |
+| 20c | look k = 10, `sealed_p 0.17` | `PASS` |
+| 20d | look k = 1, `sealed_p 0.5` exactly | `PASS` (bar 0.5, inclusive) |
 | 21 | funding applies everywhere; sealed `net_adverse −1`, all else positive | `FAIL` (only C6) |
 | 22 | `N > 1` and `V` unavailable | `INCOMPLETE` |
 | 22b | sealed run errored | `INCOMPLETE`, reason `sealed_run_errored` |
 | 23 | row 1, with all four warnings raised | `PASS` (warnings never decide) |
 
-Rows 4, 6, 7, 9, 12, 20 and 21 are the "one fixture that only this criterion catches" the master doc asks for.
+Rows 4, 6, 7, 9, 9b, 12, 20, 20b and 21 are the "one fixture that only this criterion catches" the master doc asks for.
+
+**The idea's bar** (`idea_bar`, relative 1e-9): place 1, R 0 → `0.0054683716054007535`; place 2, R 0 or 1 → `0.0007927986306097622`; place 10, R 0 → `0.0001359951291121177`; place 10, R 3 → `0.0004079853873363531`; place 100, R 0 → `8.191231193539488e-06`; place 1,000, R 0 → `5.256675622809025e-07`; place 300,001 → `0.0`. The normalising sum of the first 300,000 raw terms is `6.337784175780675` [Certain — run, 27 Dec, `math.fsum`]. The cap for place 1, N 20 is 36,574 draws; for N 15, 27,431.
+
+**The idea's outcome.** A run whose pre-look verdict is `PENDING_SEALED_LOOK` writes `lond_pass` true; one that fails C4 writes false; one with C4 unavailable writes nothing. A second config of the same hypothesis then fails C4 (`idea_already_decided`) and writes nothing.
 
 **C1 numbers.** `years_needed` for targets 0.5, 1.0, 1.5, 2.0: `24.730228928079065`, `6.182557232019766`, `2.7478032142310074`, `1.5456393080049415` (1e-12) [Certain — run on v1's function, 16 Nov]. A daily calendar of 2,922 bars is `8.0` years; 2,191 bars is `5.9986…` years and is insufficient for a target of 1.0.
 
@@ -159,6 +206,7 @@ Rows 4, 6, 7, 9, 12, 20 and 21 are the "one fixture that only this criterion cat
 Evidence for C4–C6, the warnings, end-to-end worlds (B48) · the basis check (proposal P-15, not yet accepted by the founder) · choosing the neighbourhood rule (B52, B53).
 
 ## Halt if
+- **The founder hasn't yet seen the P-28 rerun** (V2-D64, 27 Dec): the comparison rerun on fake data with planted timing edges and a real random-entry null built as B45 specifies, its win/lose criteria pushed before the run (`docs/v2/research/pass-marks/O28-options.md` §7). Before writing any code, look for that result under `docs/v2/research/pass-marks/` and the founder's recorded acknowledgement of it in `CHRONOS_V2.md` §12 (P-28's row). If either is missing, halt. If B failed its criteria there, halt too: the choice is the founder's, and any change can only be stricter.
 - The protected file would need a key not in the table above.
 - B46's `sealed_look` table can't take the foreign key and trigger without changing B46's migration (then the design needs the founder).
 - The size budget won't hold (propose: `gather.py` and `run.py` move to a follow-up build).

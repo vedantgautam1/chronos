@@ -4,13 +4,16 @@ title: Screening wrapper — fast sweeps through VectorBT with five fixes, every
 size: M
 model: opus
 who: loop             # merges only with the founder's approval: it adds a library (dependency files are founder-owned)
-needs: [G2]
+needs: [G2, B22A]     # V2-D66: the data door's short-read fix comes first
 ticks: 3
 adds_dependencies: [vectorbt]
 touches:
   - v2/pyproject.toml
   - v2/uv.lock
   - v2/src/chronos2/screen/**
+  - v2/migrations/0009_idea_sequence.sql                # V2-D64: each idea's place in the stream (0004–0008 are taken by B44, B46–B49)
+  - v2/src/chronos2/mnemosyne/ideas.py                  # V2-D64
+  - v2/tests/mnemosyne/test_ideas.py                    # V2-D64
   - v2/tests/screen/**
   - docs/v2/COMPONENTS.md
   - docs/v2/BUILD_NOTES.md
@@ -18,6 +21,12 @@ may_modify_tests: []
 ```
 
 # B43 — Screening wrapper
+
+*Amended 27 Dec 2026 (V2-D64, the founder's approval of P-28; V2-D66):*
+- *B43 waits for B22A, the data door's short-read fix.*
+- *It registers each idea's place in the stream of ideas the first time the idea meets real prices, quick screens included, so that place and the pass mark built on it are fixed before any result is seen.*
+- *It keeps a record of each idea's outcome, which B47 writes.*
+- *Three files added to `touches`; the rule "When an idea counts", Deliver 5, and known answers.*
 
 ## Why
 Researching an idea means trying many versions of it (a fast average of 5, 10 or 20 bars; a stop at 2% or 4%). VectorBT tries a thousand versions in seconds and its maths is exact. Out of the box, though, it does five things that flatter a strategy: it fills a signal at the price that produced it, checks stops only at the close, charges no slippage on stops, charges no funding, and silently drops the Sharpe ratio when the bar size isn't stated (S32, run). This build is the one door to VectorBT, with those five things fixed, and it writes **every version tried** into the trial store before anyone sees a result. That last part is what keeps the trial count honest; the rest keeps each number honest.
@@ -53,6 +62,17 @@ Researching an idea means trying many versions of it (a fast average of 5, 10 or
 
 **Sizes in screening** are a fixed notional per trade from configuration; contract counts may be fractional here and say so in the trial record. Whole-contract sizing is B50's job.
 
+**When an idea counts (V2-D64).** The pass mark that tightens with the number of ideas tested (reshaped LOND, B47) needs each idea's place `t` in one stream, and the number of ideas that had passed when it entered, `R`. Both are fixed **before the idea's first result exists**:
+- **An idea is a hypothesis** (B10). A sibling (V2-D31) is its own idea. A reworked idea is a new hypothesis (B10 already refuses edits), so it gets a new place.
+- **It enters the stream at its first run on real price history.** `run_grid`, `run_point` and `run_sealed` call `ideas.enter(conn, hypothesis_id)` before the first trial is started. Every run counts, a quick screen of one point included.
+  - Bars count as real unless every series the run reads has `source == "synthetic"`. B19's made-up markets and test fixtures are stored under that source.
+  - If the series key can't tell real bars from synthetic ones, every run counts (the stricter reading) and the report says so.
+  - Labelling real data `synthetic` to dodge the count is a guard rail, not a wall: `ideas.audit()` reports any stored footprint, under a hypothesis with no place, whose snapshot isn't a synthetic one.
+- **`enter` is idempotent and gap-free.** Under a table lock it gives the next `t` (1, 2, 3, …) and stores `R` = the number of rows in `mnemosyne.idea_outcome` with `lond_pass` true at that moment. A second call for the same hypothesis returns the stored row.
+- **No row is ever removed or changed.** An idea dropped before any decision keeps its place. B47 counts it as p = 1 (not passed), and `ideas.close(conn, hypothesis_id, reason)` writes that outcome explicitly.
+- **`mnemosyne.idea_outcome`** (one row per hypothesis at most): `lond_pass`, `p_idea` (or 1 for a closed idea), `config_hash` (null for a closed idea), and when. B47 writes it; this build creates the table and `ideas.record_outcome(...)`, and tests it with plain values.
+- The bar itself (α·γ_t·max(R, 1)/H_t) is computed by B47 from `t` and `R` with the protected parameters. This build stores no bar, so it reads no protected file.
+
 **First thing in the build:** re-run S32's five findings on the VectorBT version the lock resolves (S32 tested 1.2.0). If any of the five no longer holds, halt: the fix for it may be wrong.
 
 ## Deliver
@@ -60,6 +80,10 @@ Researching an idea means trying many versions of it (a fast average of 5, 10 or
 2. `screen/strategy.py` (`ScreeningStrategy`, `Signals`), `screen/run.py` (`run_grid(hypothesis_id, strategy, grid, window, venue, cost_inputs, capital, freq) -> list[trial_id]`; `run_point(...)` for single points, used by B48 for neighbours; `run_sealed(...)` for the one sealed run; none returns anything but trial ids), `screen/reprice.py` (VectorBT trade records → B11 `Trade`s), `screen/returns.py` (additive net returns).
 3. Two example strategies used by tests and later builds: a moving-average cross (long/short, grid `fast`, `slow`) and a breakout with a stop.
 4. Tests.
+5. **V2-D64:**
+   - `0009_idea_sequence.sql` (not 0004: B44, B46, B47, B48 and B49 already hold 0004–0008, and the migration runner refuses two files with one number; it applies unapplied files in number order, so 0009 may land before them, and it depends only on 0002's `hypothesis` table): `mnemosyne.idea_sequence` (`hypothesis_id` primary key referencing `hypothesis`, `seq` unique, `passes_before`, `entered_at`) and `mnemosyne.idea_outcome` (`hypothesis_id` primary key referencing `idea_sequence`, `lond_pass`, `p_idea`, `config_hash`, `reason`, `decided_at`). Both are append-only, hashed and journaled with B09's machinery.
+   - `mnemosyne/ideas.py`: `enter`, `place_of`, `record_outcome`, `close`, `audit`.
+   - The three runners call `enter` before their first trial.
 
 ## Steps
 1. Re-check the S32 findings on the resolved version; record in the report. 2. The five fix tests (red). 3. `reprice.py`, `returns.py`. 4. `run.py` with trial registration → green. 5. The count and identity tests. 6. Report with timings.
@@ -93,6 +117,16 @@ For row 2 the exit price used for repricing must be **at most the bar's open, 90
 **Door and seal.** A grid whose window ends after `2026-04-01T00:00Z` with `purpose="research"` is refused before any trial is started (so N doesn't rise for a run that never happened). The footprints' `max_timestamp_read` equals the open time of the last bar read.
 
 **Look-ahead hook.** `signals` receives a frame whose last row is the last bar of the window plus nothing else; a strategy that reads `bars.shift(-1)` produces a column that is entirely missing at the last bar, and the wrapper refuses signals containing missing values. (B44 does the real hunting; this only refuses the crudest case.)
+
+**Ideas enter the stream (V2-D64).**
+- A fresh store; hypotheses H1, H2 and H3 each run once on bars stored under source `kraken`, in that order. They get places 1, 2 and 3, each with `passes_before` 0.
+- H1 runs again: no new row, still place 1.
+- `record_outcome(H1, lond_pass=True, …)`, then H4 runs: H4 is place 4 with `passes_before` 1. H2's row still says 0 (fixed at entry).
+- A hypothesis run only on bars under source `synthetic` gets no place. Run once more with one `kraken` series added, it gets the next place.
+- The place is stored before the first trial starts: a run interrupted in its first chunk leaves the place in the store.
+- **Gap-free under a race:** 20 hypotheses entering from 20 connections at once get places 1–20, each exactly once.
+- `close(H3, "dropped")` writes `lond_pass` false and `p_idea` 1. A second outcome for H3 is refused (`23505`). Changing or deleting any row in either table is refused with B09's codes (the 8 attacks).
+- `audit()` reports a footprint with a `kraken` snapshot stored under a hypothesis with no place (inserted directly, as an attack).
 
 **Speed.** 1,000 points × 17,544 hourly bars in chunks of 200: time and peak memory recorded in the report. No pass mark: it is the baseline the next phases plan with.
 

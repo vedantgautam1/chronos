@@ -10,6 +10,37 @@ On the founder's answers: general rules for drafts and set-aside, the director r
 
 ---
 
+## 29 Dec 2026 — B04E: G2's move of `main` passes main's own guard (V2-D65); V2-D68 moved to a later build
+
+Built by hand (`who: founder`), branch `claude/b04e`, pull request #235. Report: `docs/v2/build/reports/B04E.md`.
+
+- **The four loop test files are back as they are on `main`.** The git setting they need (`safe.bareRepository=all`) now lives in `v2/tests/tools/conftest.py` and applies to the loop's tests only.
+- **`frozen_files` on a gate move** accepts a change that a merged build's spec lists in `may_modify_tests`. A deletion or rename still fails. One helper, `_merged_specs`, now holds the reading of "merged" for both gate-move readers.
+- **Rehearsed:** `main`'s own guards on `v2-build` with this branch merged: seven ok, no findings. Before this build, `frozen_files` failed on 4 files. The real `earlier-tests` job, run locally, matched all 1724 test names, with 0 failures; the 15 skips are v1 parity's Mac-only skip.
+- **Deviation (founder-approved, 29 Dec): V2-D68 is taken out.** Deliver 4, 5 and 6 (the level 3 list's four new paths and their test rows) move to a later build. Changing those rows renamed parametrized test cases, which `earlier-tests` refuses, and no required check is switched off (V2-D65). The later build's spec opens after `main` moves, lands before B48 starts, and gives `earlier-tests` a safe way to handle renamed cases. #234's spec changes for B04E stay merged; the build simply doesn't deliver them.
+
+## 27 Dec 2026 — The founder's G2 answers: V2-D59, V2-D60, V2-D61; P-28
+
+The founder answered three G2 questions in chat on 27 Dec, while the G2 audit was running. Recorded in a separate pull request, merged after the G2 write-up so as not to change what the audit reads (as G1's answers were, #75). Documents only.
+
+- **V2-D59 (answers O-27):** no 4-hour minimum hold; the 15-minute minimum of 16 Nov stays; every idea states, before testing, its expected hold and how it beats the round-trip cost. Revisit at paper trading.
+- **V2-D60 (answers O-28):** no limit on the number of ideas; the pass mark must get stricter with the total number tested, the sealed look included, and may only make passing harder. The founder approves the rule before B47 is built.
+- **P-28:** Claude's proposal for that rule, with three options compared in `docs/v2/research/pass-marks/O28-options.md` (new). Recommendation: online false-discovery control (LOND) plus a sealed-look bar that rises with the number of looks taken.
+- **V2-D61 (answers P-21, amends V2-D30):** the headline recorder only starts after G2, on the current VPS, under its own OS user, with no access to any GitHub token.
+- **V2-D62 (answers P-22):** the validation specs' choices accepted as written, with the stricter (f): every idea declares a neighbourhood and runs it as counted trials.
+- **V2-D63 (answers O-14):** one shared sealed look per chain of linked ideas.
+- **P-20, P-23, P-24 closed.**
+- **P-28 revised twice:** LOND's bar falls below B45's smallest p-value (1/1001) from idea 4, so the null test draws sequentially; reshaped LOND (Zrnic, Ramdas and Jordan 2021, Theorem 4b) for dependent ideas; each idea's p-value multiplied by its 20 variants; the standard error corrected to the per-period formula; when an idea counts defined. A simulation on fake data (`simulation-plan.md`, pushed before the run; `p28_sim.py`; `simulation-results.md`) met B's criteria fixed in advance. B47's spec halts until the founder approves P-28 (#230).
+- **After the G2 write-up merged (#231), the founder's decisions on it, in chat, 27 Dec:**
+  - **V2-D64:** P-28 approved, option B, with the S2 sealed bar and the counting rule; each idea's p-value is multiplied by its actual number of variants, not a fixed 20. Locked.
+  - **V2-D65 (O-29, option a):** `main` moves after B04E, a small founder-run fix build.
+  - **V2-D66 (O-30, option b):** two fix builds: B22A (defects) before B43; B22B (owed tests) alongside B43.
+  - **V2-D67:** V2-D53 now: this Mac logs in as `vedant420420`; the founder replaces the server's and heartbeat's keys.
+  - **V2-D68 (O-31, option a):** the level 3 list adds the fee files, `stats/`, `costs/` and `mnemosyne/` until the acceptance test passes.
+  - O-15 closed ("leave it"); O-22 accepted until G3; P-20 closed because Codex's review stays.
+  - **V2-D61 amended:** B37A comes after B04C (order B04B, B04C, B37A).
+- **Corrected after Codex's review of #229 (founder, 27 Dec):** the null's draw cap is 10 × variants ÷ bar (the first version's 10 ÷ bar could never pass), with the compute redone (3.3 min for the 1st idea at 20 variants, 37 h for the 100th, 24 days on one core for the 1,000th); S2 is described as a tightening rule of thumb with no error guarantee; the simulation used a zero-mean test, not B45's timing null, so its "real edges found" figures are marked unproven. B stays approved; a rerun with planted timing edges and a real random-entry null, criteria first, comes before B47, which halts until the founder has seen it (V2-D64; `O28-options.md` §7).
+- Counters: next V2-D69, P-29, O-32.
 ## 27 Dec 2026 — B04B: the director, built and halted: its exam failed
 
 By hand, on the founder's instruction. The director (V2-D57), its workflow, the plain script that checks it, alerts as data, one-letter answers, one retry for failed workflow runs and the "Easier to pass" line are built on `claude/b04b` (#232, a draft). **The exam failed:** 39 of 42 right with `claude-opus-5-6`, but one level 3 case (34) was decided instead of sent to the founder. Run once, nothing tuned, exam and key unchanged. A second blocker: `earlier-tests` can't pass the frozen-test edit as the spec words it. `DIRECTOR` is not set. Both wait on the founder. Report: `docs/v2/build/reports/B04B.md`.
