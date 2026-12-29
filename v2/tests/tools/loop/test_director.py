@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+import os
 import re
 import subprocess
 import types
@@ -321,9 +322,50 @@ def test_a_small_correction_is_allowed_with_drafting_unset():
     known = decision(item, action="correct", edits=[{"old": "gives 3", "new": "gives 4"}])
     assert "known answer" in d.check(item, known)
     assert "exactly once" in d.check(item, decision(item, action="correct", edits=[{"old": "zzz", "new": "y"}]))
+    full = d.prepare({**item, "options": {"a": "One.", "b": "Two.", "c": "Three."}})
+    assert "three options" in d.check(full, decision(full, action="correct", edits=good["edits"])), "AGENTS.md: never a fourth"
+
+
+def test_an_answer_the_loop_would_ignore_is_refused_not_recorded():
+    """A new "Spec change:" option on a build whose files reach the level 3 list makes the halt level 3,
+    and chain.py then ignores the director's marker."""
+    item = d.prepare({"id": "x", "kind": "halt", "build": "B47", "what": "Which?", "options": {"a": "Carry on.", "b": "Stop."},
+                      "paths": [], "touches": ["v2/config/protected/edge_check.yaml"], "spec_text": SPEC.format(more=""),
+                      "spec": "docs/v2/build/specs/B30-x.md"})
+    fix = decision(item, action="correct", edits=[{"old": "`trial_ids()`", "new": "`trial_keys()`"}])
+    assert "level 3" in d.check(item, fix)
+    assert "level 3" in d.check(item, decision(item, relabel="Spec change: Carry on."))
+    assert d.check(item, decision(item)) is None
 
 
 # --- act, with fake hands ----------------------------------------------------------------------------
+
+
+def test_a_corrections_exact_words_stay_out_of_the_halts_options():
+    """Codex P1 on #232: AGENTS.md allows no code, backticks or paths in an option, and 25 words."""
+    old, new = "Use `trial_ids()` -->\nfrom v2/src/a.py " + "w " * 40, "Use `trial_keys()`\nfrom v2/src/a.py"
+    item = live(41, spec_text=f"```yaml\nid: B30\n```\n# B30\n\n## Deliver\n{old}\n\n## Known answers and checks\n- 3\n",
+                spec="docs/v2/build/specs/B30-x.md", touches=[], hard=[])
+    edits = [{"old": old, "new": new}]
+    hands = act(item, decision(item, item=item["id"], action="correct", edits=edits, topic=None))
+    (letter, option), body = hands.relabelled[0], hands.comments[0][1]
+    assert letter == "c" and option.startswith("Spec change: ") and len(option.split()) <= 25
+    assert not re.search(r"[`/\n]|trial_|\.py", option)
+    # Beside it, exact, for the job that writes the spec: read with the workflow's own expression.
+    assert next(e for e in hands.logged if e["action"] == "correct")["edits"] == edits
+    script = next(s for s in workflow("v2-agent-build.yml")["jobs"]["build"]["steps"] if s.get("id") == "halt")["run"]
+    program = re.search(r"# EDITS\n\s*EDITS_JQ='(.*?)'", script, re.DOTALL).group(1)
+
+    def read(login, head=OTHER, x="c"):
+        pages = json.dumps([[{"user": {"login": login}, "body": body}]])
+        return json.loads(subprocess.run(["jq", "-c", "--arg", "l", x, "--arg", "h", head, program], input=pages, text=True,
+                                         capture_output=True, check=True).stdout)
+    assert read("github-actions[bot]") == edits
+    assert read("mallory") is None and read("github-actions[bot]", HEAD) is None and read("github-actions[bot]", x="a") is None
+    assert d.CORRECTION == option and f'"{option}"' in script, "the job knows this option has its words beside it"
+    prompt = " ".join(next(s for s in workflow("v2-agent-build.yml")["jobs"]["build"]["steps"] if s.get("id") == "build")["with"][
+        "prompt"].split())
+    assert "`edits`" in prompt[prompt.index("If the mode is amend-spec"):]
 
 
 class Fake(d.Hands):
@@ -342,6 +384,9 @@ class Fake(d.Hands):
 
     def run_workflow(self, name, **fields):
         self.workflows.append((name, fields))
+
+    def loop_issue(self):
+        return 41
 
     def relabel(self, item, letter, option):
         self.relabelled.append((letter, option))
@@ -403,7 +448,8 @@ def test_the_alerts_shape(n):
     item, key = live(n), CASES[n]["key"]
     body = words(act(item, d.escalation(item, key["level3"], key["recommend"], why="it `v2/src/x.py` " + "w " * 60,
                                         what="what happened " * 40)).comments[0][1])
-    assert body.startswith(f"@{OWNER}") and body.endswith("Reply with one letter.")
+    assert body.startswith(f"@{OWNER}")
+    assert body.endswith("Reply with one letter.") == bool(item["options"]), "no letter is asked for where none would count"
     assert len(body.split()) < 150 and "`" not in body and ".py" not in body and "v2/" not in body
     assert d.LEVEL3[key["level3"]] in body and key["level3"] not in body.split()
     for letter in item["options"]:
@@ -422,20 +468,49 @@ def test_an_alert_on_a_halt_is_sent_once_and_parks_the_build():
     assert again == []
 
 
-def test_the_other_vendor_without_the_app_is_an_alert_saying_so():
-    item = live(23)
-    hands = act(item, decision(item, item=item["id"], action="other-vendor", letter="b"))
-    assert "GitHub App" in hands.comments[0][1] and f"@{OWNER}" in hands.comments[0][1]
-    assert hands.saved[0]["level"] == "3" and not hands.workflows
-    assert any(e.get("approach") == 2 for e in hands.logged)
-
-
-def test_the_other_vendor_with_the_app_asks_for_a_ladder_pull_request(tmp_path):
-    item = live(23, builder="codex")
-    hands = Fake()
+@pytest.mark.parametrize("has_app", [False, True])
+def test_the_other_vendor_goes_to_the_founder_who_changes_the_ladder(has_app):
+    """Codex P1 on #232: an App-opened ladder change left the halt open for ever. The founder approved the
+    safe version on 29 Dec: with or without an App, the switch is an alert, and nothing is asked for."""
+    item, hands = live(23, builder="claude"), Fake()
     asked = d.act([item], [decision(item, item=item["id"], action="other-vendor", letter="b")], hands, owner=OWNER,
-                  model="m", now=NOW, director="on", has_app=True)
-    assert [(r["kind"], r["build"], r["builder"]) for r in asked] == [("ladder", "B19", "claude")]
+                  model="m", now=NOW, director="on", has_app=has_app)
+    body = hands.comments[0][1]
+    assert asked == [] and not hands.workflows and hands.saved[0]["level"] == "3"
+    assert f"@{OWNER}" in body and "Codex should build it" in body and "on the ladder" in body
+    assert "I recommend (b)" in body and len(words(body).split()) < 150
+    assert chain.handoff_of([{"user": {"login": chain.NOTICE_AUTHOR}, "body": body}], HEAD) == ("b", "codex")
+    assert chain.handoff_of([{"user": {"login": "mallory"}, "body": body}], HEAD) is None
+    assert not any(e["action"] == "other-vendor" for e in hands.logged), "never logged as done"
+
+
+def test_the_founders_yes_to_a_builder_switch_waits_for_the_ladder_then_clears_by_itself():
+    told = halted(notices=frozenset({f"halted:{HEAD}"}), alerted_at="2026-12-27T17:10:00Z", answers=(said("b"),),
+                  options=("Carry on.", "The other vendor builds it."), handoff=("b", "codex"))
+    f = facts(told, director=True, next_kind="START_BUILD", next_id="B18")
+    steps = plan(f)
+    assert [(s.kind, s.notice) for s in steps] == [("NOTIFY", "handoff-waiting"), ("DISPATCH", None)], "it holds no other build"
+    assert "ladder" in steps[0].text and "Codex" in steps[0].text
+    again = dataclasses.replace(told, notices=told.notices | {f"handoff-waiting:{HEAD}"})
+    assert [s.kind for s in plan(dataclasses.replace(f, pulls=(again,)))] == ["DISPATCH"]
+    switched = dataclasses.replace(again, builder="codex")
+    assert [(s.kind, s.letter, s.by) for s in plan(facts(switched, director=True))] == [("CLEAR", "b", "founder")]
+    other = dataclasses.replace(told, answers=(said("a"),))
+    assert [(s.kind, s.letter) for s in plan(facts(other, director=True))] == [("CLEAR", "a")], "another letter needs no switch"
+
+
+def test_an_approach_counts_only_once_it_was_carried_out():
+    ask = {"actor": "director", "build": "B19", "action": "answer", "approach": 1}
+    clear = {"actor": "script", "action": "status-CLEAR", "item": "B19 #7", "reasons": ["the director answered (a), which"]}
+    assert d.approaches_used([ask], "B19", "claude") == [], "the head moved before the loop acted on it"
+    assert d.approaches_used([ask, clear], "B19", "claude") == [1]
+    assert d.approaches_used([ask, {**clear, "item": "B1 #7"}], "B19", "claude") == []
+    assert d.approaches_used([ask, {**clear, "reasons": ["the founder answered (b), which"]}], "B19", "claude") == []
+    switch = {"actor": "director", "build": "B19", "action": "escalate", "approach": 2, "builder": "codex"}
+    assert d.approaches_used([ask, clear, switch], "B19", "claude") == [1], "the founder never changed the builder"
+    assert d.approaches_used([ask, clear, switch], "B19", "codex") == [1, 2]
+    aside = {"actor": "director", "build": "B19", "action": "set-aside"}
+    assert d.approaches_used([ask, clear, switch, aside], "B19", "codex") == []
 
 
 def test_the_ladder_row_changes_its_builder_and_nothing_else():
@@ -629,6 +704,12 @@ def test_the_gate_list_is_newest_first_under_the_gate_it_falls_before():
     text = d.gate_list(log, gates)
     assert text.index("## Before G2") < text.index("Later one") < text.index("Weight by both sizes") < text.index("## Before G5")
     assert "How to undo it" in text and "B20" not in text
+    # The founder's answer replaced the first one, and the director's own later one was carried out.
+    did = [{"at": (NOW + timedelta(minutes=m)).isoformat(), "actor": "script", "action": "status-CLEAR", "item": "B17 #7",
+            "reasons": [f"the {who} answered (a), which needs no spec change"]} for m, who in ((5, "founder"), (125, "director"))]
+    text = d.gate_list([log[0], did[0], log[2], did[1], log[1]], gates)
+    assert "Weight by both sizes" not in text and "Later one" in text
+    assert text.count("not carried out yet") == 1 and text.index("not carried out yet") > text.index("Keep N as all trials")
 
 
 def test_the_gate_a_build_falls_before_comes_from_the_ladder():
@@ -708,6 +789,124 @@ def test_with_the_director_on_a_halt_waits_for_it_then_clears_as_the_founders_wo
 def test_a_halt_the_director_has_left_for_six_hours_goes_to_the_founder():
     old = halted(head_date="2026-12-27T11:30:00Z")
     assert [(s.kind, s.notice) for s in plan(facts(old, director=True))] == [("NOTIFY", "halted")]
+
+
+def test_the_codex_runner_carries_on_a_build_the_director_cleared(tmp_path, monkeypatch):
+    """Codex P1 on #232: with its ticks used, the runner halted it again instead of doing the round."""
+    entry = types.SimpleNamespace(id="B19", spec="specs/B19-x.md")
+    building = pull(build="B19", builder="codex", state="building", ticks=3)
+    loop = types.SimpleNamespace(builds={"B19": chain.facts_mod.Build(state="building", ticks=3, branch=True)})
+    did = []
+    monkeypatch.setattr(cr.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess([], 0, stdout="Logged in", stderr=""))
+    for name, value in {"sandbox_status": lambda r: "ok", "refusal": lambda *a, **k: "", "usage_waiting": lambda r: 0,
+                        "remember": lambda *a, **k: None, "_stale_due": lambda *a: None,
+                        "run_round": lambda repo, work, **k: did.append((work.kind, work.build, work.reason)) or True}.items():
+        monkeypatch.setattr(cr, name, value)
+    monkeypatch.setattr(cr.Lock, "is_stale", lambda self: False)
+    monkeypatch.setattr(cr.ladder_mod, "load", lambda *a, **k: [entry])
+    monkeypatch.setattr(cr.levels, "log", lambda *a, **k: None)
+    monkeypatch.setattr(cr.branch_ops, "halt_ticks", lambda *a, **k: did.append(("HALT_TICKS",)))
+    monkeypatch.setattr(cr.chain, "gather", lambda *a, **k: facts(building))
+    monkeypatch.setattr(chain.facts_mod, "gather", lambda *a, **k: loop)
+    monkeypatch.setattr(chain.facts_mod, "_git", lambda *a: "B19: halt cleared on the director's answer (a); status building")
+
+    def decide(ladder, seen, now, **k):
+        kind = "RESUME_BUILD" if seen.builds["B19"].cleared else "HALT"
+        return types.SimpleNamespace(as_dict=lambda: {"kind": kind, "id": "B19", "reason": "B19's halt was cleared on the founder's answer"})
+    monkeypatch.setattr(chain.next_action, "decide", decide)
+    assert cr._full_run(tmp_path, cr.argparse.Namespace(ladder="x", github_repo="o/r", owner=OWNER)) == 0
+    assert did == [("ROUND", "B19", "B19's halt was cleared on the director's answer")]
+
+
+# --- spec changes that answer a halt -------------------------------------------------------------
+
+
+def spec(**over) -> chain.SpecPull:
+    return chain.SpecPull(**{"number": 230, "build": "B17", "head": HEAD, "url": "https://github.com/o/r/pull/230",
+                             "created_at": "2026-12-27T15:00:00Z", "codex": "completed", "level": 3,
+                             "alerted_at": "2026-12-27T17:10:00Z", **over})
+
+
+@pytest.mark.parametrize(("letter", "kind"), [("a", "SPEC_MERGE"), ("(b).", "SPEC_CLOSE"), ("/answer b", "SPEC_CLOSE")])
+def test_the_founders_letter_on_a_spec_alert_is_carried_out(letter, kind):
+    """Codex P1 on #232: the alert asked for one letter, and nothing read it."""
+    f = facts(specs=(spec(answers=(said(letter),)),))
+    step = plan(f)[0]
+    assert (step.kind, step.pr, step.head, step.build, step.by) == (kind, 230, HEAD, "B17", "founder")
+    assert chain.founder_answers(f)[0]["kind"] == "spec", "and it is in the alert's data"
+
+
+def test_a_letter_on_a_spec_alert_counts_only_from_the_founder_after_the_alert():
+    for bad in (said("a", login="mallory"), said("a", association="NONE"), said("a", at="2026-12-27T17:00:00Z"), said("c"),
+                said("a is fine")):
+        assert plan(facts(specs=(spec(answers=(bad,)),))) == []
+    assert plan(facts(specs=(spec(alerted_at="", answers=(said("a"),)),))) == [], "no alert for this head"
+    changed = spec(answers=(said("a"), said("b", at="2026-12-27T17:40:00Z")))
+    assert [s.kind for s in plan(facts(specs=(changed,)))] == ["SPEC_CLOSE"], "the last one counts"
+    refused = spec(answers=(said("a"),), notices=frozenset({f"spec-merge-refused:{HEAD}"}))
+    assert plan(facts(specs=(refused,))) == [], "told once, not tried for ever"
+    red = facts(specs=(spec(answers=(said("a"),)),), base_green=False)
+    assert plan(red) == [] and any("#230" in w for w in chain._plan(red)[1])
+
+
+def test_a_spec_change_nobody_else_would_mention_is_told_to_the_founder_once():
+    """The director's answer needs a spec change; its pull request had no reviewer asked, no merge and no notice."""
+    quiet = {"alerted_at": "", "level": 2}
+    unasked = plan(facts(specs=(spec(**quiet, codex="none"),), director=True))
+    assert [(s.kind, s.notice, s.pr) for s in unasked] == [("NOTIFY", "spec-unreviewed", 230)]
+    assert "@codex" not in unasked[0].text and "Codex" in unasked[0].text
+    ready = plan(facts(specs=(spec(**quiet),), director=True))
+    assert [(s.kind, s.notice) for s in ready] == [("NOTIFY", "spec-ready")]
+    for silent in (spec(**quiet, codex="running"), spec(alerted_at=""), spec(**quiet, codex="none", created_at="2026-12-27T17:50:00Z"),
+                   spec(**quiet, notices=frozenset({f"spec-ready:{HEAD}"}))):
+        assert plan(facts(specs=(silent,), director=True)) == []
+    assert plan(facts(specs=(spec(**quiet),))) == [], "director off: as before"
+
+
+def test_the_loop_reads_a_spec_change_and_the_founders_reply_from_github(monkeypatch):
+    aid = "c" * 40
+    comments = [{"user": {"login": chain.NOTICE_AUTHOR}, "body": f"x <!-- chronos-director:alert:{aid}:{HEAD} -->",
+                 "created_at": "2026-12-27T17:10:00Z"},
+                {"user": {"login": OWNER}, "author_association": "OWNER", "body": "b", "created_at": "2026-12-27T17:30:00Z",
+                 "html_url": "u"}]
+    monkeypatch.setattr(chain, "_items", lambda repo, path: comments if "comments" in path else [])
+    monkeypatch.setattr(chain, "changed_files", lambda repo, n: ("docs/v2/build/specs/B17-slippage-method.md",))
+
+    def pr(ref, repo="o/r"):
+        return {"number": 230, "html_url": "u", "created_at": "2026-12-27T15:00:00Z",
+                "head": {"ref": ref, "sha": HEAD, "repo": {"full_name": repo}}}
+    got = chain.spec_pulls("o/r", [pr("spec/b17-answer-a-f8cc442"), pr("spec/b17-answer-a-f8cc442", "m/r"), pr("claude/b17")])
+    assert [(x.build, x.codex, x.level, x.alerted_at) for x in got] == [("B17", "none", 3, "2026-12-27T17:10:00Z")]
+    assert chain.spec_letter(got[0], OWNER)[0] == "b"
+
+
+@pytest.mark.parametrize(("letter", "refuses"), [("a", False), ("a", True), ("b", False)])
+def test_v2_loop_carries_out_the_letter_with_a_stand_in_for_github(tmp_path, letter, refuses):
+    script = next(s for s in workflow("v2-loop.yml")["jobs"]["chain"]["steps"] if s.get("name") == "Carry out the plan")["run"]
+    calls, bin_dir = tmp_path / "calls", tmp_path / "bin"
+    bin_dir.mkdir()
+    for name in ("gh", "uv", "git", "python3"):
+        fail = 'case "$*" in "pr merge"*) exit 1;; esac\n' if refuses else ""
+        (bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\n{fail}'
+                                    f'case "$*" in *sys.executable*) echo "{bin_dir}/python3";; esac\nexit 0\n')
+        (bin_dir / name).chmod(0o755)
+    (tmp_path / "v2/tools/loop").mkdir(parents=True)
+    for name in ("branch_ops.py", "lock.py", "levels.py", "level3.yaml"):
+        (tmp_path / "v2/tools/loop" / name).write_text("")
+    steps = plan(facts(specs=(spec(answers=(said(letter),)),)))
+    (tmp_path / "plan.json").write_text(json.dumps({"steps": [s.as_dict() for s in steps]}))
+    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "PLAN": str(tmp_path / "plan.json"), "STEP": str(tmp_path / "s.json"),
+           "RUNNER_TEMP": str(tmp_path), "GITHUB_REPOSITORY": "o/r", "GITHUB_SERVER_URL": "https://github.com",
+           "GITHUB_RUN_ID": "1", "FOUNDER": OWNER, "SESSION": "s", "PUSH_TOKEN": "t", "GH_TOKEN": "t"}
+    done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, cwd=tmp_path, check=False)
+    assert done.returncode == 0, done.stderr
+    said_ = calls.read_text()
+    if letter == "b":
+        assert "gh pr close 230" in said_ and "pr merge" not in said_
+    else:
+        assert f"gh pr merge 230 --repo o/r --squash --match-head-commit {HEAD}" in said_
+        assert ("workflow run v2.yml" in said_) != refuses
+        assert (f"chronos-chain:spec-merge-refused:{HEAD}" in said_) == refuses and ("Approve" in said_) == refuses
 
 
 def test_a_level_3_halt_pauses_only_its_build_and_the_founders_letter_clears_it():
@@ -928,6 +1127,8 @@ def test_v2_on_v2_build_is_rerun_once_on_a_transient_line_before_any_red_notice(
     monkeypatch.setattr(chain, "run_failure", lambda repo, r: ("Start", "x", "toomanyrequests: Data limit exceeded"))
     assert chain.base_transient("o/r", OTHER, []) == "9"
     assert chain.base_transient("o/r", OTHER, [{"action": "rerun", "made": "9"}]) is None
+    # Codex P1 on #232: a re-run GitHub refused was asked for again for ever, and base-red never sent.
+    assert chain.base_transient("o/r", OTHER, [{"action": "rerun-refused", "made": "9"}]) is None
     monkeypatch.setattr(chain, "run_failure", lambda repo, r: ("Test", "x", "1 failed, 900 passed"))
     assert chain.base_transient("o/r", OTHER, []) is None
     monkeypatch.setattr(chain, "run_failure", lambda repo, r: ("Start", "x", "Data limit exceeded"))
@@ -1033,6 +1234,18 @@ def test_an_idle_builder_is_an_item_after_30_minutes():
         args = {"last_round": quiet, "runnable_since": quiet, **over}
         assert d.idle_item("codex", "START_BUILD", "B22", waits=(), now=NOW, **args) is None
     assert d.idle_item("codex", "NONE", "B22", last_round=quiet, runnable_since=quiet, waits=(), now=NOW) is None
+
+
+def test_dispatching_an_idle_codex_tells_the_founder_because_only_the_server_can_start_it():
+    def idle(builder):
+        return d.prepare({"id": f"idle:{builder}:B22:x", "kind": "idle", "build": "B22", "builder": builder, "options": {},
+                          "paths": [], "touches": [], "what": "idle"})
+    hands = act(idle("codex"), decision(idle("codex"), action="dispatch", letter=None))
+    body = words(hands.comments[0][1])
+    assert body.startswith(f"@{OWNER}") and "server" in body and "one letter" not in body and hands.saved
+    assert not any(e["action"] == "dispatch" for e in hands.logged) and not hands.workflows
+    hands = act(idle("claude"), decision(idle("claude"), action="dispatch", letter=None))
+    assert [n for n, _ in hands.workflows] == ["v2-agent-build.yml"] and not hands.comments
 
 
 # --- the workflow files --------------------------------------------------------------------------------------------------------
