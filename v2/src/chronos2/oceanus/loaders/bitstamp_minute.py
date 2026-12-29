@@ -1,4 +1,4 @@
-"""Load the public Bitstamp BTC/USD minute set (B15; MIT licence; a stand-in only).
+"""Load the public Bitstamp BTC/USD minute set (B15; CC BY-SA 4.0 and CC BY 4.0 for the data; a stand-in only).
 
 The set is ``ff137/bitstamp-btcusd-minute-data``. Layout this loader takes: a
 header row ``timestamp,open,high,low,close,volume``, then one row per minute,

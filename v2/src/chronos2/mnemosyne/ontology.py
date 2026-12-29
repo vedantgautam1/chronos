@@ -41,6 +41,7 @@ from chronos2.mnemosyne import ids
 from chronos2.mnemosyne.db import insert_journal
 
 TERMINAL = ("completed", "pruned", "errored", "partial")
+HYPOTHESIS_PKEY = "hypothesis_pkey"  # migrations/0002: hypothesis_id text PRIMARY KEY
 
 
 class UnknownHypothesis(LookupError):
@@ -143,7 +144,20 @@ def register_hypothesis(
             "grid": _stored(grid),
             "registered_at": datetime.now(UTC),
         }
-        _insert(conn, "hypothesis", row, ("grid",))
+        try:
+            with conn.transaction():  # a savepoint
+                _insert(conn, "hypothesis", row, ("grid",))
+        except psycopg.errors.UniqueViolation as exc:
+            # Another session registered the same hypothesis between our read
+            # and our insert (B22A). The id is the content hash of the idea's
+            # fields, so the stored record is this idea: return it. Only the
+            # primary key's violation is taken; any other error propagates.
+            if exc.diag.constraint_name != HYPOTHESIS_PKEY:
+                raise
+            found = _hypothesis(conn, hid)
+            if found is None:
+                raise
+            return found
     return Hypothesis(**row)
 
 
