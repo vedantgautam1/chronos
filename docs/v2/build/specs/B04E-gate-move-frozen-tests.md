@@ -17,19 +17,21 @@ touches:
   - v2/tools/loop/level3.yaml                           # V2-D68: four hard paths added
   - v2/tests/tools/loop/test_levels.py                  # five assertions that pinned the old list
   - v2/tests/tools/loop/test_levels_wider.py            # new: V2-D68's known answers
+  - v2/tests/tools/loop/test_chain_merge.py             # one row: stats/core.py is now blocked (29 Dec)
 may_modify_tests:
   - v2/tests/tools/loop/conftest.py
   - v2/tests/tools/loop/test_lock.py
   - v2/tests/tools/loop/test_lock_by_push.py
   - v2/tests/tools/loop/test_lock_release_marker.py
   - v2/tests/tools/loop/test_levels.py
+  - v2/tests/tools/loop/test_chain_merge.py             # added 29 Dec: the build's halt at step 3
   - v2/tests/tools/conftest.py                          # new, but listed so earlier-tests copies it into its hybrid tree (Codex, #233)
 adds_dependencies: []
 ```
 
 # B04E — G2's move of `main` passes its own check
 
-*The founder's decisions on the G2 write-up, 27 Dec: O-29 option (a) (V2-D65) and O-31 option (a) (V2-D68), "in O-29 if the size limit allows"; "keep O-29 as small as possible". Files touched: 10, four of them only put back.*
+*The founder's decisions on the G2 write-up, 27 Dec: O-29 option (a) (V2-D65) and O-31 option (a) (V2-D68), "in O-29 if the size limit allows"; "keep O-29 as small as possible". Files touched: 11, four of them only put back. Amended 29 Dec: `test_chain_merge.py` added after the build halted on it at step 3.*
 
 ## Why
 
@@ -78,12 +80,13 @@ adds_dependencies: []
    | a halt on `stats/x.py` | 2 | 3 (the test's point, that an option's paths decide, is kept with `oceanus/loaders/x.py` at 2) |
 
    These are policy changes the founder made (V2-D68), not loosened checks. `test_levels_wider.py` adds the new paths' known answers.
+6. **`test_chain_merge.py`** (added 29 Dec): in `test_founder_owned_is_the_last_matching_codeowners_line`, the row `("v2/src/chronos2/stats/core.py", False)` becomes `True`: under V2-D68 `merge_blocker` blocks it as level 3 (3c). Nothing else in the file changes. The build halted at step 3 on this row: the test pinned the old list and wasn't listed here. `test_levels_wider.py` adds the other side: an ordinary product file not on the list, `v2/src/chronos2/oceanus/loaders/x.py`, gets no merge blocker, so the loop can still merge it without the founder.
 
 ## Steps
 
 1. The new guard tests (red), then `frozen_files` → green.
 2. The four files back, `tools/conftest.py`, and the whole `v2/tests/tools/` suite run twice: once as CI runs it, once with `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit` (the strict way).
-3. `level3.yaml`, `test_levels.py`, `test_levels_wider.py`.
+3. `level3.yaml`, `test_levels.py`, `test_chain_merge.py`'s one row, `test_levels_wider.py`.
 4. **The move, rehearsed:** `main`'s own guard code (`git show origin/main:v2/tools/guards/…` into a temporary folder) run on `v2-build` with this branch merged, against `main`. The report quotes the output: `frozen_files` must pass. Nothing is pushed to `main` or `v2-build`.
 5. Report, CHANGELOG, status `needs_review`.
 
@@ -100,6 +103,7 @@ adds_dependencies: []
   - A build branch (not a move) changing a frozen file its own base spec doesn't list: a finding, exactly as before.
 - **The move rehearsed with `main`'s guard:** seven guards pass.
 - **V2-D68:** a pull request on each of the four new paths is level 3, with reason `3c`. Paths beside them stay level 2: `oceanus/loaders/x.py`, `research/x.py`, `moirai/x.py`, `docs/v2/COMPONENTS.md`.
+- **The loop still merges ordinary product code:** `merge_blocker` on a pull request touching only `v2/src/chronos2/oceanus/loaders/x.py` returns no blocker; on `v2/src/chronos2/stats/core.py` it returns the level 3 blocker.
 
 ## Not in this build
 
@@ -109,7 +113,7 @@ Any other test file; the loop's or the director's behaviour beyond the list; the
 
 - `main`'s guard still fails on the move after steps 1–3. Report its findings; don't switch a required check off (V2-D65 chose not to).
 - Any loop test fails with git strict after the four files go back.
-- A test other than the five rows above would have to change.
+- A test other than the five rows above and the one `test_chain_merge.py` row (Deliver 6) would have to change.
 
 ## For the gate
 
