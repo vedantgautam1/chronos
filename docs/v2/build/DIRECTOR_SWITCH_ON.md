@@ -1,6 +1,6 @@
 # Switching the director on: a checklist
 
-*Written 30 Dec 2026 from the code on `v2-build` at `e9ad0e1`: `v2-director.yml`, `v2-loop.yml`, `director.py`, `chain.py`. **The director is off. Nothing here switches it on.** What it is and what reaches you: `HANDBOOK.md` §2B. If B04C (#246), B04H or B04I merges first, check this page again: they change the same code.*
+*Written 30 Dec 2026 from the code on `v2-build` at `e9ad0e1`, before B45 merged: `v2-director.yml`, `v2-loop.yml`, `director.py`, `chain.py`. **The director is off. Nothing here switches it on.** What it is and what reaches you: `HANDBOOK.md` §2B. If B04C (#246), B04H or B04I merges first, check this page again: they change the same code.*
 
 **In short:** do it when you have an hour at the computer. The first run should decide nothing important: it reads recent build reports and stays quiet. If anything looks wrong, delete the `DIRECTOR` variable and cancel the running job.
 
