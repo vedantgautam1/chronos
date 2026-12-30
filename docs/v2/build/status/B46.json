@@ -1,7 +1,7 @@
 {
   "build": "B46",
-  "state": "building",
-  "ticks": 3,
+  "state": "needs_review",
+  "ticks": 4,
   "head": null,
   "halt_reason": null,
   "halt_options": [
