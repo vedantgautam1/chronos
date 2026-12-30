@@ -357,9 +357,11 @@ def test_only_a_merge_of_v2_build_that_settles_the_changelog_is_a_sync(tmp_path,
         write(code="a = 3\n")
         git("commit", "-qm", "more work")
     else:
-        subprocess.run(["git", "merge", "-q", "--no-commit", "v2-build"], cwd=tmp_path, check=False, capture_output=True)
+        with pytest.raises(subprocess.CalledProcessError):  # the CHANGELOG conflicts
+            git("merge", "-q", "--no-commit", "v2-build")
         write(log="theirs\nmine\nold\n", **({"code": "a = 3\n"} if how == "sync and code" else {}))
         git("commit", "-qm", "Merge v2-build")
+        assert git("rev-parse", "HEAD^1", "HEAD^2").split() == [before, git("rev-parse", "v2-build")], "a real merge"
     assert chain.synced_from(tmp_path, git("rev-parse", "HEAD")) == ((before,) if synced else ())
 
 
