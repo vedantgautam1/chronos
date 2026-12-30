@@ -120,7 +120,7 @@ adds_dependencies: []
 
 **Existing tests this breaks: none expected.** With `codex_state` returning `failed` and the new read in `gather` tried on a copy, all 1,063 of the loop's tests passed [Certain — run, 30 Dec]; the rest is read, not run [Likely]. The nearest are `test_director.py` (the re-run tests and `RERUN_WORKFLOWS`), `test_halt_answers.py` (`test_the_workflow_hands_the_session_the_signal_and_enforces_it` needs `steps.sync.outputs.before` to stay in the halt check step), `test_facts_automation_checks.py` (job names), and `test_nothing_waits.py` (parking and the lane). The first step runs them all before any code is written.
 
-**Size.** Deliver 4 takes the build past size M's line caps: about 402 lines of code (cap 400) and 667 of tests (cap 600). It stays in this build because the loop was down. It adds no file.
+**Size.** Deliver 4 takes the build past size M's line caps: about 402 lines of code (cap 400) and 669 of tests (cap 600). It stays in this build because the loop was down. It adds no file.
 
 ## Not in this build
 
