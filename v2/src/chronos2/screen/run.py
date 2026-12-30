@@ -63,6 +63,7 @@ from chronos2.mnemosyne.ontology import (
     UnknownTrial,
     finish_trial,
     start_trial,
+    state_of,
     trials_for,
 )
 from chronos2.mnemosyne.result import Calendar, Footprint, TrialResult
@@ -377,7 +378,12 @@ def _execute(conn, run: _Run, strategy, ids_points: list[tuple[str, dict]]) -> N
     Whatever makes one point fail -- its signals refused, VectorBT, the
     re-pricing, the store -- ends that trial ``errored``: it was started, so it
     still counts, and the run goes on. Only an interruption (anything not an
-    ``Exception``) stops the run, leaving the rest ``started``."""
+    ``Exception``) stops the run, leaving the rest ``started``.
+
+    A trial that already ended (``start_trial`` is idempotent, so a repeated,
+    resumed or overlapping run returns it) is skipped: it keeps its result and
+    its terminal event, and the caller still gets its id."""
+    ids_points = [(tid, p) for tid, p in ids_points if state_of(conn, tid) == "started"]
     for i in range(0, len(ids_points), CHUNK):
         chunk = ids_points[i : i + CHUNK]
         ready, orders = [], []
