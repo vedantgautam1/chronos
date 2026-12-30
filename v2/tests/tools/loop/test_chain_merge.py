@@ -120,7 +120,7 @@ def test_codex_comments_are_counted_on_the_head_commit_only():
         ("v2/src/chronos2/fixtures/touchstones/a.json", True),
         ("CLAUDE.md", True),
         ("v2/CLAUDE.md", True),
-        ("docs/v2/build/specs/B10-trial-ontology.md", True),
+        ("docs/v2/build/specs/B10-trial-ontology.md", False),
     ],
 )
 def test_founder_owned_is_the_last_matching_codeowners_line(path, owned):

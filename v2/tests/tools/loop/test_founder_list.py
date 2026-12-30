@@ -118,8 +118,8 @@ def test_the_real_ladder():
     assert levels.founder_parts(LADDER, REAL_LADDER, REAL_LADDER) == ()
     line = next(x for x in REAL_LADDER.splitlines() if "{id: B32," in x)
     assert "needs: [G3]" in line
-    [found] = levels.founder_parts(LADDER, REAL_LADDER, REAL_LADDER.replace(line, line.replace("needs: [G3]", "needs: []")))
-    assert found.startswith("e: ") and "B32" in found and "G3" in found
+    found = levels.founder_parts(LADDER, REAL_LADDER, REAL_LADDER.replace(line, line.replace("needs: [G3]", "needs: []")))
+    assert found[0] == "e: B32 no longer waits for G0, G1, G2, G3" and len(found) > 1, "nor does any build behind it"
     assert levels.founder_parts(LADDER, None, REAL_LADDER), "a file with nothing to compare with is the founder's"
 
 
