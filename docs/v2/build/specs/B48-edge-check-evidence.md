@@ -33,7 +33,7 @@ may_modify_tests:
 - *A sibling's look is spent for the whole chain (B46).*
 - *The world for a sibling after a look is resized, so its null fits in CI.*
 
-*Amended 30 Dec 2026, after reading this spec against the real code (B43 merged; B45 and B46 on their branches). No pass mark, world, seed, draw count or verdict changes. Five things would have halted the builder:*
+*Amended 30 Dec 2026, after reading this spec against the real code (B43 merged; B45 merged since; B46 on its branch). No pass mark, world, seed, draw count or verdict changes. Five things would have halted the builder:*
 - *`run_sealed` (`screen/run.py`) can't read sealed data through B46's door, and the file wasn't in `touches`.*
 - *The VERIFICATION wall breaks one assertion in `test_ontology.py`.*
 - *The planted world's null would take about 41 minutes, against this spec's own two-minute halt. A faster way to make the same draws is specified and measured.*
@@ -96,7 +96,7 @@ A failure after step 2 ends the trial `errored`, and the verdict is `INCOMPLETE`
 - The other tests that file VERIFICATION trials already have such a SEARCH trial (checked 30 Dec; B47 sees to B46's).
 - One doesn't: the last line of `test_a_search_trial_needs_a_hypothesis_with_a_grid` accepts a VERIFICATION trial under a hypothesis with no grid. It becomes an assertion that this is refused and nothing is stored. That is stricter, and nothing else in the file changes.
 
-**The null's speed** [Certain — run, 30 Dec, on B45's branch at `35a44fc`, on the founder's Mac]. For the planted world's 3,012 trades over 72,288 bars, B45's code takes about 90–105 ms a draw, nearly all of it placing trades: about 41 minutes for 27,431 draws. Two changes, neither of which changes a draw:
+**The null's speed** [Certain — run, 30 Dec, on B45's code as merged (#257), on the founder's Mac]. For the planted world's 3,012 trades over 72,288 bars, B45's code takes about 90–105 ms a draw, nearly all of it placing trades: about 41 minutes for 27,431 draws. Two changes, neither of which changes a draw:
 - **Placement:** `_sparse` finds the r-th legal start with a counting tree (a Fenwick tree) compiled with numba, instead of listing every legal start for each trade. The generator is asked for the same numbers in the same order. The prototype gave the same starts and left the generator in the same state for 25 draws with one holding time and 25 with five: 109 → 1.2 ms and 111 → 3.8 ms. The starting trees are built once per set of holding times.
 - **Prices:** each distinct (entry, exit, side, contracts) is priced once per run and remembered, as the same Decimal.
 
