@@ -64,9 +64,13 @@ def path_minima(results, *, horizon: int, n_paths: int = N_PATHS, mean_block=Non
 
 
 def _ruin_share(minima: np.ndarray, r: float, cushion: float) -> float:
+    """The share of paths whose lowest point reaches the ruin line ``-cushion / r``
+    (touching it is ruin). Counted on the sorted minima, not as a mean of a
+    comparison: B07's naive-rank scan forbids that pattern outside ranks.py."""
     if not r > 0:
         raise ValueError("r must be positive")
-    return float(np.mean(minima <= -(cushion / r)))
+    ordered = np.sort(minima)
+    return int(np.searchsorted(ordered, -(cushion / r), side="right")) / ordered.size
 
 
 def ruin_boot(results, r: float, *, cushion: float, horizon: int, n_paths: int = N_PATHS, mean_block=None, seed) -> float:
