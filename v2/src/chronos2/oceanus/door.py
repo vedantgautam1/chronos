@@ -339,11 +339,17 @@ def _read_spans(
     every span against the series' registered window. Each span must hold
     exactly ``bars_each`` bars (gaps are never filled: ``DataIntegrityError``).
     The frame holds only the bars inside the spans; the footprint is theirs,
-    tagged with the series."""
+    tagged with the series.
+
+    Only the bars inside the spans are validated, and a refusal names each
+    problem's kind and bar time, never its message: B13's messages carry
+    prices, and this path may give back returns only (V2-D46; review round 1,
+    Codex P1 on #251). A bar between the spans is never read or reported."""
     hull = HalfOpen(min(s for s, _ in spans), max(e for _, e in spans))
     asset = seal_asset(key.instrument_id)
     what = f"{key.source} {key.instrument_id} {key.timeframe.value} for series {series}"
-    bars, _ = _validated(key, hull, root, what)
+    bars = get_range(root, key, hull.start, hull.end)
+    bars = bars.loc[bars["is_final"].to_numpy()].reset_index(drop=True)
     times = bars["open_time"]
     keep = np.zeros(len(bars), dtype=bool)
     for start, end in spans:
@@ -355,6 +361,17 @@ def _read_spans(
             )
         keep |= inside
     used = bars.loc[keep].reset_index(drop=True)
+    hard = [issue for issue in validate(used, key).issues if issue.kind in HARD_FAILURES]
+    if hard:
+        where = "; ".join(
+            f"[{issue.kind}] at {issue.at.isoformat() if isinstance(issue.at, datetime) else 'an unknown time'}"
+            for issue in hard
+        )
+        raise DataIntegrityError(
+            f"Refusing {what}: the stored data inside its event windows has {len(hard)} "
+            f"integrity problem(s): {where}. Nothing was returned; prices are not shown on "
+            "this path. Repair the stored data with clean() first."
+        )
     footprint = Footprint(
         assets=(asset,),
         max_timestamp_read=used["open_time"].iloc[-1].to_pydatetime(),
