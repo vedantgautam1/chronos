@@ -60,9 +60,9 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | 1–2 | 1 | | | | | 2026-12-29 21:39 |
 | B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | 1–2 | 1 | | | | | |
 | B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | 1–2 | 1 | | | | | |
-| B04H | The loop merges a halt's spec fix itself when it isn't level 3, and a fixed P0/P1 finding no longer halts a finished build | M | 2–3 | 2 | | | | | |
 | B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | 2–3 | 2 | | | | | |
 | B04J | A merge record that went stale is rebuilt on v2-build's tip and merged by its own run | S | 1–2 | 1 | | | | | |
+| B04H | The loop merges a halt's spec fix itself when it isn't level 3, and a fixed P0/P1 finding no longer halts a finished build | M | 2–3 | 2 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | 1 | 1 § | 37 / 79 § | none § | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | 1 | 1 § | 59 / 238 § | none § | 2026-12-16 20:15 |
