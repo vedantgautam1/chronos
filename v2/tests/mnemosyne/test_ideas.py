@@ -65,7 +65,7 @@ def test_20_ideas_entering_at_once_get_places_1_to_20_once_each(app, store_dsn):
             with connect(store_dsn, "chronos_app") as conn:
                 barrier.wait()
                 ideas.enter(conn, hid)
-        except Exception as exc:  # reported below, not swallowed
+        except Exception as exc:  # noqa: BLE001 -- reported below, not swallowed
             errors.append(exc)
 
     threads = [threading.Thread(target=enter, args=(h,)) for h in ids]
@@ -115,14 +115,19 @@ def test_a_place_written_around_enter_cant_skip(superuser, app):
 TABLES = {
     "mnemosyne.idea_sequence": (
         "passes_before = 7",
-        "INSERT INTO mnemosyne.idea_sequence (hypothesis_id, seq, passes_before, entered_at,"
-        " row_hash) VALUES ('h', 1, 0, now(), 'x') ON CONFLICT (seq) DO UPDATE SET passes_before = 7",
+        (
+            "INSERT INTO mnemosyne.idea_sequence (hypothesis_id, seq, passes_before, entered_at,"
+            " row_hash) VALUES ('h', 1, 0, now(), 'x') ON CONFLICT (seq) DO UPDATE SET"
+            " passes_before = 7"
+        ),
     ),
     "mnemosyne.idea_outcome": (
         "lond_pass = true",
-        "INSERT INTO mnemosyne.idea_outcome (seq, hypothesis_id, lond_pass, p_idea, config_hash,"
-        " reason, decided_at, row_hash) VALUES (1, 'h', true, 0, NULL, NULL, now(), 'x')"
-        " ON CONFLICT (seq) DO UPDATE SET lond_pass = true",
+        (
+            "INSERT INTO mnemosyne.idea_outcome (seq, hypothesis_id, lond_pass, p_idea, config_hash,"
+            " reason, decided_at, row_hash) VALUES (1, 'h', true, 0, NULL, NULL, now(), 'x')"
+            " ON CONFLICT (seq) DO UPDATE SET lond_pass = true"
+        ),
     ),
 }
 

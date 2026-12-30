@@ -52,7 +52,12 @@ from chronos2.mnemosyne.result import Calendar, Footprint, TrialResult
 from chronos2.mnemosyne.store import store_result
 from chronos2.oceanus.door import get_bars
 from chronos2.oceanus.schema import SeriesKey
-from chronos2.screen.reprice import CostInputs, exit_fill, price_screen_trade, to_decimal
+from chronos2.screen.reprice import (
+    CostInputs,
+    exit_fill,
+    price_screen_trade,
+    to_decimal,
+)
 from chronos2.screen.returns import Booked, net_returns
 from chronos2.screen.strategy import ScreeningStrategy, Signals
 
@@ -220,7 +225,7 @@ def _portfolio(run: _Run, orders: list) -> vbt.Portfolio:
 
 def _vbt_stats(pf: vbt.Portfolio, column) -> pd.Series:
     """VectorBT's own (gross) statistics, for the tests that show they differ."""
-    return pf.stats(column=column, settings=dict(year_freq=YEAR_FREQ))
+    return pf.stats(column=column, settings={"year_freq": YEAR_FREQ})
 
 
 def _booked(run: _Run, records) -> list[Booked]:
@@ -255,7 +260,12 @@ def _result(run: _Run, trial_id: str, booked: list[Booked]) -> TrialResult:
 
 
 def _execute(conn, run: _Run, strategy, ids_points: list[tuple[str, dict]]) -> None:
-    """Run started trials chunk by chunk; finish each completed or errored."""
+    """Run started trials chunk by chunk; finish each completed or errored.
+
+    Whatever makes one point fail -- its signals refused, VectorBT, the
+    re-pricing, the store -- ends that trial ``errored``: it was started, so it
+    still counts, and the run goes on. Only an interruption (anything not an
+    ``Exception``) stops the run, leaving the rest ``started``."""
     for i in range(0, len(ids_points), CHUNK):
         chunk = ids_points[i : i + CHUNK]
         ready, orders = [], []
@@ -263,13 +273,13 @@ def _execute(conn, run: _Run, strategy, ids_points: list[tuple[str, dict]]) -> N
             try:
                 orders.append(_orders(run, strategy, params))
                 ready.append(tid)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- any failure of one point: errored (docstring)
                 finish_trial(conn, tid, "errored")
         if not ready:
             continue
         try:
             records = _portfolio(run, orders).trades.values
-        except Exception:
+        except Exception:  # noqa: BLE001 -- the chunk's points end errored (docstring)
             for tid in ready:
                 finish_trial(conn, tid, "errored")
             continue
@@ -277,7 +287,7 @@ def _execute(conn, run: _Run, strategy, ids_points: list[tuple[str, dict]]) -> N
             try:
                 result = _result(run, tid, _booked(run, records[records["col"] == col]))
                 store_result(conn, result)
-            except Exception:
+            except Exception:  # noqa: BLE001 -- any failure of one point: errored (docstring)
                 finish_trial(conn, tid, "errored")
                 continue
             finish_trial(conn, tid, "completed")

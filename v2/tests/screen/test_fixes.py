@@ -64,7 +64,7 @@ def run(app, tmp_path, kit, bars, strategy, params=None, cost=None, notional="10
     h = register_hypothesis(app, statement="s", prediction="p", strategy_class=strategy.name,
                             grid={k_: [v] for k_, v in params.items()})
     ids = run_point(app, h.hypothesis_id, strategy, params, window, NANO, cost or kit.costs(),
-                    Decimal("100000"), freq, data=ScreenData(k, tmp_path),
+                    Decimal(100000), freq, data=ScreenData(k, tmp_path),
                     notional=Decimal(notional), code_coordinate=kit.COORD)
     return h, ids
 
@@ -220,8 +220,8 @@ def test_signals_see_the_warm_up_and_the_window_and_nothing_after(app, tmp_path,
     h = register_hypothesis(app, statement="s", prediction="p", strategy_class=strategy.name,
                             grid={"case": [1]})
     run_point(app, h.hypothesis_id, strategy, {"case": 1}, (kit.at(2025, 1, 1, 3), kit.at(2025, 1, 1, 9)),
-              NANO, kit.costs(), Decimal("100000"), "1h", data=ScreenData(k, tmp_path),
-              notional=Decimal("10000"), code_coordinate=kit.COORD)
+              NANO, kit.costs(), Decimal(100000), "1h", data=ScreenData(k, tmp_path),
+              notional=Decimal(10000), code_coordinate=kit.COORD)
     (seen,) = strategy.seen
     assert seen["open_time"].iloc[0] == kit.at(2025, 1, 1)
     assert seen["open_time"].iloc[-1] == kit.at(2025, 1, 1, 8)  # the window's last bar

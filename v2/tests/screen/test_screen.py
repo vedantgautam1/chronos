@@ -17,7 +17,12 @@ import pytest
 
 from chronos2.costs.venue import load_venue
 from chronos2.mnemosyne import ideas
-from chronos2.mnemosyne.ontology import register_hypothesis, search_n, state_of, trials_for
+from chronos2.mnemosyne.ontology import (
+    register_hypothesis,
+    search_n,
+    state_of,
+    trials_for,
+)
 from chronos2.mnemosyne.store import load_result
 from chronos2.oceanus.door import SealedDataError
 from chronos2.screen import run as screen_run
@@ -26,8 +31,8 @@ from chronos2.screen.strategy import Breakout, MovingAverageCross
 from chronos2.stats.core import per_bar_sharpe
 
 NANO = load_venue("ibkr_coinbase_nano_btc")
-CAPITAL = Decimal("100000")
-NOTIONAL = Decimal("10000")
+CAPITAL = Decimal(100000)
+NOTIONAL = Decimal(10000)
 GRID = {
     "fast": [24, 30, 36, 42, 48, 54, 60, 66, 72, 78],
     "slow": [200, 250, 300, 350, 400, 450, 500, 550, 600, 650],
