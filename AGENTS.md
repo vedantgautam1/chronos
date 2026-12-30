@@ -53,7 +53,9 @@ When you're done, write `.codex-steps.json` at the repository root:
 ## Halting
 
 Halt, don't improvise, when the spec is ambiguous or wrong, a known answer can't be
-reproduced, you'd need a file outside `touches`, or the size budget won't hold. Halting
+reproduced, you'd need a file outside `touches`, or the build would go over its file cap
+(BLUEPRINT 2.7). Going over a line cap is not a halt (V2-D54): finish the round, and state
+the figure and the multiple in the report's actuals. Halting
 means: set `docs/v2/build/status/<id>.json` to `halted`, with `halt_reason` (one plain
 sentence on what happened, then the question, ending in "?", at most 50 words) and up to
 three `halt_options` (each at most 25 words; one that needs the spec changed begins with
