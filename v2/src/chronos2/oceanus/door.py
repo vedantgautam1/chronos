@@ -1,15 +1,19 @@
 """The data door: the one way research reads bars (B14).
 
-``get_bars(key, start, end, *, purpose, root)`` is the only public read.
-Every other module under ``v2/src/`` reaches the store through it (the
-boundary test, ``tests/oceanus/test_boundary.py``, checks the imports).
+``get_bars(key, start, end, *, purpose, root)`` is the research read, and
+``get_sealed_bars(key, start, end, *, look_id, trial_id, conn, root)`` the one
+sealed read (B46). Every other module under ``v2/src/`` reaches the store
+through the door (the boundary test, ``tests/oceanus/test_boundary.py``,
+checks the imports).
 
 What it guarantees, in the order it checks:
 
 1. ``purpose`` is ``"research"`` or ``"sealed_look"``, and ``[start, end)`` is
    a half-open range of tz-aware UTC datetimes; a bare ``date`` raises.
-2. **A sealed look is refused, always, in this build.** The one-look path
-   arrives with the ledger in B46; until then nothing reads sealed data.
+2. **``get_bars`` refuses every sealed look:** ``purpose="sealed_look"``
+   needs a look id and its bound reader's trial id, and ``get_bars`` takes
+   neither (B14's signature is kept). The sealed read is ``get_sealed_bars``
+   (B46, below).
 3. The instrument maps to a seal asset (``instruments.py``) and that asset has
    a seal date in the protected file (``core.protected.load_validation``,
    B11). Otherwise the read is refused.
@@ -38,6 +42,16 @@ record from it: ``result.Footprint(**asdict(fp), code_coordinate=...)``.
 
 No argument takes a number of bars: callers ask for explicit ranges, so a
 rolling window can't pull a bar from beyond the range it asked for.
+
+**The sealed read (B46, red team F5).** ``get_sealed_bars`` is
+``purpose="sealed_look"`` with the two ids it needs. It serves bars only if
+``trial_id`` is the look's bound reader (Mnemosyne's ``sealed_look_reader``,
+read here with plain SQL over the connection passed in: Oceanus imports
+nothing from Mnemosyne), the instrument's asset is the look's asset, and
+``[start, end)`` lies inside the look's range. Any other request raises
+``SealedDataError`` before the store is touched. The footprint carries the
+look id; a research read leaves it ``None``. The bound reader may read again
+(a resumed run); no other trial can.
 """
 
 from __future__ import annotations
@@ -163,8 +177,9 @@ def _read_checked(
     judged = f" (protected file sha256 {validation_sha256})" if validation_sha256 else ""
     if purpose == "sealed_look":
         raise SealedDataError(
-            f"Refusing {what}: no sealed looks before B46. The one-look path arrives "
-            "with the sealed-look ledger; until then nothing reads sealed data."
+            f"Refusing {what}: a sealed look needs a look id and its bound reader's "
+            "trial id, and get_bars takes neither (there were no sealed looks before B46; "
+            "the one sealed read is get_sealed_bars)."
         )
     seal = seals.get(asset)
     if seal is None:
@@ -178,6 +193,18 @@ def _read_checked(
             f"{judged}. Research reads stop at the seal; nothing was returned."
         )
 
+    bars, report = _validated(key, window, root, what)
+    times = bars["open_time"]
+    last = times.iloc[-1].to_pydatetime()
+    if last >= seal:  # cannot happen when end <= seal; checked on the data all the same
+        raise SealedDataError(f"Refusing {what}: a bar opens at {last}, at or after the seal.")
+    return BarsResult(frame=bars, footprint=_footprint(key, window, asset, bars, report))
+
+
+def _validated(key: SeriesKey, window: HalfOpen, root: Path, what: str):
+    """The completed bars of ``key`` opening in ``window`` and their
+    validation report; raises ``DataIntegrityError`` for none or corrupt.
+    Every check on what may be read is the caller's, made before this."""
     bars = get_range(root, key, window.start, window.end)
     bars = bars.loc[bars["is_final"].to_numpy()].reset_index(drop=True)
     if bars.empty:
@@ -190,20 +217,80 @@ def _read_checked(
             f"Refusing {what}: the stored data has {len(hard)} integrity problem(s): {details}. "
             "Nothing was returned; repair the stored data with clean() first."
         )
+    return bars, report
 
+
+def _footprint(key, window, asset, bars, report, *, series=None, look_id=None) -> Footprint:
     times = bars["open_time"]
-    last = times.iloc[-1].to_pydatetime()
-    if last >= seal:  # cannot happen when end <= seal; checked on the data all the same
-        raise SealedDataError(f"Refusing {what}: a bar opens at {last}, at or after the seal.")
     interior = [_gap(times, issue.at) for issue in report.issues if issue.kind == "gap"]
     gaps = tuple(_edge_gaps(window, times, key.timeframe.duration, interior))
-    footprint = Footprint(
+    return Footprint(
         assets=(asset,),
-        max_timestamp_read=last,
+        max_timestamp_read=times.iloc[-1].to_pydatetime(),
         snapshot_hashes=(snapshot_hash(bars),),
         partial=bool(gaps),
         gaps=gaps,
+        series=series,
+        look_id=look_id,
     )
+
+
+# ------------------------------------------------------------ sealed read (B46)
+
+BOUND_READER = (
+    "SELECT l.asset, l.series_key, l.look_start, l.look_end"
+    " FROM mnemosyne.sealed_look l JOIN mnemosyne.sealed_look_reader r USING (look_id)"
+    " WHERE l.look_id = %s AND r.trial_id = %s"
+)
+
+
+def get_sealed_bars(
+    key: SeriesKey,
+    start: datetime,
+    end: datetime,
+    *,
+    look_id: str | None,
+    trial_id: str | None,
+    conn,
+    root: Path,
+) -> BarsResult:
+    """The sealed look's bars of ``key`` opening in ``[start, end)``, for the
+    look's bound reader only, with a footprint naming the look.
+
+    ``conn`` is a Mnemosyne connection (``chronos_app``). Raises
+    ``SealedDataError`` when ``look_id`` or ``trial_id`` is missing, when the
+    trial isn't the look's bound reader (or the look doesn't exist), when the
+    asset isn't the look's, or when the range isn't inside the look's;
+    ``DataIntegrityError`` for corrupt or absent data.
+    """
+    window = _request(key, start, end, "sealed_look")
+    asset = seal_asset(key.instrument_id)
+    what = f"{key.source} {key.instrument_id} {key.timeframe.value} [{window.start}, {window.end})"
+    if not look_id or not trial_id:
+        raise SealedDataError(
+            f"Refusing {what}: a sealed look needs both a look id and the trial id of its "
+            "bound reader."
+        )
+    row = conn.execute(BOUND_READER, (look_id, trial_id)).fetchone()
+    if row is None:
+        raise SealedDataError(
+            f"Refusing {what}: trial {trial_id} is not the bound reader of look {look_id} "
+            "(or no such look, or no reader is bound yet)."
+        )
+    look_asset, series_key, look_start, look_end = row
+    if asset != look_asset:
+        raise SealedDataError(f"Refusing {what}: look {look_id} is a look at {look_asset}, not {asset}.")
+    if window.start < look_start or window.end > look_end:
+        raise SealedDataError(
+            f"Refusing {what}: the range is not inside look {look_id}'s range "
+            f"[{look_start.isoformat()}, {look_end.isoformat()})."
+        )
+    bars, report = _validated(key, window, root, what)
+    times = bars["open_time"]
+    if times.iloc[0] < look_start or times.iloc[-1] >= look_end:  # checked on the data too
+        raise SealedDataError(f"Refusing {what}: a bar lies outside look {look_id}'s range.")
+    footprint = _footprint(key, window, asset, bars, report,
+                           series=series_key or None, look_id=look_id)
     return BarsResult(frame=bars, footprint=footprint)
 
 
