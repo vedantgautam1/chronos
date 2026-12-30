@@ -20,7 +20,13 @@ name: v2-loop
 #   RERUN           re-run a check that failed on a known transient error, once
 #                   per head (B04A, level 1);
 #   WAKE            run v2 on v2-build, whose head has no v2 run (B04A);
+#   TEXT_MERGE      squash-merge a spec, plan or doc the director reviewed (B04H, V2-D69);
+#   COMMENT         one plain comment on such a pull request: a conflict, or red checks (B04H);
 #   NONE            nothing.
+# B04H: with AUTO_MERGE and DIRECTOR both "on", a spec/, doc/ or lane/ pull request is read once
+# per head by the director (WAKE starts v2-director) and merged here unless one of the founder's
+# five things is in it. A hand-built build's pull request is asked about and merged as any other,
+# and never started, resumed or fixed.
 # B04B: RERUN also re-runs, once, a failed run of v2-agent-build, v2-record-merge or
 # v2-director, and v2 on v2-build after a known transient error; if it fails again the
 # founder is told once. With DIRECTOR=on a halt waits for the director (v2-director.yml).
@@ -317,6 +323,20 @@ jobs:
                   "$FOUNDER" "$pr" "$build" "${head:0:7}" "$( [ -n "$minor" ] && printf '\n\nP2/P3 findings logged, not holding it:\n%s' "$minor")" "$run_url" "$head")
                 gh pr comment "$pr" --repo "$R" --body "$body"
                 log_step merge "squash-merged #$pr at ${head:0:7}" "revert the merge commit on v2-build" ;;
+              TEXT_MERGE)
+                # B04H: a spec, plan or doc the director reviewed; chain.py checked every condition of V2-D69.
+                if gh pr merge "$pr" --repo "$R" --squash --match-head-commit "$head"; then
+                  gh workflow run v2.yml --repo "$R" --ref v2-build
+                  gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+                  log_step text-merge "squash-merged #$pr at ${head:0:7}" "revert the merge commit on v2-build"
+                else
+                  gh pr comment "$pr" --repo "$R" --body "$(printf '@%s The director reviewed this and every check passed, but GitHub refused the merge: it wants your approval on this page, or something here changed. Approve and merge it here.\n\nRun: %s\n\n<!-- chronos-chain:spec-merge-refused:%s -->' "$FOUNDER" "$run_url" "$head")"
+                  log_step text-merge-refused "the founder told on #$pr" "none needed"
+                fi ;;
+              COMMENT)
+                # B04H: for the session that opened the pull request; the founder isn't mentioned.
+                gh pr comment "$pr" --repo "$R" --body "$(printf '%s\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' "$text" "$run_url" "$notice" "$head")"
+                log_step comment "$notice on #$pr" "none needed" ;;
               SPEC_MERGE)
                 # B04B: the founder's (a) on a spec change's alert. GitHub may still ask for their approval there.
                 if gh pr merge "$pr" --repo "$R" --squash --match-head-commit "$head"; then
@@ -354,8 +374,9 @@ jobs:
                 gh pr comment "$pr" --repo "$R" --body "$(printf '%s: %s\n\nRun: %s\n\n<!-- chronos-chain:rerun:%s -->' "$did" "$reason" "$run_url" "$head")"
                 log_step "$action" "$(field run)" "none needed" ;;
               WAKE)
-                gh workflow run v2.yml --repo "$R" --ref v2-build
-                log_step wake "v2 dispatched on v2-build" "none needed" ;;
+                # B04H: the director, for the review of a text pull request; else v2 on v2-build.
+                gh workflow run "${mode:-v2}.yml" --repo "$R" --ref v2-build
+                log_step wake "${mode:-v2} dispatched on v2-build" "none needed" ;;
               *)
                 echo "::error::unknown step kind $kind"; exit 1 ;;
             esac
