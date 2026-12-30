@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B43A: the screener's test gaps closed; a repeated grid value no longer crashes run_grid
+
+Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `docs/v2/build/reports/B43A.md`.
+
+- **New tests** (`v2/tests/screen/test_screen_gaps_b43a.py`, 13 cases) for the costs booked on a trade's entry bar, the fees of a fractional contract, the funding path and basis lookups, and the refusal of signals with missing values. All 22 sabotage changes from #269 in those groups now turn a test red.
+- **Fix (Codex's P2 on #243):** `run_grid` runs a repeated grid point once instead of crashing with `UniqueViolation`; it still counts as one trial (`v2/src/chronos2/screen/run.py`).
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
@@ -29,6 +36,21 @@ Built by hand on Opus (`who: founder`), branch `claude/b05o`, pull request #247.
 - **`AGENTS.md` § Halting and rule 10 of the three Claude builder prompts** no longer halt on "the size budget". They halt on the ticks or the file cap (BLUEPRINT 2.7); going over a line cap is stated in the report instead (V2-D54). The three builder bodies stay identical.
 - **The reviewer's step 2** re-measures a line-cap overrun and checks the report states it truthfully; an overrun isn't a finding by itself, an untrue figure is.
 - New test `v2/tests/tools/loop/test_line_cap_rule.py` (13 cases, red first). Ruff and guards clean.
+## 30 Dec 2026 — B22B: G2's owed tests, all 201 rows closed; to review
+
+Built by the loop on Opus, branch `claude/b22b`, in two ticks. Report: `docs/v2/build/reports/B22B.md`.
+
+- **193 of the 201 "test owed" rows from G2's sabotage run are now caught by new tests:** 176 of 183 in the product, 6 of 7 in the guards and 11 of 11 in the loop. Each was put back into a throwaway copy, and its test was seen to fail on it. The other 8 change nothing the code does and are listed with reasons. No row is open. The slippage multiplier (`costs/model.py:80`) is caught on B16's trade (slippage 0.18). The tests are in eleven new `v2/tests/**/test_g2_owed_*.py` files, and the row-by-row record is in `docs/v2/build/sabotage/G2-owed-closed.md`. No product code changed. Full suite: 2,265 passed.
+- **Halted once, in tick 1:** the four fingerprint checks on the downloaded Bitstamp files (`research/bitstamp_input.py`) couldn't be tested without patching the script's fixed folder, and the tests came to 1,145 lines (1.9× the cap). **The founder chose option (c)** (spec amended, #254). In tick 2, four tests point the script's inbox and store at temporary folders, as the amended spec allows, and catch all four. Final size: 1,188 lines of test code (2.0× M's cap), recorded under V2-D54.
+## 30 Dec 2026 — B50: sizing v0 built; sent to review
+
+Built by the loop on Opus, branch `claude/b50`, pull request #252. Report: `docs/v2/build/reports/B50.md`.
+
+- **`chronos2.themis`:** θ and the corrected ruin formula `exp(-θD)` (the S2 bug pair asserted both ways), Kelly and the ¼ Kelly cap, a stationary block bootstrap check over B06's sampler (one fixed set of 20,000 paths, bisection to 1e-6), `size_strategy` (the smallest of the three, naming which bound), contracts with counted skips, Carver's vol targeting over √365 / √8,760, and v1's trade shuffle and drawdown (v1's 24-ordering fixture passes unchanged).
+- **Bootstrap bands:** independent 0.01415 (band 0.009–0.036), clustered 0.10645 (at least 0.054).
+- **`v2/config/protected/risk.yaml`** (new, founder-owned): the four risk limits, all `null`; `load_risk` in `core/protected.py`. While any is `null`, sizing refuses.
+- **Halted, then answered:** B06's sampler makes paths only as long as the trade history (a halt the spec names). Sizing refuses a longer horizon; the founder chose (a), accept the refusal. A second halt (two B50 test files with their import lines out of order, so the lint check was red) was answered (a) by the founder: ruff's own import fix, no assertion touched. Lint and the full suite (2,124 tests) green; status `needs_review`.
+- COMPONENTS §2 and BUILD_NOTES §3 updated.
 ## 30 Dec 2026 — B46: halted before any code (the footprint's look id needs two files outside `touches`)
 
 Claimed by the loop on Opus, branch `claude/b46`, draft pull request #251. Report: `docs/v2/build/reports/B46.md`. No code or tests written. The spec says the data door's footprint gains the look id. An existing B14 test requires that footprint to match B11's, field for field (adding the field turns it red, which I ran and saw). B11's footprint and its store are outside this build's `touches`. The seal audit in that store would also report the one allowed sealed read as a breach. Halted with two options: add the two files to `touches` (recommended), or keep the look id in the ledger only.
