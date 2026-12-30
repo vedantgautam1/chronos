@@ -295,10 +295,13 @@ def _drive(rows, target):  # pragma: no cover - a script, run by hand
                                                             ".pytest_cache", ".ruff_cache"))
 
     def judge():
-        done = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-x", "-p",
+        done = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-x", "-rfE", "-p",
                                "no:cacheprovider", test_file], cwd=work, capture_output=True,
                               text=True, env=dict(os.environ, TZ="UTC"), check=False)
-        return done.returncode, (done.stdout.strip().splitlines() or [""])[-1]
+        out = done.stdout.strip().splitlines() or [""]
+        by = next((ln.split("::", 1)[-1].split(" - ")[0] for ln in out
+                   if ln.startswith(("FAILED ", "ERROR "))), "")
+        return done.returncode, f"{out[-1]}" + (f" [caught by {by}]" if by else "")
 
     code, tail = judge()
     if code != 0:
