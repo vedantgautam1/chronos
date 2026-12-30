@@ -590,6 +590,30 @@ def test_with_the_app_the_draft_is_a_pull_request_and_codex_is_asked_once(clone,
     assert entry["action"] == "draft" and entry["pr"] == 250 and entry["model"] == "claude-opus-x" and len(entry["head"]) == 40
 
 
+def test_a_rewrite_goes_on_the_same_branch_and_codex_is_not_asked_again(clone, monkeypatch):
+    calls = []
+    monkeypatch.setattr(chain, "_gh", lambda *a: calls.append(a) or "https://github.com/o/r/pull/250\n")
+    first, second = Fake(), Fake()
+    dr.open_draft(JOB, DONE, clone, first, repo_name="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
+    git(clone, "checkout", "-q", "v2-build")
+    calls.clear()
+    job = {"kind": "revise", "build": "B23", "pr": 250, "branch": "spec/b23-draft", "head": first.logged[0]["head"], "findings": "x"}
+    done = DONE | {"files": {"B23-spike-prep.md": spec_text() + "\nFixed.\n"}}
+    dr.open_draft(job, done, clone, second, repo_name="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
+    assert not second.comments and not calls, "one review request per spec pull request"
+    assert "Fixed." in git(clone, "show", "origin/spec/b23-draft:docs/v2/build/specs/B23-spike-prep.md")
+    assert second.logged[0]["pr"] == 250 and second.logged[0]["head"] != first.logged[0]["head"]
+    # The branch moved while the draft was being rewritten: nothing is pushed over it.
+    with pytest.raises(d.DirectorError, match="moved"):
+        dr.open_draft(job, done, clone, Fake(), repo_name="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
+
+
+def test_a_review_without_its_easier_line_is_a_reason_of_its_own():
+    """The director's own check refuses it too; this one holds without it."""
+    assert any("easier to pass" in why for why in item("auto", review="No findings.")["why_founder"])
+    assert item("auto")["why_founder"] == []
+
+
 def test_without_the_app_it_goes_to_the_log_branch_with_one_notice(clone):
     hands = Fake()
     dr.open_draft(JOB, DONE, clone, hands, repo_name="o/r", remote="origin", has_app=False, owner=OWNER, now=NOW)

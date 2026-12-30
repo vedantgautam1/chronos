@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B04C: spec drafting, behind the `SPEC_DRAFTING` switch; off
+
+Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report: `docs/v2/build/reports/B04C.md`.
+
+- **The loop can write a spec from a card**, so each builder has three finished specs ahead of it: Opus drafts, a script checks, Codex reviews once, and the founder approves by one letter (`review`) or the script merges what isn't level 3 (`auto`). Never past the next gate, never over the founder's own spec, never in `LADDER.yaml`.
+- **Off:** neither `SPEC_DRAFTING` nor `DIRECTOR` is set. While drafting is off, the director sends one alert naming the cards that need a spec.
+- **A card counts as specced once its one spec file exists**, with the ladder unchanged. Two files are an error.
+- **One real draft, of B23,** on `claude-opus-5-6`: every check passed at the first attempt. It is in the report as a sample; #244's specs stand.
+- **Still needed from the founder before it can be used:** the GitHub App, one check that Codex answers it, and, for `auto`, the CODEOWNERS change B04B proposed.
+
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
 
 On the founder's answers: general rules for drafts and set-aside, the director reads a report's findings, and its choices are recorded as its own. Then the exam: 40 of the original 42 and 15 of 15 new cases, no level 3 case missed in three runs, on `claude-opus-5-6`. Case 15 replaced for V2-D68 and re-asked alone: right. Updated from `v2-build` after `main` moved. `DIRECTOR` is not set. Report: `docs/v2/build/reports/B04B.md`.

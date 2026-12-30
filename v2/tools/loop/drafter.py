@@ -106,7 +106,7 @@ def off_alerts(ladder, statuses: Mapping[str, str], aside: list[str], hands, *, 
             continue
         need = f" Cards that need a spec, in order: {', '.join(cards)}." if cards else ""
         waits = f" Set aside until their specs are rewritten: {', '.join(aside)}." if aside else ""
-        said = (f"{builder.capitalize()} has {have} finished spec(s) ahead of it, and {AHEAD} are wanted.{need}{waits} "
+        said = (f"{builder.capitalize()} has {have or 'no'} finished spec{'' if have == 1 else 's'} ahead of it; {AHEAD} are wanted.{need}{waits} "
                 "Spec drafting is off, so they wait for you. Nothing has stopped.")
         link = hands.comment(hands.loop_issue(), f"@{owner} {said}")
         hands.save([director.record("2", None, None, "cards", said, {}, None, link, now, aid=aid)])
@@ -309,7 +309,7 @@ def founders(p: chain.DraftPull, mode: str, entry: Mapping, owned) -> list[str]:
         (entry.get("row_changes"), "it needs its ladder row changed, which only you can do: " + "; ".join(entry.get("row_changes") or ())),
         (entry.get("rows"), "it splits the build, and only you can add the rows to the ladder"),
         (entry.get("founders_spec"), "it rewrites a spec that you wrote or edited"),
-        (p.codex != "completed", "Codex hasn't reviewed it"),
+        (p.codex != "completed", "Codex hasn't reviewed it, and only you can ask it to"),
         (p.blocking, "Codex found serious problems and has not checked the rewrite"),
         (p.codex == "completed" and levels.easier_to_pass(p.review) is None, "Codex didn't say whether it makes a check easier to pass"),
         (failed, "its automatic checks failed"),
@@ -415,7 +415,7 @@ def carry_out(p: chain.DraftPull, mode: str, hands, *, now: datetime, owner: str
         why = "Closed on the founder's (c)." if kind == "close" else (
             f"Closed: a spec for {p.build} landed on v2-build in {detail[:7]}. Nothing of this draft is kept.")
         hands.close(p.number, why)
-        hands.log({**log, "action": "spec-close", "reasons": [why], "undo": f"reopen #{p.number}"})
+        hands.log({**log, "action": "spec-close", "reasons": [why], "undo": f"restore its branch and reopen #{p.number}"})
     elif kind in ("ask", "revise", "note"):
         return {"kind": kind, "build": p.build, "pr": p.number, "branch": p.ref, "head": p.head,
                 **({"note": detail or "Look at it again."} if kind == "note" else {"findings": detail} if kind == "revise" else {})}
