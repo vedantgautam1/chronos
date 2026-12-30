@@ -19,7 +19,7 @@ Facts are tagged: [Certain] = verified · [Likely] · [Guessing]. Sources are at
 | Be present for the **first five builds** (B01–B05), which build the loop and its walls | Once | Five to eight short sessions; B05 needs about 45 minutes of clicking in GitHub and Claude settings |
 | Approve a **gate** (end of each phase) | 6 times to the end of the acceptance test | 2–15 minutes each, two clicks on GitHub |
 | Approve a **rule change** (a new library, the touchstones, a protected value, a level 3 spec) | Occasionally | One click after reading a short summary |
-| Answer a **level 3 halt** (V2-D57: no workable option; real money or access; anything that makes it easier to pass or opens sealed data; replacing the broker, engine or a market; the director's own rules; gates and `main`). Other halts go to the director once it is switched on | Sometimes | One letter: the alert carries the director's recommendation |
+| Answer what is **yours** (V2-D69): **(a)** money, accounts, keys, live trading; **(b)** opening sealed data; **(c)** making a test, a cost or a pass mark easier; **(d)** the director's own rules, the checks, the workflows, who can merge; **(e)** gates and `main`. Also a halt nobody can recommend a way out of. Everything else goes to the director | Sometimes | One letter: the alert carries the director's recommendation |
 | Read the **gate list** (V2-D57): the director's level 2 decisions on statistics, costs, validation, risk and architecture, each with why, the alternatives and how to undo it | At each gate | 5–15 minutes |
 | The **engine spike** (your broker account, your Mac) | Once, about a week of calendar time | A few short sessions |
 | Rent the **server**, hold the **API keys** | Once | 30 minutes |
@@ -27,7 +27,7 @@ Facts are tagged: [Certain] = verified · [Likely] · [Guessing]. Sources are at
 **The three rules that keep you safe:**
 1. Nothing reaches `main` without your approval, from your own GitHub account: code only at gates, documents when you approve them. Everything else happens on a working branch you can throw away.
 2. The session that writes code never grades it.
-3. If the loop is unsure, it treats the item as yours (level 3, V2-D57) and keeps the rest moving. A paused build costs little. A loop that guessed costs weeks.
+3. If the loop is unsure, it treats the item as yours (V2-D69) and keeps the rest moving. A paused build costs little. A loop that guessed costs weeks.
 
 **What you should not assume.** Between gates, the automatic checks catch mistakes and shortcuts; they would not stop an AI session that set out to deceive. Three red-team passes made that plain. What you are guaranteed is narrower and firmer: nothing reaches `main` without you, every phase is re-checked from clean at its gate, and the worst case is redoing part of one phase. If you want more than that, G1 offers two ways (BLUEPRINT 2.5, last paragraph).
 
@@ -226,12 +226,21 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
 - **Turn it off:** delete the variable, or set it to anything else. The next loop run reads it fresh.
 - **When it's on,** the loop squash-merges a build's pull request itself only if **all four** hold for the latest commit:
   1. all five required checks passed;
-  2. Codex finished a review **of that commit** and left **no** inline comment on it, of any severity;
+  2. the other vendor (Codex, or Claude for a Codex build) finished a review **of that commit** and has no serious finding open (P0 or P1). Smaller ones are logged;
   3. the build is size S or M on the ladder;
-  4. it changes **no path you own** in `.github/CODEOWNERS` (workflows, the ladder, specs, `pyproject.toml`, `CLAUDE.md`, the touchstones…). If the file list can't be read, that counts as touching one.
+  4. it changes **nothing on your list** (a to e, §0). The list is in `.github/CODEOWNERS` and in `v2/tools/loop/level3.yaml`, and a test keeps the two the same. If the file list can't be read, that counts as touching it.
 - **Otherwise** it labels `ready-to-merge` as before, and the notice says which of the four failed.
 - **After merging,** it starts the record workflow (a merge made by a workflow starts no other workflow by itself) and tells you "merged automatically", with the commit.
 - **Stopping the loop** (`chronos-halt`) stops this too.
+
+**Specs, plans and docs merge by themselves too (B04H, V2-D69), with `AUTO_MERGE` and `DIRECTOR` both `on`.** This covers every pull request on a `spec/`, `doc/` or `lane/` branch, the ones from your own tabs included.
+- **The director reads it, once per commit,** when the checks are green and the last commit is 15 minutes old. Codex is never asked. Its answer is one comment: merge, fix, or yours.
+- **Merge:** the script merges it, if nothing in it is on your list. **Fix:** the comment lists what is wrong, and the next push is read afresh.
+- **To keep one back,** leave it a draft or give it the label `hold`.
+- **The ladder and the blueprint are partly yours:** a gate, or anything that lets a build start sooner past a gate, comes to you. New rows and more ticks don't.
+- **A spec for a build that will change your files still merges.** You are asked once, at that build's own pull request.
+- **Hand-built builds** (`who: founder`) are reviewed by Codex and merged by the same four rules. The loop never starts or fixes them.
+- **To undo a merge,** open it on GitHub and press **Revert**. The loop doesn't do that by itself until B04K.
 - **Stop it** the usual way: open an issue labelled `chronos-halt`. Every loop run, the heartbeat included, then does nothing until you close it.
 
 **While the loop doesn't exist yet (builds 1–5),** see §1A.
@@ -432,8 +441,8 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 
 **What it can and can't do**
 - **It decides level 2:** it picks the strictest option that works, once, alone, and says why on the pull request.
-- **It never decides level 3.** Those come to you: no workable option; real money or access; anything that makes a check easier to pass, or opens sealed data; replacing the broker, the engine or a market; its own rules and code; gates and `main`.
-- **It never merges.** It holds no GitHub token. Only the loop's own scripts merge, by the rules in §2 and, for a drafted spec, §2C.
+- **It never decides what is yours:** the five things in §0, a to e, and a halt nobody can recommend a way out of.
+- **It never merges.** It holds no GitHub token. Only the loop's own scripts merge, by the rules in §2 and, for a drafted spec, §2C. Its review of a spec or a doc is a comment that the script reads.
 - **Your answer always wins.** Reply on the same pull request and yours is used instead of its answer, if the loop hasn't acted yet.
 - **When a build halts again** it tries something different: new instructions, then the other vendor, then a redraft of the spec. **Switching the builder is yours:** it asks you, and if you agree you change the builder on the ladder. The build waits for that, then carries on without a second reply. The redraft needs `SPEC_DRAFTING` (§2C). While that is off, it sets the build aside and tells you.
 - **An answer means the same whoever builds:** "Review:" sends the work to review as it stands, with no new code and no tick; any other answer is given to the builder in the option's own words, with who chose it.
@@ -444,8 +453,8 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 | What | When | How it ends |
 |---|---|---|
 | **A level 3 alert**, on the build's pull request | at once | "Reply with one letter." Reply `b`, `(b)` or `/answer b`. Only that build and the ones that need it wait |
-| **A spec change to approve**, on the spec change's own pull request | once Codex has reviewed it | `a` merges it, `b` closes it. If GitHub wants your approval first, it tells you to approve and merge it there |
-| **A spec change Codex hasn't started reviewing** | after 1 hour, once | you post `@codex review` on it |
+| **A spec, plan or doc with something of yours in it**, on its own pull request | once the director has read it | `a` merges it, `b` closes it. The alert says why it is yours, and whether GitHub also wants your approval |
+| **A spec, plan or doc the director wanted changed** | a day later, only if nothing was pushed | the same two letters |
 | **An idle Codex** | after 30 minutes, once a day | check the server: only it can start a Codex round |
 | **A result that bears on a decision or the plan** | at once | "Nothing has stopped." |
 | **A workflow that failed twice** (it is retried once by itself) | at once, on the `chronos-loop` issue | the step that failed, its last error and the link |
@@ -509,7 +518,7 @@ A build that has only a card can't start. The drafter, the newest Opus, turns ca
 
 **On `auto` these still come to you:** anything on your short list; a review that doesn't say "Easier to pass: no"; a draft Codex found a serious problem in, even after its one rewrite, because Codex reviews each draft only once; failed checks; a draft whose Codex review hasn't started, or hasn't finished, after an hour (post `@codex review` on it).
 
-**Until you change CODEOWNERS, `auto` merges nothing.** GitHub needs your approval on every spec file, so each draft comes to you as on `review`. The change is proposed at the end of B04B's spec.
+**Since B04H, `CODEOWNERS` no longer covers a build's spec,** so on `auto` GitHub lets the script merge a draft.
 
 **A draft that fails its checks twice** is given up for a day, and the daily summary says why. One draft at a time.
 
@@ -517,11 +526,11 @@ A build that has only a card can't start. The drafter, the newest Opus, turns ca
 
 ## 3. When it halts
 
-A halt is the system working. **Under V2-D57 only level 3 halts come to you** (the director answers the rest once it is built and switched on; until then they all still come to you). You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M), and, from the director, its recommendation when one exists. You answer with one letter; everything else keeps moving while it waits.
+A halt is the system working. **Only a halt about one of your five things (§0), or with no way forward, comes to you.** The director answers the rest; while it is off, they all come to you. You get one notification with the reason and the options: a comment on the build's pull request, under 150 words, with the options lettered (a), (b), (c) (B05M), and, from the director, its recommendation when one exists. You answer with one letter; everything else keeps moving while it waits.
 
 **To answer, reply `/answer a` (or b, c) on that pull request;** after an alert that ends "Reply with one letter.", the letter alone is enough. Only your own reply counts, and only one written after the halt. Anything else is ignored and logged.
 - **An option that needs no spec change:** the halt clears, and the build carries on with its remaining ticks.
-- **An option that begins "Spec change:":** a spec pull request for exactly that option comes back to you. Merge it, and the halt clears by itself.
+- **An option that begins "Spec change:":** a spec pull request for exactly that option is written. It merges by itself once the director has read it, unless it is yours (V2-D69). Then the halt clears.
 - **Running out of ticks** is a halt like any other, with two options: one more tick or two.
 
 At any point `/chronos-status` tells you what is halted and what is waiting on you, in three sentences; the reason and the options are written into the build's own status file, so nothing is lost if you come back days later.
@@ -529,10 +538,10 @@ At any point `/chronos-status` tells you what is halted and what is waiting on y
 | It says | It means | You do |
 |---|---|---|
 | "B20 is waiting for your review" | The build is finished and reviewed, but it creates or changes something that is yours (the touchstones, a protected value, a rule). GitHub won't merge it without you | Open the pull request, read the first paragraph of the report, approve if it says what you expect |
-| "A spec correction is waiting for your review" | A build halted because its instructions were wrong, and the fix is level 3 (or the director is not switched on yet); the fix to the instructions needs you | Read the two-line summary of what changed and why; approve, or ask |
+| "A spec correction is waiting for your review" | A build halted because its instructions were wrong, and the fix is one of your five things (or the director is off); the fix to the instructions needs you | Read the two-line summary of what changed and why; approve, or ask |
 | "B09 failed review twice" | The spec or the approach is wrong, not the typing | "Show me both reviews in plain words," then usually "correct the spec as you propose" |
 | "B14 overran its budget" | My size estimate was wrong | "Split it as proposed." The ladder is renumbered and the ledger records it |
-| "B07: two options that give different results" | A real fork at level 3 (a level 2 fork is the director's once it is switched on) | Read the two options and the recommendation; pick one. If you can't tell, say "explain the trade-off like I'm new" |
+| "B07: two options that give different results" | A real fork about one of your five things (any other is the director's) | Read the two options and the recommendation; pick one. If you can't tell, say "explain the trade-off like I'm new" |
 | "Checks are red on the working branch" | Something merged that shouldn't have | "Roll back to the last green commit and tell me what happened" |
 | "v1 guard tripped" | Something tried to edit frozen v1 code | "Revert it." Always |
 | "B23 has no spec" | A new phase is starting; its cards need turning into specs | Start the phase's spec-writing session (§4) |

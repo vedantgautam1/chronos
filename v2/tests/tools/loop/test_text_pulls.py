@@ -17,6 +17,7 @@ import director as d
 import pytest
 import yaml
 from chain import Facts, Pull, TextPull
+from test_nothing_waits import dry  # noqa: F401 -- v2-loop's step, run with a stand-in gh
 
 ROOT = Path(__file__).resolve().parents[4]
 HEAD, OTHER, BASE = "a" * 40, "b" * 40, "c" * 40
@@ -288,6 +289,15 @@ def test_the_model_can_only_read_its_folder_and_write_one_file(monkeypatch, tmp_
     assert "GH_TOKEN" not in d.decide_env()
     assert argv[argv.index("--tools") + 1] == "Read,Write" and f"Write(/{tmp_path.resolve()}/review.json)" in argv
     assert not any("decision.json" in a or "Bash" in a for a in argv)
+
+
+def test_the_loops_step_merges_comments_and_wakes_and_does_nothing_else(dry):  # noqa: F811
+    calls = dry([s for t in (text(), text(conflict="other"), text(review=None)) for s in chain.plan(facts(t))])
+    did = [c for c in calls if c.startswith("gh ") and "issue list" not in c]
+    assert did[0] == f"gh pr merge 300 --repo o/r --squash --match-head-commit {HEAD}"
+    assert did[1:3] == ["gh workflow run v2.yml --repo o/r --ref v2-build", "gh workflow run v2-loop.yml --repo o/r --ref v2-build"]
+    assert did[3].startswith("gh pr comment 300") and "conflicts with v2-build" in did[3] and f"@{OWNER}" not in "\n".join(did)
+    assert did[-1] == "gh workflow run v2-director.yml --repo o/r --ref v2-build"
 
 
 # --- hand-built builds ------------------------------------------------------------------------------------------------------------

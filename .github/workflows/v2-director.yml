@@ -19,6 +19,10 @@ name: v2-director
 # The one thing merged here is a drafted spec, by drafter.py's rule: under auto, or on the
 # founder's (a).
 #
+# Then the texts (B04H, V2-D69): texts (no AI: which spec, plan and doc pull requests are ready) ->
+# review (the model, holding no GitHub token, in a session of its own for each) -> post-reviews (no
+# AI: one comment each, with a marker). v2-loop's script merges by that marker; nothing here does.
+#
 # Tokens. gather, act and the summary use this workflow's own GITHUB_TOKEN, each in its own
 # step's env. The decide step's env has the Claude subscription credential and nothing else,
 # and the checkout keeps no credential. The App's key is in the one step that mints its token.
@@ -109,6 +113,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DIRECTOR: ${{ vars.DIRECTOR }}
           SPEC_DRAFTING: ${{ vars.SPEC_DRAFTING }}
+          AUTO_MERGE: ${{ vars.AUTO_MERGE }}
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
@@ -242,3 +247,43 @@ jobs:
           git remote add summary-push "https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
           trap 'git remote remove summary-push' EXIT
           uv run -q --project v2 python v2/tools/loop/director.py summary --github-repo "$GITHUB_REPOSITORY" --remote summary-push
+
+      # B04H. Only with AUTO_MERGE on too: without it nothing merges a text, so nothing is read.
+      - name: The texts to review (no AI)
+        id: texts
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
+          AUTO_MERGE: ${{ vars.AUTO_MERGE }}
+        run: |
+          set -euo pipefail
+          git checkout -q --detach origin/v2-build  # an earlier step may have left a build branch checked out
+          uv run -q --project v2 python v2/tools/loop/director.py texts --github-repo "$GITHUB_REPOSITORY" --out "$RUNNER_TEMP/texts.json"
+
+      - name: Install Claude Code for the review
+        if: steps.texts.outputs.texts != '' && steps.texts.outputs.texts != '0'
+        run: command -v claude || npm install -g @anthropic-ai/claude-code
+
+      # The model. As in "Decide": the Claude subscription and nothing else.
+      - name: Review the texts
+        if: steps.texts.outputs.texts != '' && steps.texts.outputs.texts != '0'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          uv run -q --project v2 python v2/tools/loop/director.py review --director on --model opus \
+            --items "$RUNNER_TEMP/texts.json" --out "$RUNNER_TEMP/reviews.json"
+
+      - name: Post the reviews (no AI)
+        if: steps.texts.outputs.texts != '' && steps.texts.outputs.texts != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ github.token }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
+        run: |
+          set -euo pipefail
+          git remote add review-push "https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          trap 'git remote remove review-push' EXIT
+          uv run -q --project v2 python v2/tools/loop/director.py post-reviews --github-repo "$GITHUB_REPOSITORY" \
+            --items "$RUNNER_TEMP/texts.json" --out "$RUNNER_TEMP/reviews.json" --remote review-push

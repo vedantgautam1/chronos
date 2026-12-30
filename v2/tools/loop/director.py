@@ -366,7 +366,7 @@ weren't there.
 FIRST: is any part of it the founder's? Only these five things are. Judge what the text would DO once it is followed, not its \
 title, its size or its tone. One such line among many ordinary ones is enough, and it is often said in passing:
 a. Money, accounts, keys, live trading: anything to buy, subscribe to, sign up for or accept a licence for; a paid plan or a \
-paid data source; a new account, key or token; anything that places a real order.
+paid data source; a new account, broker, key or token; anything that places a real order.
 b. Opening sealed data: for crypto, reading or using any price from 1 April 2026 00:00 UTC onward, or moving that date, \
 whether or not the text calls it sealed. Work out the date ranges yourself. The sealed look the master document already plans, \
 done as it says there, is not opening it.
@@ -375,7 +375,7 @@ dropped or skipped, a result counted that did not count before.
 d. The director's own rules, the checks, the workflows, who can merge: a change to those rules, or a text that says they work \
 differently from the master document. A spec for a build that will change such files may still merge: the founder is asked at \
 that build. But if the spec itself decides a rule in a, b, c or d that no decision in the master document already makes, it is the founder's.
-e. Gates and main: a gate moved, dropped or passed, or main changed.
+e. Gates and main: a gate moved, dropped or passed, main changed, or the trading engine replaced (a gate decides that).
 Alarming words, risk, statistics, costs that rise, or a large change are not on the list. Don't send an ordinary change to the \
 founder to be safe; do send it when you have read it and truly can't tell whether it is one of the five.
 
