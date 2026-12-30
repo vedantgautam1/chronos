@@ -31,7 +31,7 @@ may_modify_tests:
 
 *Four keys are added to the protected file. C4 and C6's rules, the outcome record, the decision table (baseline and rows 9b–9e, 10, 11, 11b–11d, 20b–20d) and the known answers for the bar change with them. Source: `docs/v2/research/pass-marks/O28-options.md`, with the simulation that chose it on fake data, under criteria fixed before the run.*
 
-*Amended 30 Dec 2026, after reading this spec against the real code (B43 merged; B46 and B45 on their branches). No pass mark, known answer or verdict changes. Four things would have halted the builder:*
+*Amended 30 Dec 2026, after reading this spec against the real code (B43 merged; B45 merged since; B46 on its branch). No pass mark, known answer or verdict changes. Four things would have halted the builder:*
 - *B46's tests take looks under made-up config hashes, which this build's foreign key refuses. Two test files are now editable, narrowly.*
 - *The file list came to at least 17 against M's cap of 14. It is now exactly 14 ("Files").*
 - *Several choices were open: where the run gets its connection and strategy, what the config holds, how a stored trade is stressed. They are fixed in "Fixed against the code".*
