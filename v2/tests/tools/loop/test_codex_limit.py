@@ -306,6 +306,168 @@ def test_the_whole_way_from_the_comments_to_the_plan(tmp_path, monkeypatch, caps
     assert sum("issues/comments?since=" in p for p in asked_for) == 1, "one read of the repository's comments"
 
 
+# --- 30 Dec, 18:45 UTC: two builds counted as in flight stopped every run of the loop ---------------------------
+
+
+READY, SYNCED = "c6ce2daf3afa4f1ef87b79afca68016a70aec5f4", "5b16b42" + "0" * 33
+
+
+def b50(**over) -> Pull:
+    """Finished and told ready to merge at READY; then the runner's CHANGELOG sync gave it a new head."""
+    return pull(**{"number": 252, "build": "B50", "head": SYNCED, "synced": (READY,), "codex": "none", "asked_since_head": False, "asks": (),
+                   "notices": frozenset({f"ready-to-merge:{READY}"}), **over})
+
+
+def b46(**over) -> Pull:
+    return pull(**{"head": OTHER, "state": "building", "codex": "none", "asked_since_head": False, "asks": (), **over})
+
+
+def _repo(tmp_path):
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@x.invalid", "-c", "commit.gpgsign=false", *args], cwd=tmp_path,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def write(**files):
+        for name, body in files.items():
+            path = tmp_path / {"log": "docs/v2/CHANGELOG.md", "code": "code.py", "other": "other.py"}[name]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+        git("add", "-A")
+    git("init", "-q", "-b", "v2-build")
+    write(log="old\n", code="a = 1\n")
+    git("commit", "-qm", "start")
+    git("checkout", "-qb", "build")
+    write(log="mine\nold\n", code="a = 2\n")
+    git("commit", "-qm", "the build, reviewed")
+    git("checkout", "-q", "v2-build")
+    write(log="theirs\nold\n", other="b = 1\n")
+    git("commit", "-qm", "another merge")
+    git("update-ref", "refs/remotes/origin/v2-build", "HEAD")
+    git("checkout", "-q", "build")
+    return git, write
+
+
+@pytest.mark.parametrize(("how", "synced"), [("sync", True), ("sync and code", False), ("commit", False), ("another branch", False)])
+def test_only_a_merge_of_v2_build_that_settles_the_changelog_is_a_sync(tmp_path, how, synced):
+    git, write = _repo(tmp_path)
+    before = git("rev-parse", "HEAD")
+    if how == "another branch":  # the same merge, of a branch v2-build doesn't have
+        git("update-ref", "refs/remotes/origin/v2-build", "v2-build~1")
+    if how == "commit":
+        write(code="a = 3\n")
+        git("commit", "-qm", "more work")
+    else:
+        subprocess.run(["git", "merge", "-q", "--no-commit", "v2-build"], cwd=tmp_path, check=False, capture_output=True)
+        write(log="theirs\nmine\nold\n", **({"code": "a = 3\n"} if how == "sync and code" else {}))
+        git("commit", "-qm", "Merge v2-build")
+    assert chain.synced_from(tmp_path, git("rev-parse", "HEAD")) == ((before,) if synced else ())
+
+
+def test_a_synced_build_stays_out_of_the_lane_but_needs_everything_it_did():
+    p = b50()
+    assert chain.parked(p, facts(p)) and not chain.parked(dataclasses.replace(p, synced=()), facts(p))
+    assert ("REQUEST_REVIEW", 252) in kinds(facts(b46(), p)), "the new head is reviewed as before"
+    for over in ({}, {"codex": "completed", "blocking": 1}, {"codex": "completed", "checks": GREEN | {"tests": "fail"}},
+                 {"codex": "completed", "checks": {}}):
+        assert not {"MERGE", "LABEL"} & {k for k, _ in kinds(facts(b46(), b50(**over), auto_merge=True))}, over
+    assert ("MERGE", 252) in kinds(facts(b46(), b50(codex="completed"), auto_merge=True))
+
+
+def test_a_held_build_that_is_synced_stays_held():
+    p = b50(notices=frozenset({f"review-held:{READY}"}))
+    assert chain.held(p, facts(p, **refused(0))) and chain.parked(p, facts(p, **refused(0)))
+
+
+@pytest.mark.parametrize("notices", [frozenset({f"ready-to-merge:{READY}"}), frozenset({f"ready-to-merge:{SYNCED}"})])
+def test_a_finished_builds_fix_waits_for_the_build_in_progress(notices):
+    red = b50(checks=GREEN | {"tests": "fail"}, notices=notices)
+    going = {"next_kind": "RESUME_BUILD", "next_id": "B46", "next_reason": "cleared"}
+    steps, waits = chain._plan(facts(red, b46(), **going))
+    assert [(s.kind, s.build) for s in steps] == [("DISPATCH", "B46")]
+    assert any("B50" in w and "lane" in w for w in waits)
+    assert kinds(facts(red)) == [("DISPATCH", 252)], "with the lane free it is fixed"
+
+
+def _gathered(tmp_path, monkeypatch, pulls, builds, *ids):
+    """The live path: ``gather`` with GitHub's answers put in, then the plan."""
+    by_ref = {f"claude/{p.build.lower()}": p for p in pulls}
+    opened = [{"number": p.number, "head": {"sha": p.head, "ref": ref, "repo": {"full_name": "o/r"}}} for ref, p in by_ref.items()]
+    monkeypatch.setattr(chain, "_items", lambda repo, path: opened if "pulls?state=open" in path else [])
+    monkeypatch.setattr(chain, "_pull", lambda repo, pr, entry, *a, **k: by_ref[pr["head"]["ref"]])
+    monkeypatch.setattr(chain, "_runs_active", lambda *a: False)
+    monkeypatch.setattr(chain, "halt_from_timelines", lambda *a: False)
+    monkeypatch.setattr(chain, "recent_log", lambda *a, **k: [])
+    monkeypatch.setattr(chain, "failed_runs", lambda *a, **k: ())
+    monkeypatch.setattr(chain, "base_state", lambda *a: (True, "c" * 40, True, False))
+    monkeypatch.setattr(chain, "conflict_with_base", lambda *a: "none")
+    monkeypatch.setattr(chain, "synced_from", lambda repo, head: (READY,) if head == SYNCED else ())
+    monkeypatch.setattr(chain.facts_mod, "gather", lambda *a: NFacts(builds=builds))
+    return chain.gather(_ladder(tmp_path, *ids), tmp_path, "o/r", "vedantgautam1")
+
+
+BUILDING, FINISHED = Build(state="building", branch=True, ticks=1), Build(state="needs_review", branch=True, ticks=1)
+
+
+def test_30_december_at_1845_replayed(tmp_path, monkeypatch):
+    f = _gathered(tmp_path, monkeypatch, [b46(), b50(synced=())], {"B46": BUILDING, "B50": FINISHED}, "B46", "B50", "B90")
+    assert kinds(f) == [("DISPATCH", 251), ("REQUEST_REVIEW", 252)] and f.flight == ()
+
+
+def test_a_merged_build_waiting_for_its_record_is_not_in_flight(tmp_path, monkeypatch):
+    merged = dataclasses.replace(FINISHED, pr="merged")
+    f = _gathered(tmp_path, monkeypatch, [b46()], {"B46": BUILDING, "B50": merged}, "B46", "B50", "B90")
+    assert kinds(f) == [("DISPATCH", 251)] and f.flight == ()
+
+
+def test_the_next_build_starts_while_a_record_is_on_its_way(tmp_path, monkeypatch):
+    merged = dataclasses.replace(FINISHED, pr="merged")
+    f = _gathered(tmp_path, monkeypatch, [], {"B50": merged}, "B50", "B90")
+    assert kinds(f) == [("DISPATCH", "B90")]
+    (tmp_path / "alone").mkdir()
+    f = _gathered(tmp_path / "alone", monkeypatch, [], {"B50": merged}, "B50")
+    assert kinds(f) == [] and "record" in chain.decide(f).reason and "waits only on you" not in chain.decide(f).reason
+
+
+def test_a_merged_builds_branch_worked_on_again_is_in_flight(tmp_path, monkeypatch):
+    f = _gathered(tmp_path, monkeypatch, [], {"B50": dataclasses.replace(BUILDING, pr="merged")}, "B50", "B90")
+    assert (f.next_kind, f.next_id) == ("RESUME_BUILD", "B50")
+
+
+@pytest.mark.parametrize(("one", "two", "goes", "waits"), [
+    (b46(), b50(synced=(), notices=frozenset(), head=READY), "B46", "B50"),              # the one in progress before the finished one
+    (b46(state="needs_review", checks={}), b50(synced=(), notices=frozenset(), head=READY, state="building"), "B50", "B46"),
+    (b46(), b50(synced=(), notices=frozenset(), head=READY, state="building"), "B46", "B50"),  # both in progress: the ladder's first
+    (b46(), None, "B46", "B50"), (None, b50(state="building", head=READY, notices=frozenset()), "B46", "B50")])  # a branch, no pull request
+def test_two_in_flight_one_goes_on_the_other_waits_and_the_founder_is_told_once(one, two, goes, waits, tmp_path, monkeypatch):
+    pulls = [p for p in (one, two) if p]
+    state = {"B46": one.state if one else "building", "B50": two.state if two else "building"}
+    builds = {b: Build(state=x, branch=True, ticks=1) for b, x in state.items()}
+    f = _gathered(tmp_path, monkeypatch, [*pulls, halted(200, "B22B")], {**builds, "B22B": Build(state="halted", branch=True)},
+                  "B22B", "B46", "B50", "B90")
+    steps = chain.plan(f)
+    assert [s.build for s in steps if s.kind == "DISPATCH"] == [goes]
+    assert not [s for s in steps if s.kind == "CLEAR"], "and no third build joins them"
+    [told] = [s for s in steps if s.notice == "two-in-flight"]
+    assert told.text.startswith("@vedantgautam1 B46 and B50") and f"carries on with {goes}" in told.text and f"{waits} waits" in told.text
+    assert chain.MARK.search(f"<!-- chronos-chain:{told.notice}:{told.head} -->")
+    again = dataclasses.replace(f, loop_notices=frozenset({f"two-in-flight:{told.head}"}))
+    assert not [s for s in chain.plan(again) if s.notice == "two-in-flight"]
+    assert [s.build for s in chain.plan(again) if s.kind == "DISPATCH"] == [goes]
+
+
+def test_the_one_that_waits_is_never_fixed_meanwhile_but_may_finish(tmp_path, monkeypatch):
+    red = b50(synced=(), notices=frozenset(), head=READY, checks=GREEN | {"tests": "fail"})
+    builds = {"B46": BUILDING, "B50": FINISHED}
+    f = _gathered(tmp_path, monkeypatch, [b46(), red], builds, "B46", "B50")
+    assert [(s.kind, s.build) for s in chain.plan(f) if s.kind != "NOTIFY"] == [("DISPATCH", "B46")]
+    (tmp_path / "older").mkdir()  # the waiting one's pull request is the older, so its step comes first
+    f = _gathered(tmp_path / "older", monkeypatch, [dataclasses.replace(red, number=240), b46()], builds, "B46", "B50")
+    assert [(s.kind, s.build) for s in chain.plan(f) if s.kind != "NOTIFY"] == [("DISPATCH", "B46")]
+    (tmp_path / "clean").mkdir()
+    f = _gathered(tmp_path / "clean", monkeypatch, [b46(), dataclasses.replace(red, checks=GREEN, codex="completed")], builds, "B46", "B50")
+    assert ("LABEL", 252) in kinds(f)
+
+
 # --- the workflow -----------------------------------------------------------------------------------------
 
 

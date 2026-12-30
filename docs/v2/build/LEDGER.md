@@ -66,6 +66,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B04K | Every merge into v2-build is logged with its undo, and an automatic merge that turns v2-build red is reverted by the loop | M | 2–3 | 2 | | | | | |
 | B04L | A fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex | M | 2–3 | 2 | | | | | |
 | B04M | Two Claude builds at once when their files don't overlap (behind CLAUDE_LANES), and a build is by hand only when someone must be present or it changes workflows or rule files | M | 2–3 | 1 | | | | | |
+| B04N | Each build writes its own changelog file, so builds running side by side stop clashing on the shared CHANGELOG | M | 2–3 | 1 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | 1 | 1 § | 37 / 79 § | none § | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | 1 | 1 § | 59 / 238 § | none § | 2026-12-16 20:15 |

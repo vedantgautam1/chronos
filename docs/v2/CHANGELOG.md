@@ -32,6 +32,7 @@ Built by hand (`who: founder`), branch `claude/b04i`, pull request #275. Report:
 - **Codex at its review limit holds one build, not all of them.** On 30 Dec, B46 waited a night for a review Codex had refused, and no other Claude build could go on. Now that build is held with one comment, others go on, and the loop asks again every hour. Nothing is merged without the review.
 - **Claude's usage limit is a wait, not a failure.** The run is started again after the reset. No notice, and it doesn't use up the one retry.
 - **Import order can no longer halt a review-only round.** A script fixes the order alone, in one commit, or changes nothing. B50 halted over this.
+- **Two builds in flight can't stop the whole loop.** On 30 Dec every run failed from about 18:45 UTC, because B50, finished and only synced, counted as in flight beside B46. Now neither a synced build nor a merged one waiting for its record counts. If two really are in flight, one goes on, the other waits, and the founder is told once.
 
 ## 30 Dec 2026 — B43A: the screener's test gaps closed; a repeated grid value no longer crashes run_grid
 
@@ -78,6 +79,15 @@ Built by the loop on Opus, branch `claude/b22b`, in two ticks. Report: `docs/v2/
 
 - **193 of the 201 "test owed" rows from G2's sabotage run are now caught by new tests:** 176 of 183 in the product, 6 of 7 in the guards and 11 of 11 in the loop. Each was put back into a throwaway copy, and its test was seen to fail on it. The other 8 change nothing the code does and are listed with reasons. No row is open. The slippage multiplier (`costs/model.py:80`) is caught on B16's trade (slippage 0.18). The tests are in eleven new `v2/tests/**/test_g2_owed_*.py` files, and the row-by-row record is in `docs/v2/build/sabotage/G2-owed-closed.md`. No product code changed. Full suite: 2,265 passed.
 - **Halted once, in tick 1:** the four fingerprint checks on the downloaded Bitstamp files (`research/bitstamp_input.py`) couldn't be tested without patching the script's fixed folder, and the tests came to 1,145 lines (1.9× the cap). **The founder chose option (c)** (spec amended, #254). In tick 2, four tests point the script's inbox and store at temporary folders, as the amended spec allows, and catch all four. Final size: 1,188 lines of test code (2.0× M's cap), recorded under V2-D54.
+## 30 Dec 2026 — B50: sizing v0 built; sent to review
+
+Built by the loop on Opus, branch `claude/b50`, pull request #252. Report: `docs/v2/build/reports/B50.md`.
+
+- **`chronos2.themis`:** θ and the corrected ruin formula `exp(-θD)` (the S2 bug pair asserted both ways), Kelly and the ¼ Kelly cap, a stationary block bootstrap check over B06's sampler (one fixed set of 20,000 paths, bisection to 1e-6), `size_strategy` (the smallest of the three, naming which bound), contracts with counted skips, Carver's vol targeting over √365 / √8,760, and v1's trade shuffle and drawdown (v1's 24-ordering fixture passes unchanged).
+- **Bootstrap bands:** independent 0.01415 (band 0.009–0.036), clustered 0.10645 (at least 0.054).
+- **`v2/config/protected/risk.yaml`** (new, founder-owned): the four risk limits, all `null`; `load_risk` in `core/protected.py`. While any is `null`, sizing refuses.
+- **Halted, then answered:** B06's sampler makes paths only as long as the trade history (a halt the spec names). Sizing refuses a longer horizon; the founder chose (a), accept the refusal. A second halt (two B50 test files with their import lines out of order, so the lint check was red) was answered (a) by the founder: ruff's own import fix, no assertion touched. Lint and the full suite (2,124 tests) green; status `needs_review`.
+- COMPONENTS §2 and BUILD_NOTES §3 updated.
 
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
 

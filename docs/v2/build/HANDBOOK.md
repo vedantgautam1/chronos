@@ -459,6 +459,7 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 | **A result that bears on a decision or the plan** | at once | "Nothing has stopped." |
 | **A workflow that failed twice** (it is retried once by itself) | at once, on the `chronos-loop` issue | the step that failed, its last error and the link |
 | **A Codex review that failed twice**, and not for its limit | an hour after the second failure, once | post `@codex review` on that pull request |
+| **Two Claude builds in flight at once** | once for each pair, on the `chronos-loop` issue | nothing to do: it says which one goes on, which waits and why |
 | *Not you:* Codex or Claude at its usage limit | — | the loop waits and carries on by itself; a held build's pull request says so without naming you |
 | **The daily summary**, on the `chronos-loop` issue | 13:17 UTC, only if there is something to say | what it decided and why, what merged, what was set aside |
 
