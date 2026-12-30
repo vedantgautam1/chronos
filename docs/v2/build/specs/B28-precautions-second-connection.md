@@ -20,6 +20,8 @@ adds_dependencies: []
 
 *Spike criterion (f) (master doc §9 step 3), for V2-D36: IBKR's own limits are safety layer 2, and an independent watchdog with its own connection is layer 3. This build finds out whether both can work. Files touched: 5.*
 
+*Amended 30 Dec 2026. Two contradictions fixed: "no order fills" against a test that must hold a position, and a far-away order that had to be both accepted and refused. No question it answers changes.*
+
 ## Why
 
 V2-D36 counts on two things nobody has checked: that IBKR refuses an oversize order sent through the API, and that a second connection can stop a strategy that has gone wrong. If either is false, the safety design changes before anything trades.
@@ -48,13 +50,13 @@ V2-D36 counts on two things nobody has checked: that IBKR refuses an oversize or
 
 ## Deliver
 
-1. **`precautions.py`**, through `ib_paper.py`, on nano Bitcoin and then Micro Bitcoin. Every order is a limit order far enough from the market not to fill, and is cancelled at the end:
+1. **`precautions.py`**, through `ib_paper.py`, on nano Bitcoin and then Micro Bitcoin. **In the oversize tests,** every order is a buy limit **2% below the bid**, rounded to the price step, and is cancelled at the end. If the price limit in the Gateway is tighter than 2%, the order goes half as far as that limit allows. If one fills all the same, it is closed at once and reported:
    - 1 contract: accepted.
    - 3 contracts, over the limit of 2: record what IBKR answers (code and text) and what state Nautilus shows after 60 seconds.
    - The same 3 contracts sent directly through the plain IBKR client: this shows whether a refusal came from IBKR or from Nautilus.
-   - 1 contract at a price far outside the price limit, if one is set.
+   - 1 contract 5 points beyond the price limit, if one is set: record the answer. With no limit set, this test is skipped and the report says so.
    - Nautilus's own size and value limits stay off for these, so that they can't hide the answer.
-2. **`second_connection.py`:** a small program on the plain IBKR client, client id 31, with no Nautilus in it. `precautions.py --hold` runs a small Nautilus node that holds 1 contract with one resting order far from the market. While it runs, the second program:
+2. **`second_connection.py`:** a small program on the plain IBKR client, client id 31, with no Nautilus in it. `precautions.py --hold` runs a small Nautilus node that **buys 1 nano contract** (a limit at the far side of the quote, B27's way) and then rests one order 2% below the bid. This is the only position in the build, and it is on nano Bitcoin only. If the entry doesn't fill, the test stops and says so; the second program never runs on an empty account. While it runs, the second program:
    - reads positions and open orders, and prints what it sees;
    - tries to cancel that one order, and records IBKR's answer;
    - calls `reqGlobalCancel`, and confirms no order is left;
@@ -78,7 +80,11 @@ V2-D36 counts on two things nobody has checked: that IBKR refuses an oversize or
 - A stand-in that accepts the oversize order: the script cancels it at once, reports "not refused", and exits with an error.
 - Flattening: long 1 gives sell 1. Short 1 gives buy 1. A position that closes between the two reads gives no order. A position in another contract isn't touched.
 - Both scripts refuse port 4001 and a non-paper account, through B26's check.
-- No order in this build is larger than 3 contracts, and a test asserts it.
+- No order in this build is larger than 3 contracts, and no position larger than 1. A test asserts both.
+- `second_connection.py` started with no position to close: it says so and sends nothing.
+- Its client id is 31, and it runs `require_paper()` (B26) first. A test imports it in a fresh Python and checks that `nautilus_trader` was never loaded; the `nautilus-ibapi` client is a separate package.
+
+**The spike's tests** run from `v2/spike/`, and no GitHub check runs them. As B23 says: v2's lint covers these files, and before the merge a session that didn't build this runs them on the Mac at the pull request's head commit and posts the commit, the command and the last line. No such comment, or any failure: no merge.
 
 ## Not in this build
 

@@ -23,6 +23,8 @@ adds_dependencies: []   # v2/pyproject.toml is unchanged. The spike's own projec
 
 *Spike criterion (e), first half (master doc §9 step 3): can Nautilus's IBKR adapter reach Coinbase's perpetual-style nano Bitcoin contract at all? If it can't, that is an engine-choice problem and stops the spike. Files touched: 8.*
 
+*Amended 30 Dec 2026, after reading this spec against 1.231.0 and running it. Three fixes, equally strict or stricter: the paper check now happens before Nautilus starts, `search` no longer needs the file it creates, and the add-on keeps v2's library versions.*
+
 ## Why
 
 Everything after this depends on one contract being reachable. BUILD_NOTES §5 already warns that the adapter's list of futures exchanges has no Coinbase entry. This build finds out by connecting, and writes down what IBKR says the contract is.
@@ -30,7 +32,7 @@ Everything after this depends on one contract being reachable. BUILD_NOTES §5 a
 ## Facts (checked 30 Dec)
 
 **The pinned adapter, 1.231.0** [Certain — run, on Python 3.14 on this Mac, except where marked]:
-- The `[ib]` extra installs on Python 3.14 on Apple Silicon.
+- The `[ib]` extra installs on Python 3.14 on Apple Silicon, also with B23's pins to v2's library versions in place (98 packages, 30 Dec). The pins stay.
 - **The default naming turns a Coinbase contract into a stock.** `ib_contract_to_instrument_id` and back, on a future with an exchange that isn't in the adapter's list:
 
   | Contract | `IB_SIMPLIFIED` (the default) gives back | `IB_RAW` gives back |
@@ -67,8 +69,13 @@ The build session never sees the password or the two-factor code. The account nu
 
 ## Deliver
 
-1. **`ib_paper.py`: the one way the spike connects.** `paper_configs(client_id)` returns the data, execution and provider settings with `IB_RAW` and the contracts from the JSON file. It refuses to start, before connecting, if the port isn't 4002. After connecting and before anything else, it refuses if the account id doesn't start with `D`, IBKR's prefix for paper accounts [Likely]. No option turns this off. Client ids come in bands: 11–15 for data, 21–25 for orders, 31–35 for the second connection in B28.
-2. **`find_contracts.py search`:** asks IBKR for contracts matching nano Bitcoin and nano Ether (perpetual-style and one monthly each), Micro Bitcoin and Bitcoin Friday futures. For each it prints exchange, symbol, local symbol, contract id, expiry, multiplier, price step, trading hours and time zone. It places no orders.
+1. **`ib_paper.py`: the one way the spike connects.** `paper_configs(client_id)` returns the data, execution and provider settings with `IB_RAW`, port 4002 and the contracts from the JSON file. **`require_paper()` runs first, every time,** for Nautilus and for the plain client alike:
+   - It refuses, before connecting, if the port isn't 4002, or if `TWS_ACCOUNT` is missing or doesn't start with `D`, IBKR's prefix for paper accounts [Likely].
+   - It then opens a plain `nautilus-ibapi` connection, waits for the list of accounts the Gateway sends on connecting, and closes it. It refuses unless **every** account in the list starts with `D` and `TWS_ACCOUNT` is one of them. No list within 30 seconds is a refusal.
+   - Why a separate step: Nautilus checks only that the configured account is in the Gateway's list, and only in the order connection [Certain — read, `execution.py`, `_connect`]. A data-only connection is never checked.
+
+   `require_paper()` needs only the plain client: `ib_paper.py` imports Nautilus inside `paper_configs`, so B28's second program can use the check with no Nautilus loaded. No option turns this off. Client ids come in bands: 11–15 for data, 21–25 for orders, 31–35 for the second connection in B28.
+2. **`find_contracts.py search`:** uses the plain client after `require_paper()`, not `paper_configs`, because the JSON file doesn't exist yet. It asks IBKR for contracts matching nano Bitcoin and nano Ether (perpetual-style and one monthly each), Micro Bitcoin and Bitcoin Friday futures. For each it prints exchange, symbol, local symbol, contract id, expiry, multiplier, price step, trading hours and time zone. It places no orders.
 3. **`find_contracts.py load`:** loads the chosen contracts through Nautilus and prints each as Nautilus sees it. It then converts each id back to an IBKR contract and checks that it is the same one, still a future.
 4. **`v2/config/contracts/ibkr_crypto_futures.json`:** per contract, the fields above, plus initial and maintenance margin as shown on the day. Each has `source` and `read_on`, as the venue files do. The card said to put these in `v2/config/venues/`, but `load_venue` refuses extra fields, and those files hold fees only.
 5. **BUILD_NOTES §5:** the `IB_RAW` rule with the table above, and whatever else connecting shows.
@@ -82,11 +89,13 @@ The build session never sees the password or the two-factor code. The account nu
 
 ## Known answers and checks
 
-- Port 4001, 7496 or 7497: refused before any connection. An account id that starts with `U`: refused, and nothing else is sent.
+- Port 4001, 7496 or 7497: refused before any connection. An account id that starts with `U`: refused before any connection. A Gateway whose list holds a `U` account, even beside a paper one: refused, and nothing else is sent. No list: refused. `paper_configs` with no JSON file: a clear error that names `search`.
 - Every setting `paper_configs` returns uses `IB_RAW`. The six conversions in the table above are tests, the two wrong ones included: if a later version fixes them, the test says so.
 - A saved, made-up set of contract details gives the right JSON. An account number in any output is replaced by `[account]`.
 - The multiplier in the JSON equals the one in `ibkr_coinbase_nano_btc.yaml` (0.01) and in the ETH, MBT and BFF files.
 - **On the Mac:** `load` shows the perpetual-style nano Bitcoin contract as a future with a 0.01 multiplier and the same contract id going in and coming out. Any difference from the filing (price step, expiry) is stated.
+
+**The spike's tests** run from `v2/spike/`, and no GitHub check runs them. As B23 says: v2's lint covers these files, and before the merge a session that didn't build this runs them on the Mac at the pull request's head commit and posts the commit, the command and the last line. No such comment, or any failure: no merge.
 
 ## Not in this build
 

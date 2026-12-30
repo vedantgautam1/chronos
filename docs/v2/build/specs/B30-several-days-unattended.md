@@ -21,6 +21,8 @@ adds_dependencies: []
 
 *Spike criterion (c) (master doc §9 step 3): "several days of sandbox paper on an IBKR paper account trading nano BTC futures, long and short, with no manual intervention", except the weekly login, whose cost is measured. Files touched: 6.*
 
+*Amended 30 Dec 2026. The pass mark is unchanged. Fixed: how the background program gets the account number without it reaching this public repository, what happens while the Gateway is down, and what Nautilus does with a mismatch.*
+
 ## Why
 
 Crypto trades around the clock, and IB Gateway doesn't stay logged in. This run shows what really happens at the nightly restart, the weekly login, the Friday pause and a dropped connection, before any money depends on it.
@@ -31,6 +33,7 @@ Crypto trades around the clock, and IB Gateway doesn't stay logged in. This run 
 - **Weekly: the sources disagree on when.** The older reference says after "the nightly server reset on Saturday night". IBKR's current page says the weekly cycle starts on Monday [Likely — search result; BUILD_NOTES §5 has the same from 16 Nov]. IBC's guide says after 01:00 Eastern on Sunday. **So the run covers both Sunday and Monday and records when the login is really asked for.**
 - **The exchange pauses** on Friday, 4 pm to 5 pm Central [Certain — read, the CFTC filing].
 - **The adapter** (1.231.0) [Certain — read]: codes 1100 and 2110 count as connection lost, and 1101 and 1102 as restored. On reconnect it retries the same client id first. `reconciliation` at start-up is on by default. The two regular checks while running, `open_check_interval_secs` and `position_check_interval_secs`, are **off** by default.
+- **`generate_missing_orders` is on by default:** when a check finds a difference, Nautilus makes up orders to match the broker [Certain — read, `live/config.py`]. The start-up comparison must therefore use a position read from IBKR before the node starts.
 - **V2-D44:** a mismatch with the broker at start-up halts trading until the founder clears it. Nautilus by itself adopts what it finds.
 
 ## Steps that need the founder or an account
@@ -53,10 +56,15 @@ Crypto trades around the clock, and IB Gateway doesn't stay logged in. This run 
 
 1. **`unattended.py`:** one node, through `ib_paper.py`, running B29's timed strategy on nano Bitcoin: long 1, flat, short 1, flat, one step every 2 hours.
    - The two regular checks are on (open orders every 60 seconds, positions every 60 seconds).
-   - **At every start** it compares its saved position with IBKR's. A mismatch means it places no order, writes `HALTED` and why, and stays up. Only the founder clears it.
+   - **At every start**, after `require_paper()` and before the node is built, it reads IBKR's position with the plain client and compares it with its saved one.
+   - **While the Gateway is down**, the start-up check waits and tries again every 60 seconds, logging each try. It doesn't exit, and a Gateway that is down isn't a mismatch.
+   - The saved position is written to a temporary file and renamed after each fill. A crash between a fill and the save shows up as a mismatch, so it halts.
+   - A mismatch means it places no order, writes `HALTED` and why, and stays up. Only the founder clears it.
    - It writes a line every minute (time, connected or not, position, open orders, age of the last quote) and a line for every connection change, order, fill and check. No account number appears in the log.
    - With no quote for 60 seconds, or while disconnected, it sends nothing. A step missed that way is logged and not made up later.
-2. **The plist:** starts it at login, restarts it if it stops, and keeps the Mac awake. A restart goes through the start-up check.
+2. **The plist:** starts it at login, restarts it if it stops, and keeps the Mac awake (`caffeinate -is`). A restart goes through the start-up check.
+   - It is a **template**: no user name, folder or account number, because the repository is public. The README gives the one command that fills in the folder and installs it.
+   - A program started this way doesn't see the Terminal's settings. So `TWS_ACCOUNT` is read from `~/.chronos-spike/account`, which the founder makes with mode 600. A missing file, or one others can read, is a refusal.
 3. **`unattended_report.py`:** hours run; each outage with start, end and cause (nightly, weekly, Friday pause, other); minutes from the founder's login to the first good quote and to the first order; steps done, missed and why; whether a check after each reconnect found the position right; fills against IBKR's statement; and every manual action.
 4. **README and BUILD_NOTES §5:** the weekly login as it really works, with its time.
 
@@ -85,7 +93,11 @@ Time lost to the weekly login is **measured, not judged**. If the run fails, one
 - Stopped and started while holding 1 contract: it carries on with 1. Started with a different position at the broker: `HALTED`, no order.
 - A made-up log with known outages gives exactly the known numbers. The same log with one unmatched fill fails the pass mark.
 - The clock change and midnight UTC don't shift the timetable. A test over a fake week that includes the Friday pause gives the expected steps.
+- The Gateway is down for 10 minutes at start-up: it waits, then carries on, with no `HALTED`.
+- The plist template holds no `/Users/` path, no account number and no unfilled setting that would start it. An account file others can read: refused.
 - No account number in any log or report.
+
+**The spike's tests** run from `v2/spike/`, and no GitHub check runs them. As B23 says: v2's lint covers these files, and before the merge a session that didn't build this runs them on the Mac at the pull request's head commit and posts the commit, the command and the last line. No such comment, or any failure: no merge.
 
 ## Not in this build
 
