@@ -1,4 +1,4 @@
-"""B22B: the `research` survivors G2's sabotage run marked "test owed" (11 rows).
+"""B22B: the `research` survivors G2's sabotage run marked "test owed" (11 rows, all closed).
 
 Each test names the rows it closes in ``docs/v2/build/gates/G2-sabotage.md``
 (file, line at the audited commit c04f7d6, change). Every test fails with its
@@ -13,10 +13,12 @@ modules are never touched. Under the sabotage driver the copy is taken from
 the mutated source, so the change under test is the one exercised.
 
 The four ``bitstamp_input.py`` rows (lines 24, 25, 27 and 28, the checks on
-the downloaded file) have no test here: ``stage`` reads a fixed folder outside
-the repository (``/var/lib/chronos-codex/inbox/...``) and nothing else, so no
-test can reach those checks without patching the module or writing into that
-system folder. The build report and ``G2-owed-closed.md`` say so.
+the downloaded file) are closed by the last four tests. ``stage`` reads a fixed
+folder outside the repository, so, under the one exception the spec makes to
+README rule 5 (B22B Deliver 5, amended 30 Dec, option (c)), those tests patch
+exactly four names of that module with ``monkeypatch``: ``INBOX`` and ``ROOT``
+(temporary folders), ``PINS`` and ``load_bitstamp_minute``. ``stage`` itself
+runs as delivered. No other test in this file patches anything.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import shutil
 import sys
 import types
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -34,9 +37,11 @@ import pytest
 
 import chronos2.research.bitstamp_results as real_results
 from chronos2.oceanus.door import DataIntegrityError
+from chronos2.oceanus.loaders._common import LoadResult
 from chronos2.oceanus.loaders.bitstamp_minute import KEY
 from chronos2.oceanus.schema import BAR_COLUMNS
-from chronos2.oceanus.store import store_bars
+from chronos2.oceanus.store import load_stored, store_bars
+from chronos2.research import bitstamp_input
 
 YEAR = datetime(2020, 1, 1, tzinfo=UTC)
 MINUTES_2020 = 366 * 1440  # 2020 is a leap year
@@ -107,3 +112,81 @@ def test_a_full_count_that_is_still_partial_is_refused(tmp_path, monkeypatch, ca
     store_bars(root, KEY, _minutes(MINUTES_2020, times))
     with pytest.raises(ValueError, match="Incomplete Bitstamp clock grid in 2020"):
         summarize()
+
+
+# --- research/bitstamp_input.py lines 24, 25, 27 and 28 (amended 30 Dec, option (c)) ---
+# The one exception to README rule 5 (spec, Deliver 5): these tests patch, with
+# monkeypatch only, the module's INBOX, PINS, ROOT and load_bitstamp_minute, and
+# nothing else. INBOX and ROOT are temporary folders. stage() runs as delivered.
+
+def _staged(tmp_path, monkeypatch, pin=None, loader=None):
+    """A five-minute Bitstamp-layout file for 2020 in a temporary inbox, staged
+    into a temporary store; PINS holds only 2020, pinned to ``pin`` or, by
+    default, to the file's own fingerprint."""
+    inbox, root = tmp_path / "inbox", tmp_path / "data" / "b21"
+    inbox.mkdir()
+    start = int(YEAR.timestamp())
+    lines = ["timestamp,open,high,low,close,volume"]
+    lines += [f"{start + 60 * k},7000.0,7001.0,6999.0,7000.5,1.0" for k in range(5)]
+    path = inbox / "bitstamp_btcusd_1min_2020.csv"
+    path.write_text("\n".join(lines) + "\n")
+    digest = sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(bitstamp_input, "INBOX", inbox)
+    monkeypatch.setattr(bitstamp_input, "ROOT", root)
+    monkeypatch.setattr(bitstamp_input, "PINS", {2020: digest if pin is None else pin})
+    if loader is not None:
+        monkeypatch.setattr(bitstamp_input, "load_bitstamp_minute", loader)
+    return path, digest, root
+
+
+def test_a_file_matching_its_pin_is_loaded(tmp_path, monkeypatch, capsys):
+    """Closes `bitstamp_input.py:24`, comparison 1:
+    `sha256(path.read_bytes()).hexdigest() != expected` -> `==`.
+
+    A file whose fingerprint matches its pin goes through the real loader into
+    the temporary store without an error."""
+    _, digest, root = _staged(tmp_path, monkeypatch)
+    bitstamp_input.stage()
+    assert capsys.readouterr().out.split() == ["Bitstamp,", "not", "Kraken", "2020", "5", digest]
+    assert len(load_stored(root, KEY)) == 5
+
+
+def test_a_file_not_matching_its_pin_is_refused_before_loading(tmp_path, monkeypatch):
+    """Closes `bitstamp_input.py:25`, remove raise:
+    `raise ValueError(f"Bitstamp SHA-256 mismatch for {year}")` -> `pass`.
+
+    A file whose fingerprint doesn't match its pin is refused, and the loader
+    is never called."""
+    calls = []
+    _staged(tmp_path, monkeypatch, pin="0" * 64, loader=lambda *a, **k: calls.append(a))
+    with pytest.raises(ValueError, match="Bitstamp SHA-256 mismatch for 2020"):
+        bitstamp_input.stage()
+    assert calls == []
+
+
+def test_a_load_reporting_the_pin_finishes(tmp_path, monkeypatch, capsys):
+    """Closes `bitstamp_input.py:27`, comparison 1: `loaded.sha256 != expected` -> `==`.
+
+    A load that reports the pinned fingerprint finishes without an error."""
+    seen = []
+
+    def loader(path, *, root):
+        seen.append((path, root))
+        return LoadResult(None, 5, sha256(path.read_bytes()).hexdigest(), "snapshot")
+
+    path, digest, root = _staged(tmp_path, monkeypatch, loader=loader)
+    bitstamp_input.stage()
+    assert seen == [(path, root)]
+    assert capsys.readouterr().out.split()[-1] == digest
+
+
+def test_a_load_reporting_another_fingerprint_is_refused(tmp_path, monkeypatch, capsys):
+    """Closes `bitstamp_input.py:28`, remove raise:
+    `raise ValueError(f"Bitstamp file changed during load for {year}")` -> `pass`.
+
+    The file matches its pin when checked, but the load reports another
+    fingerprint (as if the file changed in between): refused, nothing printed."""
+    _staged(tmp_path, monkeypatch, loader=lambda path, *, root: LoadResult(None, 5, "f" * 64, "s"))
+    with pytest.raises(ValueError, match="Bitstamp file changed during load for 2020"):
+        bitstamp_input.stage()
+    assert capsys.readouterr().out == ""
