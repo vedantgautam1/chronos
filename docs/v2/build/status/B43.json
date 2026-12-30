@@ -1,8 +1,11 @@
 {
   "build": "B43",
-  "state": "needs_review",
+  "state": "halted",
   "ticks": 3,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "This build used all 3 of its ticks without finishing (4 open Codex P0/P1 finding(s)). Should it get more?",
+  "halt_options": [
+    "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).",
+    "Spec change: give this build two more ticks (extra_ticks: 2 on its ladder row)."
+  ]
 }
