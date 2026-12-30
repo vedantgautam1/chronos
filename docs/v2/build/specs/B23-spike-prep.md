@@ -27,6 +27,8 @@ adds_dependencies: []   # v2/pyproject.toml is unchanged. The spike's own projec
 
 *Phase 2 opens with G2 (#237). This is the first of the NautilusTrader spike's builds (master doc §9 step 3; V2-D04). It proves the engine installs, reads our data and runs v1's test strategy. B24 compares it with v1 and checks the fills, and B25 plugs in our costs. Files touched: 12, all new except BUILD_NOTES.*
 
+*Amended 30 Dec 2026, after installing 1.231.0 and running it. Three additions, all stricter: the spike uses v2's exact library versions, its files follow v2's lint rules, and its tests must be run by a second session before the merge.*
+
 ## Why
 
 NautilusTrader is the engine front-runner, final only after the spike passes (V2-D04). Before any criterion can be tested, three things must hold:
@@ -46,6 +48,7 @@ NautilusTrader is the engine front-runner, final only after the spike passes (V2
 - **Not `2.0.0rc12`** (26 Dec), a pre-release. **The docs at nautilustrader.io/docs/latest now describe the 2.x line**, and the installation page says 1.x (1.231.0) supports Python 3.12–3.14 [Certain — read]. So every Nautilus behaviour this spike relies on is **checked by running it on 1.231.0**, never taken from the 2.x docs. Each one goes in the report tagged [Certain — run].
 - Python 3.14, as v2 (V2-D45). The founder's Mac (macOS 26, Apple Silicon), GitHub's `ubuntu-24.04` (glibc 2.39) and the VPS (Ubuntu 24.04) all take the wheels.
 - `chronos2` is a path dependency of the spike project (`{ path = "..", editable = true }`), so the spike reads bars through the door and costs through `chronos2.costs`, exactly as v2 does.
+- **v2's versions, pinned.** A fresh lock would take pandas 3.1.2 and pyarrow 27.0.0 where v2 has 3.1.1 and 26.0.1. So `[tool.uv] constraint-dependencies` pins every package `chronos2` needs at run time to the version in `v2/uv.lock`: today numpy 2.5.5, pandas 3.1.1, psycopg and psycopg-binary 3.3.9, pyarrow 26.0.1, scipy 1.18.1, and python-dateutil and tzdata at theirs. With these pins the project locks and installs on the founder's Mac, `ml4t-backtest==0.2.0` (B24) included [Certain — run, 30 Dec].
 
 ## The file from the founder
 
@@ -67,7 +70,7 @@ The founder puts the CSV anywhere outside the repository and passes its path to 
 
 ## Deliver
 
-1. **`v2/spike/` as its own uv project.** `requires-python = ">=3.14,<3.15"`. Its dependencies are `nautilus_trader==1.231.0` and `chronos2` by path, with `pytest` and `ruff` in a dev group. `uv lock` is run on the Mac and the lock committed. `README.md` covers how to install (`cd v2/spike && uv sync --frozen`), how to test (`TZ=UTC uv run pytest -q`), what each module is, and that nothing here is imported by `chronos2`.
+1. **`v2/spike/` as its own uv project.** `requires-python = ">=3.14,<3.15"`. Its dependencies are `nautilus_trader==1.231.0` and `chronos2` by path, with `pytest` and `ruff` in a dev group. `uv lock` is run on the Mac and the lock committed. It has **no `[tool.ruff]` section**, so v2's lint applies: CI's `ruff check .` runs from `v2/` and covers `v2/spike/` too. `README.md` covers how to install (`cd v2/spike && uv sync --frozen`), how to test (`TZ=UTC uv run pytest -q`), what each module is, and that nothing here is imported by `chronos2`.
 2. **`catalog.py`**:
    - `door_bars_to_nautilus(frame, bar_type, price_precision, size_precision) -> list[Bar]`. A door frame is open-stamped, and Nautilus wants `ts_init` at the bar's **close**. So `ts_event = ts_init = open + interval`. This is the one place that shift happens, and the report says so.
    - `write_catalog(path, instrument, bars)` and `count_bars(path, bar_type, start, end) -> int`. `count_bars` counts what the catalog returns for `[start, end)`. There's no documented count method, so it counts the query's result.
@@ -97,21 +100,24 @@ The founder puts the CSV anywhere outside the repository and passes its path to 
 All on synthetic bars made in the tests, except the last item. The spike's tests run from `v2/spike/` (`TZ=UTC uv run pytest -q`). v2's own suite, lint and guards must pass from `v2/` as always.
 
 - **Install:** `uv sync --frozen` in `v2/spike/` succeeds on Python 3.14 on the Mac (macOS 26, arm64), and on Linux x86_64 (GitHub `ubuntu-24.04` or the VPS). `python -c "import nautilus_trader; print(nautilus_trader.__version__)"` prints `1.231.0` on both. The report quotes both.
+- **The same versions as v2** (`test_catalog.py`): the test reads `v2/uv.lock` and `v2/spike/uv.lock`, walks `chronos2`'s run-time dependencies, and fails if any has a different version in the two.
+- **Lint:** `uv run ruff check .` from `v2/` passes with the spike's files in place.
 - **Bar counts equal the door's** (`test_catalog.py`): 500 synthetic hourly bars through B15's loader into a temporary door root. The door's frame for `[start, end)` and `count_bars` for the same `[start, end)` give the same count. The same holds for a sub-window starting and ending mid-series, and for a series with 7 missing hours.
 - **Open and close stamps:** the first Nautilus bar's `ts_init` equals the door's first open plus one hour, exactly in nanoseconds. Its OHLCV equal the door's as Decimal strings at the chosen precisions.
 - **The 24/7 edges** (`test_calendar_edges.py`): a backtest whose data starts on Saturday 2024-03-02 00:00 UTC and ends on Sunday 2024-03-10 23:00 UTC completes, with every bar delivered to the strategy. So does one across a missing Friday 22:00–23:00 UTC hour, Coinbase's 17:00–18:00 ET pause in winter (BUILD_NOTES §5). The strategy counts bars received, and it equals bars written.
-- **The strategy** (`test_ma_crossover.py`): on a down-then-up series built as v1's milestone test builds it (`TrendingFake`: 200 bars, `fast=5`, `slow=20`, `fraction=0.9`), the first fill is a buy after the golden cross, and the position never goes negative. With `fast >= slow` it raises. On a flat series it never trades.
+- **The strategy** (`test_ma_crossover.py`): on a down-then-up series built as v1's milestone test builds it (`TrendingFake`: 200 bars, `fast=5`, `slow=20`, `fraction=0.9`), the first fill is a buy after the golden cross, and the position never goes negative. On a series that falls, rises, then falls again, it also sells the whole position after the death cross and ends flat. With `fast >= slow` it raises. On a flat series it never trades.
 - **The real file** (the founder's run, step 4): the counts printed by `run_real.py` for the window are equal (door = catalog), and the run completes. Only the report records this. CI can't run it, because the file isn't in the repository.
 
 ## Not in this build
 
-Comparing with v1, the fill tests and ml4t-backtest (B24). Costs in the engine (B25). IBKR (B26). The spike's tests in CI: they need a workflow change, which is founder-owned (`.github/`). Until then they run on the Mac and in the reviewer's session.
+Comparing with v1, the fill tests and ml4t-backtest (B24). Costs in the engine (B25). IBKR (B26). The spike's tests in CI: they need a workflow change, which is founder-owned (`.github/`). Until then, **nothing on GitHub runs them**, so before the founder merges, a session that didn't build it runs them on the Mac at the pull request's head commit. It posts the commit, the command and the last line of the output on the pull request. No such comment, or any failure: no merge.
 
 ## Halt if
 
 - `nautilus_trader==1.231.0` won't install on Python 3.14 on either platform. Report the error; don't switch versions or Python.
 - The real file's layout differs from B15's loader, for example a header row or millisecond timestamps. Report it; B15's loader changes in its own build.
 - Bar counts differ between door and catalog.
+- A package can't be held at v2's version. Report which one; don't loosen the pin.
 - Anything would need `v2/pyproject.toml` or `v2/uv.lock` to change.
 
 ## For the gate

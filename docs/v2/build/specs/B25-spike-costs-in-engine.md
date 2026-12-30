@@ -19,6 +19,8 @@ adds_dependencies: []
 
 *Spike criterion (b) (master doc §9 step 3): "our cost/slippage model plugs in". Files touched: 4, three of them new. No file from the founder, no new library: Nautilus and `chronos2` are already in the spike's project (B23).*
 
+*Amended 30 Dec 2026. The fee model's plug-in point was found by running 1.231.0, and the spec now says who runs this build's tests: no GitHub check does.*
+
 ## Why
 
 v2's costs are `chronos2.costs` (B16). Every fee comes from `v2/config/venues/` with its source and date, and spread, slippage, funding and basis are charged on both sides. If the engine prices fills its own way, a backtest and the validation would disagree on the same trade. So the engine's commission on every fill must come from `chronos2.costs`, and a fill priced any other way must fail a test. v1 held the same rule as its invariant I2 ("no bypass path").
@@ -26,9 +28,9 @@ v2's costs are `chronos2.costs` (B16). Every fee comes from `v2/config/venues/` 
 ## Facts (checked 29 Dec; re-checked by running Nautilus 1.231.0)
 
 - Nautilus's fee model base class is `FeeModel`, with `get_commission(order, fill_quantity, fill_px, instrument)`. It ships `MakerTakerFeeModel`, `FixedFeeModel` and `PerContractFeeModel`, and a venue takes one as `fee_model=` in `add_venue(...)` or `BacktestVenueConfig` [Certain — read, nautilustrader.io python API reference, 2.x].
-- **How a custom Python subclass plugs in, and what it returns, isn't documented** [Certain — read: no such section]. The build finds out on 1.231.0 by reading the installed source and running it. If 1.231.0 doesn't allow a Python subclass, that's a halt.
+- **How a custom Python subclass plugs in, and what it returns, isn't documented** [Certain — read: no such section]. **On 1.231.0 it works** [Certain — run, 30 Dec, on the founder's Mac]: a Python subclass of `nautilus_trader.backtest.models.FeeModel` that overrides `get_commission(order, fill_qty, fill_px, instrument)` and returns a `Money`, passed as `fee_model=` to `add_venue`. The third argument is `fill_px` and the second `fill_qty`, not the 2.x docs' `fill_quantity`. With `load_venue("ibkr_coinbase_nano_btc").fees_per_side(3)` inside, the hand-worked trade below was charged 0.93 and 0.93. If it doesn't hold on Linux, that's a halt.
 - `chronos2.costs` (B16):
-  - `load_venue(name) -> Venue`, with `Venue.fees_per_side(contracts)` = contracts × (commission + exchange fee + regulatory fee);
+  - `load_venue(name) -> Venue` (in `chronos2.costs.venue`), with `Venue.fees_per_side(contracts)` = contracts × (commission + exchange fee + regulatory fee);
   - `price_trade(venue, side, contracts, entry_price, exit_price, hours_held, half_spread, slippage_per_side, funding_rate_path, basis_at_entry, basis_at_exit) -> CostBreakdown`, whose seven Decimal fields are commission, exchange_fee, regulatory_fee, spread, slippage, funding and basis [Certain — read, `v2/src/chronos2/costs/`].
 
 ## Read first
@@ -63,7 +65,11 @@ v2's costs are `chronos2.costs` (B16). Every fee comes from `v2/config/venues/` 
 
 ## Known answers and checks
 
-Synthetic bars. Venue `ibkr_coinbase_nano_btc` (0.20 + 0.10 + 0.01 = 0.31 USD per contract per side). The spike's tests run from `v2/spike/` (`TZ=UTC uv run pytest -q`), and v2's suite, lint and guards from `v2/`.
+Synthetic bars. Venue `ibkr_coinbase_nano_btc` (0.20 + 0.10 + 0.01 = 0.31 USD per contract per side). The spike's tests run from `v2/spike/` (`TZ=UTC uv run pytest -q`), and v2's suite, lint and guards from `v2/`. v2's lint covers the spike's files too.
+
+**Who runs the spike's tests.** No GitHub check does, and Codex reviews without running them. So:
+- The builder installs with `uv sync --frozen` and runs them on GitHub's runner. The report quotes the head commit, the command and the full last line. If the install fails there, the build **halts**; it never reports the tests as passed.
+- Before the merge, a session that didn't build it runs B23's, B24's and this build's spike tests on the Mac at the pull request's head commit, and posts the commit, the command and the last line on the pull request. No such comment, or any failure: no merge. The founder's approval is needed for `v2/spike/` anyway.
 
 - **B16's hand-worked trade, through the engine:** long 3 nano BTC, entry 100,000, exit 100,500, held 5 hours. The engine fills at exactly those prices (bars built so the fills land there, with no slippage in the fill model).
   - **Engine commissions:** 0.93 on entry and 0.93 on exit, **1.86** in all. Of that, commission 1.20, exchange 0.60 and regulatory 0.06.
