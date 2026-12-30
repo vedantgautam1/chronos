@@ -11,7 +11,13 @@ name: v2-director
 # The steps: gather (no AI: every open item and its level) -> decide (the model, holding no
 # GitHub token: it reads three files and writes decision.json) -> act (no AI: checks the
 # decisions, posts, logs) -> open a pull request, only if act asks for one and the founder
-# has set up the GitHub App. Nothing here merges anything.
+# has set up the GitHub App.
+# Then the drafts (B04C, v2/tools/loop/drafter.py): plan (no AI: merges, closes or asks about
+# an open drafted spec, and picks one job at most) -> draft (the model, holding no GitHub
+# token, writes one spec in a throwaway copy) -> open its pull request. The repository variable
+# SPEC_DRAFTING decides: review or auto; anything else is off, and then only an alert is sent.
+# The one thing merged here is a drafted spec, by drafter.py's rule: under auto, or on the
+# founder's (a).
 #
 # Tokens. gather, act and the summary use this workflow's own GITHUB_TOKEN, each in its own
 # step's env. The decide step's env has the Claude subscription credential and nothing else,
@@ -58,8 +64,12 @@ jobs:
       || (github.event_name == 'workflow_run'
           && (startsWith(github.event.workflow_run.head_branch, 'claude/')
               || github.event.workflow_run.head_branch == 'v2-build'))
+      || (github.event_name == 'issue_comment'
+          && github.event.action == 'created'
+          && github.event.issue.pull_request
+          && github.event.comment.user.login == 'vedantgautam1')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90  # B04C: a draft may take two rounds of 25 minutes
     steps:
       - name: The switch
         id: gate
@@ -141,10 +151,49 @@ jobs:
             --items "$RUNNER_TEMP/items.json" --out "$RUNNER_TEMP/asked.json" --remote director-push \
             --session "v2-director-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --has-app "$HAS_APP"
 
-      # Only when act asks for a pull request, and only this step holds the App's key.
+      # B04C. Merges, closes or asks about each open drafted spec, then names one job at most.
+      - name: The drafts (no AI)
+        id: drafts
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ github.token }}
+          SPEC_DRAFTING: ${{ vars.SPEC_DRAFTING }}
+          HAS_APP: ${{ secrets.CHRONOS_APP_ID != '' }}
+        run: |
+          set -euo pipefail
+          git checkout -q --detach origin/v2-build  # act may have left a build branch checked out
+          git remote add drafts-push "https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          trap 'git remote remove drafts-push' EXIT
+          echo "app=$HAS_APP" >> "$GITHUB_OUTPUT"
+          lib=$(mktemp -d "$RUNNER_TEMP/drafter.XXXXXX")
+          cp -R v2/tools "$lib/tools"  # answering a halt leaves a build branch checked out
+          uv run -q --project v2 python "$lib/tools/loop/drafter.py" plan --github-repo "$GITHUB_REPOSITORY" \
+            --remote drafts-push --session "v2-director-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --job "$RUNNER_TEMP/job.json"
+          git checkout -q --detach origin/v2-build
+
+      - name: Install Claude Code for the draft
+        if: steps.drafts.outputs.job != '' && steps.drafts.outputs.job != 'ask'
+        run: command -v claude || npm install -g @anthropic-ai/claude-code
+
+      # The model. As in "Decide": the Claude subscription and nothing else, and no tool but
+      # reading its copy and writing in that copy's specs folder.
+      - name: Draft one spec
+        id: draft
+        if: steps.drafts.outputs.job != '' && steps.drafts.outputs.job != 'ask'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          uv run -q --project v2 python v2/tools/loop/drafter.py draft --model opus \
+            --job "$RUNNER_TEMP/job.json" --out "$RUNNER_TEMP/draft.json"
+
+      # Only when a pull request is to be opened, changed or asked about; only this step holds the App's key.
       - name: Mint the GitHub App's token
         id: app
-        if: steps.act.outputs.asked != '' && steps.act.outputs.asked != '0'
+        if: >-
+          (steps.act.outputs.asked != '' && steps.act.outputs.asked != '0')
+          || (steps.drafts.outputs.app == 'true' && (steps.drafts.outputs.job == 'ask' || steps.draft.outputs.ok == 'true'))
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ secrets.CHRONOS_APP_ID }}
@@ -164,6 +213,22 @@ jobs:
           trap 'git remote remove app-push' EXIT
           uv run -q --project v2 python v2/tools/loop/director.py open-pulls --github-repo "$GITHUB_REPOSITORY" \
             --out "$RUNNER_TEMP/asked.json" --remote app-push
+
+      # With the App's token when there is one, so the pull request starts its checks; else this
+      # workflow's own, which writes the draft to chronos-log. A failed draft is only logged.
+      - name: Open the draft, or log why there is none
+        if: steps.drafts.outputs.job != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          HAS_APP: ${{ steps.app.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          git remote add draft-push "https://x-access-token:${GH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          trap 'git remote remove draft-push' EXIT
+          lib=$(mktemp -d "$RUNNER_TEMP/open.XXXXXX")
+          cp -R v2/tools "$lib/tools"  # the draft's branch is checked out while it is written
+          uv run -q --project v2 python "$lib/tools/loop/drafter.py" open --github-repo "$GITHUB_REPOSITORY" --has-app "$HAS_APP" \
+            --job "$RUNNER_TEMP/job.json" --out "$RUNNER_TEMP/draft.json" --remote draft-push
 
       - name: The daily summary (no AI)
         if: steps.gate.outputs.run == 'true' && github.event.schedule == '17 13 * * *'
