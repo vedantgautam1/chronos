@@ -4,6 +4,10 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B44 builds the look-ahead test kit; halted on one figure in the spec
+
+Three tests now catch a strategy that reads the future. One re-runs it with the history cut just after each signal. One checks its indicators don't depend on how much history was loaded, and says how much they need. One nudges the bar after a sample of its entries. A quick reading of the code refuses the commonest peeks. Reports are stored for good and count only for their own window and data, with at least 30 entries. Every known answer in the spec reproduces, except one figure: a 500-bar frame gives the clean fixture 26 entries, not 12. The outcome is the same (inconclusive), but the build is halted for a decision. [Build report](build/reports/B44.md).
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
