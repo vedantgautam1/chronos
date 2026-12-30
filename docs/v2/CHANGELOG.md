@@ -16,6 +16,7 @@ Built by the loop on Opus, branch `claude/b46`, pull request #251, on the founde
 - **The footprint's look id** on both footprints. B11's store keeps it in a side table, so B11's rows and hashes are unchanged. `audit_seal` excuses only a look's bound reader, inside its look.
 - **The door** gains `get_sealed_bars`, for a look's bound reader only. `get_bars` keeps B14's signature and still refuses `sealed_look`. **`oceanus/series_join.py`** joins prices to a post-seal series by event ids, with horizon, window and 25%-coverage refusals.
 - `BUILD_NOTES.md` §2 updated. 73 new tests. Over the line caps (code 1.22× Python, tests 1.40×), recorded in the report (V2-D54). Tick 2 of 3.
+- **Review round 1 (tick 3 of 3), then halted.** Codex raised two P1s. Fixed: the series join could show raw sealed prices in an error message. It now checks only the bars inside its event windows, and its errors give the problem's kind and time but no prices (two new tests, red first). Halted on the other: the spec has `get_bars` take the look and trial ids, but B14's frozen test fixes `get_bars`'s parameters. Three options, the first recommended: accept `get_sealed_bars` in the spec; let B46 edit B14's test; or send the build to review as it stands.
 
 ## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
 

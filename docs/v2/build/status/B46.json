@@ -1,12 +1,13 @@
 {
   "build": "B46",
-  "state": "needs_review",
-  "ticks": 2,
+  "state": "halted",
+  "ticks": 3,
   "head": null,
-  "halt_reason": null,
+  "halt_reason": "Review round 1 (Codex P1, door.py:183): the spec says the door's existing read, get_bars, takes a look id and a trial id when purpose is \"sealed_look\", and also that B14's tests stay as they are. They can't both hold: B14's test_the_door_has_no_look_back_parameter fixes get_bars's parameters to exactly key, start, end, purpose, root, and the spec doesn't let this build change that test. The build put the sealed read in a second door function, get_sealed_bars, and recorded that as an uncleared deviation; Codex says that needs a spec change, not a builder's choice. The round's other finding (raw sealed prices could leak through the series join's error messages) is fixed, with tests red before and green after. This was the build's last tick.",
   "halt_options": [
-    "RECORD of the halt and the founder's answer, 2026-12-30 05:08 UTC: option (a), Spec change: add the results store's two files to the build, so stored records name the look and its one allowed read isn't flagged.; spec amended by #253. The halt's reason was: The spec wants each sealed read's record to name its look, but that record must match the results store's, which this build may not change, and that store's seal check would flag the allowed read. Widen the build, or keep the look in the new ledger only?",
-    "Spec change: add the results store's two files to the build, so stored records name the look and its one allowed read isn't flagged.",
-    "Build within the current files: the look is recorded only in the new ledger, and later builds read it there."
+    "Spec change: accept the sealed read as built. The spec's door paragraph and Deliver 3 name get_sealed_bars(key, start, end, *, look_id, trial_id, conn, root) as the door's sealed_look read; get_bars keeps B14's signature and keeps refusing purpose=\"sealed_look\". No code changes. extra_ticks: 1, so one more review round can be fixed. (Recommended: B14's tests stay exactly as they are, and every refusal rule is the same.)",
+    "Spec change: let B46 change B14's test file (may_modify_tests: v2/tests/oceanus/test_door.py), so get_bars itself gains keyword-only look_id, trial_id and a database connection, and the second function goes. Edits an existing test, so the founder decides. extra_ticks: 2.",
+    "Review: send the build as it stands, with the deviation recorded in the report; Codex will probably raise the same finding again.",
+    "RECORD of the halt and the founder's answer, 2026-12-30 05:08 UTC: option (a), Spec change: add the results store's two files to the build, so stored records name the look and its one allowed read isn't flagged.; spec amended by #253. The halt's reason was: The spec wants each sealed read's record to name its look, but that record must match the results store's, which this build may not change, and that store's seal check would flag the allowed read. Widen the build, or keep the look in the new ledger only?"
   ]
 }
