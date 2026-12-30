@@ -499,7 +499,7 @@ def test_after_a_merge_the_next_run_goes_on(mode, monkeypatch, tmp_path):
     monkeypatch.setattr(chain, "draft_pulls", lambda *a: drafts)
     monkeypatch.setattr(chain, "base_state", lambda repo: (True, BASE, True, False))
     monkeypatch.setattr(dr.ladder_mod, "load", lambda *a, **k: ladder)
-    monkeypatch.setattr(dr, "read_statuses", lambda *a: {})
+    monkeypatch.setattr(dr, "read_statuses", lambda *a: {"G1": "done"})
     args, hands = argparse.Namespace(repo=str(tmp_path), ladder="LADDER.yaml", github_repo="o/r", owner=OWNER, session="s", remote="origin"), Fake()
     assert dr.plan(args, hands) is None, "no card is drafted from the old ladder: B23 has its spec now"
     assert hands.did == [("merge", 250)] and not hands.comments
