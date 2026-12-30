@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B46 built: the sealed-look ledger (sent to review)
+
+Built by the loop on Opus, branch `claude/b46`, pull request #251, on the founder's answer (a) to the earlier halt (spec #253). Report: `docs/v2/build/reports/B46.md`.
+
+- **Migration `0005_sealed_looks.sql`**: `btree_gist` and six append-only, hashed, journaled tables. An exclusion constraint on member rows refuses a second overlapping look by any hypothesis in a chain (V2-D34, V2-D63). Triggers enforce the anchor, requester, one-reader and candidate rules.
+- **`mnemosyne/looks.py`**: `take_look` writes the look and a member row for the whole chain in one transaction. Also `bind_reader`, `members_for`, `looks_for`, `register_series_window`, and `audit_looks`, which audits what the database can't wall.
+- **The footprint's look id** on both footprints. B11's store keeps it in a side table, so B11's rows and hashes are unchanged. `audit_seal` excuses only a look's bound reader, inside its look.
+- **The door** gains `get_sealed_bars`, for a look's bound reader only. `get_bars` keeps B14's signature and still refuses `sealed_look`. **`oceanus/series_join.py`** joins prices to a post-seal series by event ids, with horizon, window and 25%-coverage refusals.
+- `BUILD_NOTES.md` §2 updated. 73 new tests. Over the line caps (code 1.22× Python, tests 1.40×), recorded in the report (V2-D54). Tick 2 of 3.
+
 ## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
 
 - **B43 merged** at 04:48 UTC (340c5e0), recorded by hand because `v2-record-merge` refuses a `halted` status (it was kept halted during the hand round while B22B ran). **One open Codex P2:** repeated values in a grid (for example `fast: [2, 2, 3]`) crash `run_grid` with `UniqueViolation`; a second run completes it. The fix comes later, in a small build.
