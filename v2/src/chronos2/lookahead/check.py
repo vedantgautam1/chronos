@@ -1,0 +1,216 @@
+"""``check_strategy``, the stored reports and ``has_passing_report`` (B44).
+
+``check_strategy`` runs the parse-time check first, then the slice test, the
+warm-up test and the nudge probe. All four always run and the report lists
+every failure. The result is:
+
+* ``failed`` if any of them failed;
+* otherwise ``inconclusive`` if the strategy made fewer than 30 entries inside
+  the frame's window (a frame with no trades would pass vacuously, red team
+  F4);
+* otherwise ``passed``.
+
+Reports are stored in ``mnemosyne.lookahead_report`` (migration ``0004``),
+keyed by the strategy's name, the parameter point, a hash of the strategy's
+source file, the lock-file hash, and the frame's snapshot hash and window.
+The code key is read when the check runs and stored with the report;
+``has_passing_report`` reads it again from the strategy it is given, so a
+strategy whose source file has changed since has no passing report until a
+new one passes.
+
+``has_passing_report`` says yes only if a report under the key passed **and
+no report under the same key failed**: re-running a failed check with another
+seed until the nudge probe misses does not buy a pass (no seed shopping).
+The edge check (B47) passes the candidate trial's own research window and
+snapshot, so a report on another frame never counts for it.
+
+Writes take a ``chronos_app`` connection in autocommit; each report and its
+journal line are one transaction, following B09's audit rule.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import inspect
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from weakref import WeakKeyDictionary
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from chronos2.core.canonical import canonical_json, content_hash
+from chronos2.lookahead.frame import Frame, check_window, evaluate, plain
+from chronos2.lookahead.nudge import NudgeReport, nudge_probe
+from chronos2.lookahead.slice import SliceReport, slice_test
+from chronos2.lookahead.static import Violation, check_strategy_class
+from chronos2.lookahead.warmup import WarmupReport, warmup_test
+from chronos2.mnemosyne.db import insert_journal
+from chronos2.mnemosyne.ids import V2_DIR
+
+MIN_ENTRIES = 30
+RESULTS = ("passed", "failed", "inconclusive")
+LOCK_FILE = V2_DIR / "uv.lock"
+
+
+@dataclass(frozen=True)
+class Failure:
+    test: str  # "static", "slice", "warmup" or "nudge"
+    at: str  # where: a bar's time, a source line, or a history length
+    column: str | None
+    values: tuple  # what gave it away, as plain values
+
+
+@dataclass(frozen=True)
+class LookaheadReport:
+    strategy: str
+    params: dict
+    snapshot_hash: str
+    window: tuple[datetime, datetime]
+    seed: int
+    entries: int  # entries inside the window
+    result: str
+    code: dict  # {"source_hash", "lock_hash"}
+    static: tuple[Violation, ...]
+    slice: SliceReport
+    warmup: WarmupReport
+    nudge: NudgeReport
+    failures: tuple[Failure, ...]
+
+    @property
+    def passed(self) -> bool:
+        return self.result == "passed"
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+_SOURCE_HASHES: WeakKeyDictionary[type, str] = WeakKeyDictionary()
+
+
+def code_key(strategy) -> dict[str, str]:
+    """The strategy's code coordinate for its reports: a hash of its source
+    file and of the lock file. Not the git commit (red team F19).
+
+    The source hash is read the first time a class is seen and then kept for
+    that class object, so a strategy loaded before its file was edited keeps
+    the hash of the code it is actually running; re-importing the edited file
+    makes a new class, and a new hash. The lock file is read every time."""
+    cls = type(strategy)
+    found = _SOURCE_HASHES.get(cls)
+    if found is None:
+        source = inspect.getsourcefile(cls)
+        if source is None or not Path(source).is_file():
+            raise ValueError(f"{cls.__name__}: its source file can't be found")
+        found = _SOURCE_HASHES.setdefault(cls, _sha256(Path(source)))
+    return {"source_hash": found, "lock_hash": _sha256(LOCK_FILE)}
+
+
+def _iso(t: datetime) -> str:
+    return t.astimezone(UTC).isoformat()
+
+
+def _failures(static, sl: SliceReport, wu: WarmupReport, nu: NudgeReport) -> list[Failure]:
+    out = [Failure("static", f"line {v.line}", None, (v.message,)) for v in static]
+    out += [Failure("slice", _iso(m.bar), m.column, (plain(m.full), plain(m.cut)))
+            for m in sl.mismatches]
+    if wu.reason is not None:
+        out.append(Failure("warmup", f"warmup_bars {wu.warmup_bars}", None, (wu.reason,)))
+    out += [Failure("warmup", f"history {f.history}", f.column,
+                    (f.value, f.full, plain(f.rel_diff))) for f in wu.failures]
+    out += [Failure("nudge", _iso(f.entry_bar), f.column, (f.factor, f.nudged, f.changed_at))
+            for f in nu.failures]
+    return out
+
+
+def check_strategy(strategy, params: Mapping, frame: Frame, *, seed: int) -> LookaheadReport:
+    params = dict(params)
+    content_hash(params)  # refuses a point that can't be stored (NaN, sets, ...)
+    code = code_key(strategy)
+    static = tuple(check_strategy_class(type(strategy)))
+    sl = slice_test(strategy, params, frame)
+    wu = warmup_test(strategy, params, frame)
+    nu = nudge_probe(strategy, params, frame, seed=seed)
+    full = evaluate(strategy, frame.bars, params)
+    inside = frame.in_window()
+    entries = int(sum(1 for p in full.entries() if inside[p]))
+    failures = tuple(_failures(static, sl, wu, nu))
+    if failures:
+        result = "failed"
+    elif entries < MIN_ENTRIES:
+        result = "inconclusive"
+    else:
+        result = "passed"
+    return LookaheadReport(
+        strategy=strategy.name, params=params, snapshot_hash=frame.snapshot_hash,
+        window=frame.window, seed=int(seed), entries=entries, result=result, code=code,
+        static=static, slice=sl, warmup=wu, nudge=nu, failures=failures,
+    )
+
+
+def _stored(value):
+    """The canonical form a JSON column holds (B09's journal rule)."""
+    return json.loads(canonical_json(value))
+
+
+def store_report(conn: psycopg.Connection, report: LookaheadReport) -> int:
+    """Append the report and its journal line in one transaction; return its seq."""
+    if report.result not in RESULTS:
+        raise ValueError(f"result must be one of {RESULTS}, got {report.result!r}")
+    start, end = check_window(report.window)
+    row = {
+        "strategy_name": report.strategy,
+        "params": _stored(report.params),
+        "source_hash": report.code["source_hash"],
+        "lock_hash": report.code["lock_hash"],
+        "snapshot_hash": report.snapshot_hash,
+        "window_start": start,
+        "window_end": end,
+        "seed": int(report.seed),
+        "entries": int(report.entries),
+        "result": report.result,
+        "failures": _stored([
+            {"test": f.test, "at": f.at, "column": f.column, "values": list(f.values)}
+            for f in report.failures
+        ]),
+        "checked_at": datetime.now(UTC),
+    }
+    row_hash = content_hash(row)
+    columns = list(row)
+    values = [Jsonb(row[c]) if c in ("params", "failures") else row[c] for c in columns]
+    with conn.transaction():
+        (seq,) = conn.execute(
+            f"INSERT INTO mnemosyne.lookahead_report ({', '.join(columns)}, row_hash)"
+            f" VALUES ({', '.join(['%s'] * (len(columns) + 1))}) RETURNING seq",
+            (*values, row_hash),
+        ).fetchone()
+        insert_journal(conn, "lookahead_report", report.strategy,
+                       {**row, "row_hash": row_hash, "seq": seq})
+    return seq
+
+
+def has_passing_report(
+    conn: psycopg.Connection,
+    strategy,
+    params: Mapping,
+    snapshot_hash: str,
+    window: tuple[datetime, datetime],
+) -> bool:
+    """Yes only if a report under this key passed and none under it failed.
+    The code key is read from the strategy now."""
+    start, end = check_window(window)
+    code = code_key(strategy)
+    (passed, failed) = conn.execute(
+        "SELECT coalesce(bool_or(result = 'passed'), false),"
+        "       coalesce(bool_or(result = 'failed'), false)"
+        " FROM mnemosyne.lookahead_report"
+        " WHERE strategy_name = %s AND params = %s AND source_hash = %s AND lock_hash = %s"
+        "   AND snapshot_hash = %s AND window_start = %s AND window_end = %s",
+        (strategy.name, Jsonb(_stored(dict(params))), code["source_hash"], code["lock_hash"],
+         snapshot_hash, start, end),
+    ).fetchone()
+    return bool(passed) and not bool(failed)
