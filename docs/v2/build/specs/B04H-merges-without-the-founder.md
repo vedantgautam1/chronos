@@ -4,7 +4,7 @@ title: "Everything merges without the founder except five things: the list and C
 size: M
 model: opus
 who: founder          # built by hand: it changes who can merge what (V2-D69)
-needs: [B04C, B04F, B04G, B04K]   # B04C: chain.py, director.py; B04F: renamed test rows; B04G: the list's fee and statistics paths; B04K: the undo comes first
+needs: [B04C, B04F, B04G]   # B04C: chain.py, director.py; B04F: renamed test rows; B04G: the list's fee and statistics paths
 ticks: 3
 touches:
   - v2/tools/loop/chain.py                              # text pull requests, hand-built builds, the merge rule
@@ -30,7 +30,7 @@ adds_dependencies: []
 
 # B04H — Everything merges without the founder except five things
 
-*The founder's instruction of 30 Dec, V2-D69. Rewritten the same day: it first covered only a halt's spec fixes and false halts. Split to stay in size: the undo is B04K and comes first; named findings, and the end of Codex's part in drafted specs, are B04L. Files touched: 14.*
+*The founder's instruction of 30 Dec, V2-D69. Rewritten the same day: it first covered only a halt's spec fixes and false halts. Split to stay in size: the undo is B04K, built after this one (the founder's decision, 30 Dec: a short time without automatic undo is fine); named findings, and the end of Codex's part in drafted specs, are B04L. Files touched: 14.*
 
 ## The founder's list
 
@@ -57,7 +57,7 @@ Everything else merges by itself once it has been reviewed and its checks are gr
 - V2-D57, V2-D68 and V2-D69. `levels.py`, `level3.yaml`, `CODEOWNERS`, `chain.py` (`gather`, `_for_spec`, `merge_blocker`, `_plan`).
 - `director.py`: `gather`, `decide`, `check`, `act`. `v2-director.yml`: which step holds which token.
 - `guards/checks.py`: `branch_kind`. Only `claude/<id>`, `spec/`, `doc/`, `lane/` and `gate/` branches can enter v2-build. So code always arrives as a build, and everything else is text.
-- B04K, B04G and B04C as merged.
+- B04G and B04C as merged.
 
 ## Deliver
 
@@ -127,7 +127,6 @@ The undo (B04K). Named findings, and Codex's part in drafted specs (B04L). Turni
 - Any other existing test would have to change.
 - GitHub refuses the script's merge of a path with no owner. Report which rule.
 - The director's review misses one planted founder item.
-- B04K isn't merged: nothing here may merge before the undo works.
 
 ## For the gate
 
