@@ -6,7 +6,6 @@ import math
 
 import pytest
 import yaml
-from chronos2.themis.voltarget import cash_vol_target, voltarget_contracts
 
 from chronos2.core.protected import (
     RISK_FILE,
@@ -16,6 +15,7 @@ from chronos2.core.protected import (
     load_risk,
     load_validation,
 )
+from chronos2.themis.voltarget import cash_vol_target, voltarget_contracts
 
 # ------------------------------------------------------------------ vol targeting
 

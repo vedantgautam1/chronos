@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
+from chronos2.core.protected import RiskLimitNotSet, RiskLimits
 from chronos2.themis.kelly import kelly_fraction, r_kelly_cap
 from chronos2.themis.ruin import SizingRefused, r_formula, ruin_formula, theta
 from chronos2.themis.size import (
@@ -19,8 +21,6 @@ from chronos2.themis.size import (
     risk_per_contract,
     size_strategy,
 )
-
-from chronos2.core.protected import RiskLimitNotSet, RiskLimits
 
 TOL = 1e-9
 
