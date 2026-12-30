@@ -473,7 +473,7 @@ def draft_step(p: DraftPull, mode: str, now: datetime, owner: str, base_green: b
     if p.codex == "none" and not p.asked and not (p.revised or p.sent_back):
         return "ask", ""
     late = bool(p.created_at) and now - datetime.fromisoformat(p.created_at) >= timedelta(hours=SPEC_REVIEW_HOURS)
-    if p.codex == "running" or (p.codex == "none" and not late):
+    if p.codex != "completed" and not late:  # one stuck on "running" times out too (Codex P1 on #246)
         return "wait", "Codex's review"
     if p.blocking and not p.revised:
         return "revise", "\n\n".join(p.findings)

@@ -503,7 +503,7 @@ A build that has only a card can't start. The drafter, the newest Opus, turns ca
 - `b` sends it back, once. Say what to change after the letter: `b: test the weekend case too`.
 - `c` closes it. That card isn't drafted again; write its spec yourself, or ask a session to.
 
-**On `auto` these still come to you:** anything on your short list; a review that doesn't say "Easier to pass: no"; a draft Codex found a serious problem in, even after its one rewrite, because Codex reviews each draft only once; failed checks; a draft Codex hasn't started on after an hour (post `@codex review` on it).
+**On `auto` these still come to you:** anything on your short list; a review that doesn't say "Easier to pass: no"; a draft Codex found a serious problem in, even after its one rewrite, because Codex reviews each draft only once; failed checks; a draft whose Codex review hasn't started, or hasn't finished, after an hour (post `@codex review` on it).
 
 **Until you change CODEOWNERS, `auto` merges nothing.** GitHub needs your approval on every spec file, so each draft comes to you as on `review`. The change is proposed at the end of B04B's spec.
 
