@@ -59,3 +59,11 @@ sentence on what happened, then the question, ending in "?", at most 50 words) a
 three `halt_options` (each at most 25 words; one that needs the spec changed begins with
 exactly `Spec change: `), no code, backticks or file paths in either. List that file in
 `.codex-steps.json` as a one-step round, and stop.
+A halt is answered by whoever its level names (V2-D57: the script, the director or the
+founder). You halt as above and never decide your own halt.
+
+## Review guidelines
+
+On a spec change, and on a build that modifies an existing test, end the review with one line,
+`Easier to pass: no`, `yes` or `unsure`, answering: does this make it easier for a strategy or a
+build to pass, or open sealed data? Report a deviation from the merged spec as P1.
