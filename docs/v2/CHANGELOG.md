@@ -4,6 +4,9 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B45 compares trading times with random entries
+
+The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
 ## 30 Dec 2026 — B46 built: the sealed-look ledger (sent to review)
 
 Built by the loop on Opus, branch `claude/b46`, pull request #251, on the founder's answer (a) to the earlier halt (spec #253). Report: `docs/v2/build/reports/B46.md`.
