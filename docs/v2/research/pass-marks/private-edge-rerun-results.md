@@ -19,7 +19,7 @@
 
 ## Read this before deciding
 
-1. **One figure sits exactly on its limit.** In pure noise at 1,000 ideas, B passed something in 2 of 40 runs: 5.0%. The rule is "more than 5% loses", so it meets it. A third run would have made B lose. Forty runs can't measure this well: the true rate could be anywhere from about 0.6% to 17%. In the first run the same figure was 0 of 40. The flaw didn't touch that world, because nothing was planted in it, so the two runs together give 2 of 80, or 2.5%. Adding them up wasn't in the plan; it is context and not a criterion.
+1. **One figure sits exactly on its limit.** In pure noise at 1,000 ideas, B passed something in 2 of 40 runs: 5.0%. The rule is "more than 5% loses", so it meets it. Had a third of the 40 passed something, B would have lost. Forty runs can't measure this well: the true rate could be anywhere from about 0.6% to 17%. In the first run the same figure was 0 of 40. The flaw didn't touch that world, because nothing was planted in it, so the two runs together give 2 of 80, or 2.5%. Adding them up wasn't in the plan; it is context and not a criterion.
 2. **This was a second try after a loss.** The flaw was real and its repair was proven first, on separate seeds. But it was looked for only because B lost.
 3. **The repaired market is cleaner than real life.** In a real market, ideas can pick up part of each other's edges. This run tests B's guarantee against ideas with no edge at all.
 4. **Fake trading costs were below our real venue's,** so "real edges found" is likely too high for every option.
