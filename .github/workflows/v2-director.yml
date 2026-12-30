@@ -265,14 +265,14 @@ jobs:
         if: steps.texts.outputs.texts != '' && steps.texts.outputs.texts != '0'
         run: command -v claude || npm install -g @anthropic-ai/claude-code
 
-      # The model. As in "Decide": the Claude subscription and nothing else.
+      # The model: director.py's default, the latest Opus. As in "Decide": the Claude subscription and nothing else.
       - name: Review the texts
         if: steps.texts.outputs.texts != '' && steps.texts.outputs.texts != '0'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           set -euo pipefail
-          uv run -q --project v2 python v2/tools/loop/director.py review --director on --model opus \
+          uv run -q --project v2 python v2/tools/loop/director.py review --director on \
             --items "$RUNNER_TEMP/texts.json" --out "$RUNNER_TEMP/reviews.json"
 
       - name: Post the reviews (no AI)

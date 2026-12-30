@@ -283,6 +283,17 @@ def test_the_review_step_holds_no_token_and_neither_does_its_checkout():
     assert steps["Check out v2-build"]["with"]["persist-credentials"] is False
 
 
+def test_the_review_runs_on_the_latest_opus(monkeypatch, tmp_path):
+    """The step names no model, since test_agent_build_model.py fixes how many do: the script's own default decides."""
+    [ran] = [s["run"] for s in _steps().values() if "director.py review " in s.get("run", "")]
+    asked = []
+    monkeypatch.setattr(d, "review_run", lambda root, model: asked.append(model))
+    (tmp_path / "in.json").write_text('{"items": []}')
+    assert "--model" not in ran
+    assert d.main(["review", "--director", "on", "--items", str(tmp_path / "in.json"), "--out", str(tmp_path / "out.json")]) == 0
+    assert asked == ["opus"]
+
+
 def test_the_model_can_only_read_its_folder_and_write_one_file(monkeypatch, tmp_path):
     monkeypatch.setenv("GH_TOKEN", "secret")
     argv = d.decide_argv("opus", tmp_path, "review.json")
