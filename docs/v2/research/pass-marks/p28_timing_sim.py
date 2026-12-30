@@ -575,6 +575,13 @@ def check(pool):
     print("\nThe shortcut", "AGREES with the full method." if good else "does NOT agree. Stop.")
 
 
+def warm_up(k):
+    """Compile everything in this worker before the clock starts."""
+    stream((k, 1, 1.0))
+    check_short((900 + k, 4.0, 1.0))
+    time.sleep(2)                                  # so that no worker takes two of these
+
+
 def speed(pool):
     """Timings only. The streams' results are thrown away unseen."""
     _, price, rule, n_long, _, vals = check_world(900, 4.0)
@@ -588,10 +595,10 @@ def speed(pool):
     for t in (1, 10, 100, 1000):
         cap = draw_cap(ALPHA * GAMMA[t - 1] / HARM[t - 1])
         print(f"Idea {t}: cap {cap:,} draws = {cap * plain / 3600:.2f} core-hours by the full method")
-    list(pool.map(stream, [(k, 2, 0.1) for k in range(WORKERS)]))         # compile in every worker
+    list(pool.map(warm_up, range(WORKERS)))
     for share in (0.0, 0.1):
         t0 = time.time()
-        res = list(pool.map(stream, [([28_900, k, int(share * 10)], 100, share) for k in range(2 * WORKERS)]))
+        res = list(pool.map(stream, [([28_900, k, int(share * 10)], 100, share) for k in range(WORKERS)]))
         wall = time.time() - t0
         print(f"{len(res)} streams of 100, planted share {share}: {wall:.0f} s on {WORKERS} processes, "
               f"{wall / len(res) * 10:.0f} ms of wall time per idea; {sum(r[2] for r in res) / len(res):.0f}% needed the shortcut")
