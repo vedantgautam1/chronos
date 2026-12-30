@@ -21,6 +21,8 @@ the spec's halt list names that case.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from chronos2.stats.core import block_p_from_returns, stationary_bootstrap_indices
@@ -83,15 +85,25 @@ def r_boot(
     results, *, epsilon: float, cushion: float, horizon: int, n_paths: int = N_PATHS, mean_block=None, seed
 ) -> float:
     """The largest r with ``ruin_boot(r) <= epsilon``, by bisection to 1e-6 over
-    one fixed set of paths. Capped at 1 (the whole capital)."""
+    one fixed set of paths.
+
+    No cap is imposed: the spec defines no limit at the whole capital, so the
+    upper bracket doubles from 1 until it fails (review round 1, Codex P1 on
+    #252). As r grows the ruin line ``-cushion / r`` rises towards 0, so the
+    share at very large r is the share of paths that ever go below 0. If even
+    that is within epsilon, no r is ever ruined and the bootstrap sets no limit:
+    ``math.inf``, and the other two limits decide."""
     if not 0 < epsilon < 1:
         raise ValueError("epsilon must be in (0, 1)")
     if not cushion > 0:
         raise ValueError("cushion must be positive")
     minima = path_minima(results, horizon=horizon, n_paths=n_paths, mean_block=mean_block, seed=seed)
-    lo, hi = 0.0, 1.0  # ruin share at r -> 0 is 0; lo always passes, hi always fails
-    if _ruin_share(minima, hi, cushion) <= epsilon:
-        return hi
+    below_zero = int(np.searchsorted(np.sort(minima), 0.0, side="left")) / minima.size
+    if below_zero <= epsilon:
+        return math.inf
+    lo, hi = 0.0, 1.0  # ruin share at r -> 0 is 0, so lo always passes
+    while _ruin_share(minima, hi, cushion) <= epsilon:  # ends: some r fails, shown above
+        lo, hi = hi, hi * 2.0
     while hi - lo > BISECTION_TOL:
         mid = (lo + hi) * 0.5
         if _ruin_share(minima, mid, cushion) <= epsilon:
