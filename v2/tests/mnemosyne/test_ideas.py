@@ -107,7 +107,7 @@ def test_a_place_written_around_enter_cant_skip(superuser, app):
         "INSERT INTO mnemosyne.idea_sequence (hypothesis_id, seq, passes_before, entered_at,"
         f" row_hash) VALUES ('{h2}', 5, 0, now(), 'x')",
     )
-    assert code == "23514" and "idea_place_gap_free" in message
+    assert code == "23514" and "place 5 with 0 passes before, expected place 2" in message
 
 
 # ------------------------------------------------------------------ B09's eight attacks

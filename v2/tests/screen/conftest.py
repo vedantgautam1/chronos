@@ -94,9 +94,10 @@ def kit():
                            random_walk=random_walk, store=store, costs=costs)
 
 
-# Two years of synthetic hourly bars, 2024-04-01 to 2026-04-01 (17,544 bars),
-# with three months of warm-up before; stored once for the session.
-TWO_YEARS = (at(2024, 4, 1), at(2026, 4, 1))
+# Two years of synthetic hourly bars ending at BTC's seal, 2024-03-31 to
+# 2026-04-01 (731 days, 17,544 bars, as in S32), with three months of warm-up
+# before; stored once for the session.
+TWO_YEARS = (at(2024, 3, 31), at(2026, 4, 1))
 
 
 @pytest.fixture(scope="session")

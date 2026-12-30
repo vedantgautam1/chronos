@@ -104,8 +104,9 @@ def test_fix_2_stop_checked_against_the_whole_bar(app, tmp_path, kit):
     _, (tid,) = run(app, tmp_path, kit, bars, Scripted(long_on=[2]), params={"stop": 0.05})
     (trade,) = load_result(app, tid).trades
     assert trade.entry_price == Decimal(100)
-    assert trade.exit_at == kit.at(2025, 1, 1, 5)  # within bar 4 (opens 04:00, ends 05:00)
-    assert trade.exit_price <= Decimal(90)  # gapped through the stop: no fill at 95
+    # Exits on bar 4: the price gapped through the stop, so it fills at that bar's open.
+    assert trade.exit_at == kit.at(2025, 1, 1, 4)
+    assert trade.exit_price <= Decimal(90)  # no fill at 95
 
     entries = pd.Series([i == 3 for i in range(8)], index=closes(bars).index)
     raw = vbt.Portfolio.from_signals(closes(bars), entries, entries & False, sl_stop=0.05, freq="1h")
@@ -148,7 +149,7 @@ def test_fix_4_funding_charged_from_the_trades_hours(app, tmp_path, kit):
     p = closes(bars)
     entries = pd.Series([i == 1 for i in range(14)], index=p.index)
     exits = pd.Series([i == 11 for i in range(14)], index=p.index)
-    raw = vbt.Portfolio.from_signals(p, entries, exits, size=1.0, freq="1h")
+    raw = vbt.Portfolio.from_signals(p, entries, exits, size=1.0, init_cash=1_000_000, freq="1h")
     record = raw.trades.values[0]
     assert record["pnl"] == record["exit_price"] - record["entry_price"]  # nothing for funding
 
