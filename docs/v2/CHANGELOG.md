@@ -15,6 +15,8 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 Built by the loop on Opus, branch `claude/b43`, pull request #243. Report: `docs/v2/build/reports/B43.md`.
 
+- **Review round 1 (Codex's three P1s, `screen/run.py`):** a stop is now anchored to the entry fill, not the entry bar's close. An exit scheduled for a bar's open now goes before that bar's intrabar stop; this covers signal exits, reversals and the forced close on the last bar. VectorBT is never cash-limited into a partial fill, and a booked trade that isn't the configured notional now ends its trial `errored`. 10 new tests in `tests/screen/test_review_round_1.py`; tick 2 of 3.
+
 - **`vectorbt` 1.2.3 added** (numba 0.68.1, Python 3.14). S32's five findings were re-run on it and all five still hold (`BUILD_NOTES.md` §2, `COMPONENTS.md` §1).
 - **`chronos2.screen`:** `run_grid`, `run_point` and `run_sealed` return trial ids only. Bars come through the door. Every point is started as a trial before VectorBT runs, in chunks of 200. Fills are at the next bar's open, stops see the whole bar, VectorBT runs at zero cost, and every trade is re-priced by B16 (spread and slippage on both sides, funding for the hours held). A run without `freq` is refused. Net returns are additive. VERIFICATION is allowed only for an already-searched point on its window. Two example strategies: a moving-average cross and a breakout.
 - **The idea stream (V2-D64):** migration 0009 (`idea_sequence`, `idea_outcome`, append-only and hashed, with a trigger that refuses a skipped place) and `mnemosyne/ideas.py` (`enter`, `place_of`, `record_outcome`, `close`, `audit`). An idea gets its place at its first run on non-synthetic bars, before its first trial.
