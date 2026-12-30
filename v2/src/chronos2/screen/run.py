@@ -382,8 +382,11 @@ def _execute(conn, run: _Run, strategy, ids_points: list[tuple[str, dict]]) -> N
 
     A trial that already ended (``start_trial`` is idempotent, so a repeated,
     resumed or overlapping run returns it) is skipped: it keeps its result and
-    its terminal event, and the caller still gets its id."""
+    its terminal event, and the caller still gets its id. A repeated grid
+    point gets the same id twice: it runs once, at its first place (B43A)."""
     ids_points = [(tid, p) for tid, p in ids_points if state_of(conn, tid) == "started"]
+    seen: set[str] = set()
+    ids_points = [(tid, p) for tid, p in ids_points if not (tid in seen or seen.add(tid))]
     for i in range(0, len(ids_points), CHUNK):
         chunk = ids_points[i : i + CHUNK]
         ready, orders = [], []
