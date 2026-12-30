@@ -1,8 +1,1 @@
-{
-  "build": "B22B",
-  "state": "building",
-  "ticks": 1,
-  "head": null,
-  "halt_reason": null,
-  "halt_options": []
-}
+{"build":"B22B","state":"halted","ticks":1,"head":null,"halt_reason":"The new tests close 197 of the 201 owed rows, but four checks in the Bitstamp download script cannot be tested without patching it, and the tests run to nearly twice the size limit. How should the build go on?","halt_options":["Review: send the work as it stands, with the four Bitstamp rows left open and the size overrun recorded.","Spec change: record the four Bitstamp rows as untestable without patching, and accept this build's larger size.","Spec change: let a test point the Bitstamp script's inbox folder at a temporary folder, closing the four rows, and accept the larger size."]}

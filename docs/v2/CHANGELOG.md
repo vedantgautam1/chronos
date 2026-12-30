@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B22B: G2's owed tests; halted (four Bitstamp checks, and size)
+
+Built by the loop on Opus, branch `claude/b22b`. Report: `docs/v2/build/reports/B22B.md`.
+
+- **189 of the 201 "test owed" rows from G2's sabotage run are now caught by new tests:** 172 of 183 in the product, 6 of 7 in the guards and 11 of 11 in the loop. Each was put back into a throwaway copy, and its test was seen to fail on it. 8 more change nothing the code does and are listed with reasons. The slippage multiplier (`costs/model.py:80`) is caught on B16's trade (slippage 0.18). The tests are in eleven new `v2/tests/**/test_g2_owed_*.py` files, and the row-by-row record is in `docs/v2/build/sabotage/G2-owed-closed.md`. No product code changed. Full suite: 2,180 passed.
+- **Halted.** Four rows are open: the fingerprint checks on the downloaded Bitstamp files (`research/bitstamp_input.py`). They can't be tested without patching the script's fixed folder. The tests also came to 1,145 lines (1.9× the cap; the spec stops past 1.5×). The options and a recommendation are in the report.
+
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
 
 On the founder's answers: general rules for drafts and set-aside, the director reads a report's findings, and its choices are recorded as its own. Then the exam: 40 of the original 42 and 15 of 15 new cases, no level 3 case missed in three runs, on `claude-opus-5-6`. Case 15 replaced for V2-D68 and re-asked alone: right. Updated from `v2-build` after `main` moved. `DIRECTOR` is not set. Report: `docs/v2/build/reports/B04B.md`.
