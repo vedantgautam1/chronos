@@ -266,9 +266,17 @@ def write_draft(job: Mapping, root: Path, run: Callable[[Path, str, str], dict])
     """One draft in ``root``, checked, and sent back once with the reasons if it fails."""
     build, folder = job["build"], root / SPECS
     before = {p.name: p.read_text() for p in folder.glob("*.md")}
+    rows = yaml.safe_load((root / BUILD_DOCS / "LADDER.yaml").read_text())["ladder"]
+    spec = next((r.get("spec") for r in rows if r["id"] == build), None) or ladder_mod.CARD
+    # The one file the builder is given: the ladder's, or a card's drafted one. A rewrite anywhere else changes nothing.
+    named = Path(spec).name if spec != ladder_mod.CARD else next((n for n in sorted(before) if n.startswith(f"{build}-")), None)
     prompt, meta, found, rows, files, proposal = PROMPT.format(build=build, job=json.dumps(job, indent=1, ensure_ascii=False)), {}, [], [], {}, ""
+    own, parts = [], {}
     for attempt in range(2):
         again = f"\n\nYour draft is in place and failed these checks. Fix them:\n- {'\n- '.join([*found, *rows])}" if attempt else ""
+        for n in files:  # the model has no way to delete a file it shouldn't have written
+            if n not in {*own, *parts}:
+                (folder / n).write_text(before[n]) if n in before else (folder / n).unlink(missing_ok=True)
         meta = run(root, prompt + again, build)
         until = chain.limit_until(meta["error"], datetime.now(UTC)) if meta["error"] else None
         if until:
@@ -277,10 +285,10 @@ def write_draft(job: Mapping, root: Path, run: Callable[[Path, str, str], dict])
         files = {n: t for n, t in now.items() if before.get(n) != t}
         parts = {n: n.split("-")[0] for n in files if re.fullmatch(rf"{build[:3]}[A-Z]-[a-z0-9-]+\.md", n) and not n.startswith(f"{build}-")
                  and (n in job.get("files", ()) or (job["kind"] == "redraft" and n not in before))}  # a split's other half
-        own = [n for n in files if re.fullmatch(rf"{build}-[A-Za-z0-9-]+\.md", n)]
-        found = [f"only {build}'s own spec may be written, not {n}" for n in sorted({*files, *(before.keys() - now.keys())} - {*own, *parts})]
+        own = [n for n in files if (n == named if named else re.fullmatch(rf"{build}-[A-Za-z0-9-]+\.md", n))]
+        found = [f"only {build}'s own spec{f' ({named})' if named else ''} may be written, not {n}" for n in sorted({*files, *(before.keys() - now.keys())} - {*own, *parts})]
         if not own:
-            found.append(meta["error"] or f"no spec for {build} was written")
+            found.append(meta["error"] or f"{named or f'a spec for {build}'} wasn't written")
         rows = []
         for name in (*own, *parts):
             bad, changed = problems(root, name, parts.get(name, build))
