@@ -186,6 +186,46 @@ def test_series_events_is_an_interface_with_times_of():
     assert isinstance(MemoryEvents({}), SeriesEvents)
 
 
+def _corrupt_root(tmp_path, at: datetime):
+    """The clean hourly series with one bar at ``at`` made impossible: its
+    high (77777.25) below its low (88888.5), so B13's validation flags it
+    ``ohlc`` and its message would carry both prices."""
+    bars = hourly(FIRST, LAST_END)
+    row = bars.index[bars["open_time"] == at][0]
+    bars.loc[row, ["open", "high", "low", "close"]] = [80000.0, 77777.25, 88888.5, 80000.0]
+    store_bars(tmp_path, BTC, bars)
+    return tmp_path
+
+
+SEALED_PRICES = ("77777", "88888", "80000")
+
+
+def test_a_corrupt_sealed_bar_between_the_events_is_never_read(app, tmp_path, events):
+    """Review round 1 (Codex P1): validation covers the authorized spans only.
+    A corrupt bar between two events, outside every event window, is neither
+    read nor reported: the join answers as if the bar were clean."""
+    bad = datetime(2026, 6, 10, tzinfo=UTC)  # between ev0's and ev1's windows
+    store_bars(tmp_path / "clean", BTC, hourly(FIRST, LAST_END))
+    clean = join(app, tmp_path / "clean", list(TEN), 4)
+    got = join(app, _corrupt_root(tmp_path / "bad", bad), list(TEN), 4)
+    pd.testing.assert_frame_equal(got.frame, clean.frame)
+    assert got.footprint == clean.footprint
+
+
+def test_a_corrupt_bar_inside_an_event_window_is_refused_without_its_prices(app, tmp_path, events):
+    """Review round 1 (Codex P1): the refusal names the problem's kind and time,
+    never a sealed price (V2-D46: no raw-price view of the sealed period)."""
+    from chronos2.oceanus.door import DataIntegrityError
+
+    bad = TEN["ev0"].replace(minute=0) + 2 * HOUR  # inside ev0's four-bar window
+    with pytest.raises(DataIntegrityError) as caught:
+        join(app, _corrupt_root(tmp_path, bad), list(TEN), 4)
+    text = str(caught.value)
+    assert "ohlc" in text and bad.isoformat() in text
+    for price in SEALED_PRICES:
+        assert price not in text, text
+
+
 def test_research_reads_after_the_seal_are_still_refused_series_or_no_series(app, root, events):
     with pytest.raises(SealedDataError):
         get_bars(BTC, RESEARCH, RESEARCH + HOUR, purpose="research", root=root)
