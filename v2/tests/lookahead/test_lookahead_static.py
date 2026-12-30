@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import pytest
+from fixtures import Clean, Ema200, ExitPeek, Peek, Sma200, WholeMean
+
 from chronos2.lookahead.static import (
     RefusedStrategy,
     check_source,
     check_strategy_class,
     register,
 )
-from fixtures import Clean, Ema200, ExitPeek, Peek, Sma200, WholeMean
+from chronos2.screen.strategy import Breakout, MovingAverageCross
 
 
 @pytest.mark.parametrize(
@@ -49,3 +51,26 @@ def test_the_peeking_fixtures_are_refused_at_registration(cls):
 def test_the_clean_fixtures_register(cls):
     assert check_strategy_class(cls) == []
     assert register(cls) is cls
+
+
+@pytest.mark.parametrize("cls", [MovingAverageCross, Breakout], ids=lambda c: c.__name__)
+def test_b43s_example_strategies_pass_the_check(cls):
+    assert check_strategy_class(cls) == []
+
+
+class HiddenInParent(Clean):
+    """Nothing wrong in its own body or its parent's."""
+
+    name = "lookahead.test.hidden_in_parent"
+
+
+class PeekingParent(Peek):
+    """Nothing wrong in its own body; its parent peeks."""
+
+    name = "lookahead.test.peeking_parent"
+
+
+def test_an_inherited_peek_is_refused():
+    assert check_strategy_class(HiddenInParent) == []
+    found = check_strategy_class(PeekingParent)
+    assert found and all(v.message.startswith("Peek:") for v in found)
