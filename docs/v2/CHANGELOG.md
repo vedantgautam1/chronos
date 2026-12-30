@@ -13,6 +13,7 @@ Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report:
 - **A card counts as specced once its one spec file exists**, with the ladder unchanged. Two files are an error.
 - **One real draft, of B23,** on `claude-opus-5-6`: every check passed at the first attempt. It is in the report as a sample; #244's specs stand.
 - **Still needed from the founder before it can be used:** the GitHub App, one check that Codex answers it, and, for `auto`, the CODEOWNERS change B04B proposed.
+- **Round 2, on Codex's review:** three P1s fixed. A Codex review that never finishes now reaches the founder after an hour. A redraft must rewrite the spec file the ladder names. The founder's waiting answer to a halt wins over a merged redraft.
 
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
 
