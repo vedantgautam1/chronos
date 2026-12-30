@@ -19,14 +19,14 @@ Built by hand on Opus (`who: founder`), branch `claude/b05o`, pull request #247.
 - **`AGENTS.md` § Halting and rule 10 of the three Claude builder prompts** no longer halt on "the size budget". They halt on the ticks or the file cap (BLUEPRINT 2.7); going over a line cap is stated in the report instead (V2-D54). The three builder bodies stay identical.
 - **The reviewer's step 2** re-measures a line-cap overrun and checks the report states it truthfully; an overrun isn't a finding by itself, an untrue figure is.
 - New test `v2/tests/tools/loop/test_line_cap_rule.py` (13 cases, red first). Ruff and guards clean.
-## 30 Dec 2026 — B50: sizing v0 built; halted on the bootstrap's path length
+## 30 Dec 2026 — B50: sizing v0 built; sent to review
 
 Built by the loop on Opus, branch `claude/b50`, pull request #252. Report: `docs/v2/build/reports/B50.md`.
 
 - **`chronos2.themis`:** θ and the corrected ruin formula `exp(-θD)` (the S2 bug pair asserted both ways), Kelly and the ¼ Kelly cap, a stationary block bootstrap check over B06's sampler (one fixed set of 20,000 paths, bisection to 1e-6), `size_strategy` (the smallest of the three, naming which bound), contracts with counted skips, Carver's vol targeting over √365 / √8,760, and v1's trade shuffle and drawdown (v1's 24-ordering fixture passes unchanged).
 - **Bootstrap bands:** independent 0.01415 (band 0.009–0.036), clustered 0.10645 (at least 0.054).
 - **`v2/config/protected/risk.yaml`** (new, founder-owned): the four risk limits, all `null`; `load_risk` in `core/protected.py`. While any is `null`, sizing refuses.
-- **Halted:** B06's sampler makes paths only as long as the trade history (a halt the spec names). Sizing refuses a longer horizon; the choice is the founder's or the director's.
+- **Halted, then answered:** B06's sampler makes paths only as long as the trade history (a halt the spec names). Sizing refuses a longer horizon; the founder chose (a), accept the refusal. A second halt (two B50 test files with their import lines out of order, so the lint check was red) was answered (a) by the founder: ruff's own import fix, no assertion touched. Lint and the full suite (2,124 tests) green; status `needs_review`.
 - COMPONENTS §2 and BUILD_NOTES §3 updated.
 
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
