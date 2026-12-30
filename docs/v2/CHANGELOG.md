@@ -4,6 +4,11 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — V2-D69: everything merges without the founder except five things
+
+- **V2-D69 added** to the master doc on the founder's instruction, with a pointer in V2-D57. It takes effect only as B04I, B04K, B04H and B04L are built; their specs are in #261.
+- Nothing was switched on or changed in the code.
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
