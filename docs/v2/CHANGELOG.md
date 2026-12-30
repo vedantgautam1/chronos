@@ -11,6 +11,14 @@ Built by hand on Opus (`who: founder`), branch `claude/b04g` stacked on `claude/
 - **`level3.yaml`:** `v2/config/venues/**`, `stats/**`, `costs/**` and `mnemosyne/**` are level 3 (3c) until the acceptance test passes; then the founder revisits the list.
 - **The rows that pinned the old list:** two known answers in `test_levels.py` now 3; `costs/model.py` and `mnemosyne/lineage.py` replaced by `research/x.py` and `moirai/x.py` (renamed, not removed); the halt case on a loader; `test_chain_merge.py`'s `stats/core.py` row now blocked. New `test_levels_wider.py` (16 cases): the four paths at 3, their neighbours at 2, and a loader still merges without the founder.
 - `v2/tests/tools/`: 1,257 passed as CI runs it and with git strict. The real `earlier-tests` run, against B04F's guard code, printed exactly the spec's five renames (2,076 of 2,076 names; 2,061 passed, 15 Mac-only skips).
+## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists; halted on the scope guard
+
+Built by hand on Opus (`who: founder`), branch `claude/b04f`, pull request #258. Report: `docs/v2/build/reports/B04F.md`.
+
+- **The rename rule** (`earlier_tests.py`): a missing or unexpected case is accepted as a rename only in a file the base spec lists in `may_modify_tests`, with the same file and test function, and as many cases lost as gained per function. Anything else fails with today's message; renamed cases must still run and pass; a gate move has no spec, so no rename.
+- **Every rename printed** (`run_all.py`) before the verdict, which says "R renamed (listed above)". With no renames the output is unchanged.
+- 12 new tests in `test_earlier_tests_renames.py`; full suite 2,061 passed, 15 Mac-only skips; ruff clean.
+- **Halted:** the `scope` guard fails because the spec lists the new test with one space before `# new`, and the guards' spec reader only strips a comment after two. A one-space spec fix clears it (report, "Halted").
 
 ## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
 
