@@ -261,7 +261,7 @@ def actions(tmp_path, origin):
         written = subprocess.run(["bash", "-c", step("Write the record")], cwd=work, capture_output=True, check=False,
                                  text=True, env={**env, "GITHUB_OUTPUT": str(out_file)})
         assert written.returncode == 0, written.stderr
-        outputs = dict(line.split("=", 1) for line in out_file.read_text().split())
+        outputs = dict(line.split("=", 1) for line in out_file.read_text().splitlines())
         if stale:  # B43 merges 20 seconds later, before the record's checks run (#255)
             other = tmp_path / "other"
             git(tmp_path, "clone", "-q", "-b", "v2-build", str(bare), str(other))
