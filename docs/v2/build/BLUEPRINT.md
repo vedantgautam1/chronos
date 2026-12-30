@@ -607,7 +607,9 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | Opus | you+ (by hand: the level 3 list and the loop's tests; added 29 Dec) | B04F |
 | B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04B |
 | B04J | A merge record that went stale is rebuilt on v2-build's tip and merged by its own run | S | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04B |
-| B04H | The loop merges a halt's spec fix itself when it isn't level 3, and a fixed P0/P1 finding no longer halts a finished build | M | Opus | you+ (by hand: it changes what merges without the founder; added 30 Dec) | B04C, B04F, B04I |
+| B04K | Every merge into v2-build is logged with its undo, and an automatic merge that turns v2-build red is reverted by the loop | M | Opus | you+ (by hand: the loop, the guards and the workflows; added 30 Dec) | B04I |
+| B04H | Everything merges without the founder except five things: the list and CODEOWNERS made the same, specs, plans and docs reviewed by the director and merged by the script | M | Opus | you+ (by hand: it changes who can merge what; added 30 Dec) | B04C, B04F, B04G, B04K |
+| B04L | A fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex | M | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04H |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |

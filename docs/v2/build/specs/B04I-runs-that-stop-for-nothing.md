@@ -107,7 +107,7 @@ adds_dependencies: []
 
 ## Not in this build
 
-Items 1 and 2 (B04H). Item 4, the stale merge record (B04J). Reading the reset time from OpenAI's dashboard. A request Codex never answers at all, with no refusal and no review: see the open questions. Any other automatic lint fix: removing an unused import can change what runs.
+Items 1 and 2 (B04H and B04L). Item 4, the stale merge record (B04J). Reading the reset time from OpenAI's dashboard. A request Codex never answers at all, with no refusal and no review: see the open questions. Any other automatic lint fix: removing an unused import can change what runs.
 
 ## Halt if
 
