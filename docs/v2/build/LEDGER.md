@@ -119,7 +119,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B47 | Edge check I: frozen config, decision table, data sufficiency, DSR at honest N, cost runs | M | 2–3 | 1 | | | | | |
 | B48 | Edge check II: null, neighbourhood, sealed-look confirm, warnings | M | 2–3 | 1 | | | | | |
 | B49 | Change check with its fixtures (V2-D32) | M | 2–3 | 1 | | | | | |
-| B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check, 1/4 Kelly | M | 2–3 | 1 | | | | | |
+| B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check, 1/4 Kelly | M | 2–3 | 1 | | | | | 2026-12-30 19:20 |
 | B51 | Run the touchstones against their pre-registered verdicts | M | 2–3 | 1 | | | | | |
 | B52 | Planted-edge calibration: write the criteria (before running) | S | 1–2 | 1 | | | | | |
 | B53 | Planted-edge calibration: run it, pick the rule by the written criteria | M | 2–3 | 1 | | | | | |
