@@ -6,6 +6,8 @@ from collections import Counter
 
 import numpy as np
 import pytest
+
+from chronos2.stats.core import block_p_from_returns
 from chronos2.themis.bootstrap_check import (
     HorizonLongerThanHistory,
     mean_block_for,
@@ -14,8 +16,6 @@ from chronos2.themis.bootstrap_check import (
 )
 from chronos2.themis.ruin import ruin_formula, theta
 from chronos2.themis.shuffle import equity_path, max_drawdown, trade_shuffle
-
-from chronos2.stats.core import block_p_from_returns
 
 RESULTS = np.array([1.0] * 1100 + [-1.0] * 900)
 INDEPENDENT = np.random.default_rng(50001).permutation(RESULTS)
@@ -69,6 +69,14 @@ def test_mean_block_comes_from_b06_with_a_floor_of_5():
 
 def test_shorter_horizon_is_a_prefix_of_the_full_draw():
     assert 0.0 <= ruin_boot(CLUSTERED, R_FOR_20R, cushion=0.20, horizon=500, n_paths=2000, mean_block=10, seed=1) <= 1.0
+
+
+def test_touching_the_ruin_line_is_ruin():
+    """'Falls to -cushion / r': a path whose lowest point is exactly the line counts."""
+    losses = np.array([-1.0] * 20)  # every path's running sum ends at exactly -20
+    kw = {"cushion": 0.20, "horizon": 20, "n_paths": 10, "mean_block": 5, "seed": 1}
+    assert ruin_boot(losses, R_FOR_20R, **kw) == 1.0
+    assert ruin_boot(losses, 0.0099, **kw) == 0.0  # line at about -20.2: never reached
 
 
 def test_horizon_longer_than_history_is_refused():

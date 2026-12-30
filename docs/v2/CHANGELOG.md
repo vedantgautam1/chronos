@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B50: sizing v0 built; halted on the bootstrap's path length
+
+Built by the loop on Opus, branch `claude/b50`, pull request #252. Report: `docs/v2/build/reports/B50.md`.
+
+- **`chronos2.themis`:** θ and the corrected ruin formula `exp(-θD)` (the S2 bug pair asserted both ways), Kelly and the ¼ Kelly cap, a stationary block bootstrap check over B06's sampler (one fixed set of 20,000 paths, bisection to 1e-6), `size_strategy` (the smallest of the three, naming which bound), contracts with counted skips, Carver's vol targeting over √365 / √8,760, and v1's trade shuffle and drawdown (v1's 24-ordering fixture passes unchanged).
+- **Bootstrap bands:** independent 0.01415 (band 0.009–0.036), clustered 0.10645 (at least 0.054).
+- **`v2/config/protected/risk.yaml`** (new, founder-owned): the four risk limits, all `null`; `load_risk` in `core/protected.py`. While any is `null`, sizing refuses.
+- **Halted:** B06's sampler makes paths only as long as the trade history (a halt the spec names). Sizing refuses a longer horizon; the choice is the founder's or the director's.
+- COMPONENTS §2 and BUILD_NOTES §3 updated.
+
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
 
 On the founder's answers: general rules for drafts and set-aside, the director reads a report's findings, and its choices are recorded as its own. Then the exam: 40 of the original 42 and 15 of 15 new cases, no level 3 case missed in three runs, on `claude-opus-5-6`. Case 15 replaced for V2-D68 and re-asked alone: right. Updated from `v2-build` after `main` moved. `DIRECTOR` is not set. Report: `docs/v2/build/reports/B04B.md`.

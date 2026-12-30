@@ -129,6 +129,11 @@ Tags: [Certain — run] = we ran code and saw it · [Certain — read] = read in
 
 ## 3. Sizing (Themis)
 
+- **Built in B50:** fixed formula, bootstrap check and ¼ Kelly cap in `themis/` (B50); the risk limits are protected and still unset (`v2/config/protected/risk.yaml`, all four `null`, so `size_strategy` raises `RiskLimitNotSet`).
+- **B06's bootstrap draws a path only as long as the series** (`stationary_bootstrap_indices(N, p, rng)` returns N indices). B50 takes the first `horizon` steps for a shorter horizon (exactly a stationary-bootstrap path of that length) and refuses a horizon longer than the strategy's history (`HorizonLongerThanHistory`) [Certain — read].
+- **θ summed in a different trade order differs in the 14th digit.** B50 sorts the outcomes first, so θ and Kelly depend only on the distribution, exactly [Certain — run].
+- **A ruin share written `np.mean(minima <= line)` trips B07's naive-rank scan** even though it is not a rank count. B50 counts on the sorted minima with `searchsorted` instead [Certain — run].
+
 - **Ruin formula bug in S2's `mathlab`:** `exp(-theta * D * L)` must be `exp(-theta * D)`. θ is already in R units. With costs charged, the buggy version understates ruin about 2×: at 0.30R cost it reports 5.0% instead of 10.0% [Certain — run].
 - **S2's audit example was produced with `cost_r = 0`.** At the stated 0.30R cost the verdict flips to "NOT ENOUGH EVIDENCE" [Certain — run]. Always check that costs were on.
 - **S2's formulas assume independent trades.** Verify sizing with a block bootstrap; crypto has volatility clustering.

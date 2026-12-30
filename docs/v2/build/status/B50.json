@@ -1,8 +1,11 @@
 {
   "build": "B50",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "Sizing is built and every test passes, but the resampling tool it borrows only makes paths as long as the strategy's own trade history, a case the spec says to halt on. Sizing now refuses a longer horizon. Accept that, or add longer paths?",
+  "halt_options": [
+    "Review: accept that sizing refuses when a strategy has fewer trades than the horizon, and send the finished work to review unchanged.",
+    "Spec change: let sizing draw longer paths by the same resampling rule, written inside sizing and checked against the existing tool."
+  ]
 }
