@@ -1,8 +1,11 @@
 {
   "build": "B04F",
-  "state": "building",
-  "ticks": 0,
+  "state": "halted",
+  "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "The build is done and its tests pass, but the scope guard fails: the spec lists the new test file with one space before its comment, so the guards read the comment as part of the path. Fix the spec line?",
+  "halt_options": [
+    "Spec change: put two spaces before the comment on the new test's touches line, then merge v2-build into this branch.",
+    "Review: accept the scope finding for this merge, recorded, since the file is the spec's own new test."
+  ]
 }

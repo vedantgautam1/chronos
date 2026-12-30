@@ -4,6 +4,15 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists; halted on the scope guard
+
+Built by hand on Opus (`who: founder`), branch `claude/b04f`, pull request #258. Report: `docs/v2/build/reports/B04F.md`.
+
+- **The rename rule** (`earlier_tests.py`): a missing or unexpected case is accepted as a rename only in a file the base spec lists in `may_modify_tests`, with the same file and test function, and as many cases lost as gained per function. Anything else fails with today's message; renamed cases must still run and pass; a gate move has no spec, so no rename.
+- **Every rename printed** (`run_all.py`) before the verdict, which says "R renamed (listed above)". With no renames the output is unchanged.
+- 12 new tests in `test_earlier_tests_renames.py`; full suite 2,061 passed, 15 Mac-only skips; ruff clean.
+- **Halted:** the `scope` guard fails because the spec lists the new test with one space before `# new`, and the guards' spec reader only strips a comment after two. A one-space spec fix clears it (report, "Halted").
+
 ## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
 
 - **B43 merged** at 04:48 UTC (340c5e0), recorded by hand because `v2-record-merge` refuses a `halted` status (it was kept halted during the hand round while B22B ran). **One open Codex P2:** repeated values in a grid (for example `fast: [2, 2, 3]`) crash `run_grid` with `UniqueViolation`; a second run completes it. The fix comes later, in a small build.
