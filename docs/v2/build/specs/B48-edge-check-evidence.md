@@ -9,6 +9,8 @@ ticks: 3
 touches:
   - v2/migrations/0007_search_freeze.sql
   - v2/src/chronos2/mnemosyne/ontology.py
+  - v2/src/chronos2/screen/run.py                       # run_sealed reads through B46's sealed read
+  - v2/src/chronos2/moirai/null/**                      # speed only: the same draws, bit for bit
   - v2/src/chronos2/moirai/edge/**
   - v2/src/chronos2/moirai/neighbourhood/**
   - v2/src/chronos2/moirai/warnings/**
@@ -16,8 +18,10 @@ touches:
   - v2/tests/moirai/edge/**
   - v2/tests/moirai/neighbourhood/**
   - v2/tests/moirai/warnings/**
+  - v2/tests/mnemosyne/test_ontology.py                 # one assertion, made stricter (see "Fixed against the code")
   - docs/v2/BUILD_NOTES.md
-may_modify_tests: []
+may_modify_tests:
+  - v2/tests/mnemosyne/test_ontology.py
 ```
 
 # B48 — Edge check II: the rest of the evidence
@@ -28,6 +32,15 @@ may_modify_tests: []
 - *C6's evidence adds the sealed p-value and the look's number k.*
 - *A sibling's look is spent for the whole chain (B46).*
 - *The world for a sibling after a look is resized, so its null fits in CI.*
+
+*Amended 30 Dec 2026, after reading this spec against the real code (B43 merged; B45 merged since; B46 on its branch). No pass mark, world, seed, draw count or verdict changes. Five things would have halted the builder:*
+- *`run_sealed` (`screen/run.py`) can't read sealed data through B46's door, and the file wasn't in `touches`.*
+- *The VERIFICATION wall breaks one assertion in `test_ontology.py`.*
+- *The planted world's null would take about 41 minutes, against this spec's own two-minute halt. A faster way to make the same draws is specified and measured.*
+- *The worlds' data must not be stored as synthetic, or no idea gets a place and nothing can pass.*
+- *Two known answers used a searched hypothesis with no grid, which the store refuses.*
+
+*The choices the spec left open are fixed in "Fixed against the code".*
 
 ## Why
 B47 wrote the decision table and gathered the evidence for the first three criteria. This build gathers the other three (does it beat random timing; is it a broad hill or a lone spike; does it hold up on the sealed data), adds the warnings, and puts the steps in the one order that keeps the trial count honest. After this build the edge check runs end to end, and the only thing that stops a strategy from passing is that the neighbourhood rule hasn't been chosen yet (that happens with planted edges in B53, V2-D20).
@@ -68,6 +81,49 @@ Which rule is active is `neighbourhood_rule` in the protected file (B47). It sta
 
 **Break-even cost multiple** (reported, never decides): the largest k for which the net result with frictions × k is still positive: `k* = (Σ gross − Σ funding − Σ basis) ÷ Σ frictions`, frictions being the five that the 2× run doubles. `k* > 2` is the same statement as "passes the 2× run".
 
+## Fixed against the code (30 Dec 2026)
+
+**The sealed run** (`run_sealed`, B43). Today it reads before it starts its trial, through `get_bars`, which refuses every sealed read. B46's sealed read is `get_sealed_bars(key, start, end, look_id=, trial_id=, conn=, root=)`: it needs the trial to exist and be bound first, and serves nothing before the look's start. So, with the signature unchanged, the order becomes:
+1. Check that the look exists, that its candidate is `trial_id`, that its asset is the series', and that `window` is exactly the look's range. Otherwise `SealedDataError`, and no trial starts (B43's test of this stays as it is).
+2. Start the VERIFICATION trial. Its `dataset_hash` covers the series and the look id, because the snapshots aren't known before the read; the stored footprint names them.
+3. Bind it (`bind_reader`).
+4. Read the warm-up, `[start − warm-up, start)`, with `get_bars(purpose="research")`, or nothing if the warm-up is 0. Read the window with `get_sealed_bars`. Join them.
+5. Run and store. The footprint is the sealed read's, look id included, with the warm-up's snapshots and gaps added.
+
+A failure after step 2 ends the trial `errored`, and the verdict is `INCOMPLETE`, `sealed_run_errored` (B47).
+
+**The VERIFICATION wall.** `start_trial` gains `of_trial: str | None = None`. For a VERIFICATION trial it writes the `verification_of` row in the same transaction, naming `of_trial`, or if that is `None` the earliest SEARCH trial with the same hypothesis, strategy class and parameters. With none, it raises `ValueError` and stores nothing.
+- The other tests that file VERIFICATION trials already have such a SEARCH trial (checked 30 Dec; B47 sees to B46's).
+- One doesn't: the last line of `test_a_search_trial_needs_a_hypothesis_with_a_grid` accepts a VERIFICATION trial under a hypothesis with no grid. It becomes an assertion that this is refused and nothing is stored. That is stricter, and nothing else in the file changes.
+
+**The null's speed** [Certain — run, 30 Dec, on B45's code as merged (#257), on the founder's Mac]. For the planted world's 3,012 trades over 72,288 bars, B45's code takes about 90–105 ms a draw, nearly all of it placing trades: about 41 minutes for 27,431 draws. Two changes, neither of which changes a draw:
+- **Placement:** `_sparse` finds the r-th legal start with a counting tree (a Fenwick tree) compiled with numba, instead of listing every legal start for each trade. The generator is asked for the same numbers in the same order. The prototype gave the same starts and left the generator in the same state for 25 draws with one holding time and 25 with five: 109 → 1.2 ms and 111 → 3.8 ms. The starting trees are built once per set of holding times.
+- **Prices:** each distinct (entry, exit, side, contracts) is priced once per run and remembered, as the same Decimal.
+
+Together: 2.3 ms a draw, so about 62 s for 27,431 draws and 86 s for 37,841. GitHub's runner will be slower.
+- **Known answer:** a copy of the old `_sparse` kept in the test, against the new one: equal starts, restarts and generator state for 25 draws, with one holding time and with five, and with ineligible bars. B45's own tests pass unmodified.
+
+**The worlds' data and ideas.** Bars are stored as source `kraken`, instrument `XBTUSD`, hourly, in the test's own folder, as B43's tests do. Data stored as `synthetic` gives an idea no place (V2-D64), so C4 would be unavailable and the planted world could only end `INCOMPLETE`. Each bar opens at the previous close (the first at 100); high and low are the larger and smaller of open and close; volume is 1e9. Capital and notional are both 100,000. The test venue is a `Venue` built in the test with zero fees and no funding; the 5 bps are a half-spread of 0.00025 a side.
+- The world's strategy lives in the test. It decides on the close of the bar before hour `h`, needs no warm-up, and **declares no `trading_hours`**: if it did, the null would draw only from the planted hours.
+- Its look-ahead report comes from B44's `check_strategy`, run for real on the research window.
+
+**Neighbours.**
+- PostgreSQL's `jsonb` doesn't keep a grid's key order, so "the grid's order" is the axes' **name order**, as B43's `points_of`. The known answers below are unchanged.
+- The candidate's parameters must be exactly the grid's axes; otherwise `grid_unparseable`.
+- A neighbour is already in the store if the hypothesis has a **completed** SEARCH trial with its parameters and the candidate's window, `dataset_hash` and `cost_config_hash`. Missing ones run through `run_point` with the config's inputs and code coordinate. If one errors, C5 is **unavailable** (`neighbour_errored`).
+
+**Eligible bars and bar numbers.** `n_bars` counts the bars present in the window. `bar_of(t)` is the first present bar opening at or after `t`, or the last bar. A bar is eligible if at least `warmup_bars` bars come before it, warm-up included, and its hour is in `trading_hours` when declared. A missing bar isn't in the list, so nothing can enter on it.
+
+**A candidate with no trades:** C4 is **unavailable** (`no_trades`), decided before any bar is read and without calling the null.
+
+**`k`** is the number of rows in `sealed_look` up to and including this look, counted. Its `seq` can't be used: a refused look leaves a hole.
+
+**Which rule is active.** Tests use `test_rule` through B47's `_run`. There is no other way in.
+
+**Capacity** is worked out from the stored trades and the door's volumes, never by another trial. For each trade: wanted = 10 × notional ÷ entry price; filled share `f` = min(1, 5% of the entry bar's volume ÷ wanted). Each trade's per-bar P&L is multiplied by its `f`, exits are assumed to fill, and the per-bar Sharpe of that series is compared with the original's as v1 does (it may fall by at most 30% of its absolute value). The unfilled share is the mean of `1 − f`.
+
+**Files, exactly 14:** `0007_search_freeze.sql`; `mnemosyne/ontology.py`; `screen/run.py`; `moirai/null/placement.py` and `benchmark.py`; `moirai/edge/gather.py` and `run.py`; `moirai/neighbourhood/rules.py`; `moirai/warnings/checks.py`; `edge_warnings.yaml`; `BUILD_NOTES.md`; tests `moirai/edge/test_edge_worlds.py`, `moirai/neighbourhood/test_neighbourhood_and_warnings.py` and `mnemosyne/test_ontology.py`. As in B45, no `__init__.py`.
+
 ## Deliver
 1. `moirai/neighbourhood/`: `neighbours(grid, point, steps=2)`, the two rules, `lone_spike(...)`, `NeighbourhoodResult`.
 2. `0007_search_freeze.sql`: `mnemosyne.search_freeze`, with a trigger refusing SEARCH inserts for a frozen hypothesis; `mnemosyne.verification_of` (`trial_id` primary key, `search_trial_id`) with a constraint trigger, deferred to commit, that refuses a VERIFICATION trial without a row naming a SEARCH trial of the same hypothesis, strategy class and parameters (red team F6: this makes B43's rule a wall); `mnemosyne.lookahead_review` and `lookahead_review_resolution`. All append-only, hashed, journaled.
@@ -77,11 +133,11 @@ Which rule is active is `neighbourhood_rule` in the protected file (B47). It sta
 6. Tests, including the end-to-end worlds below.
 
 ## Steps
-1. Tests (red). 2. Neighbourhood and rules. 3. Search freezing. 4. `gather_c4`, `gather_c5`, `gather_c6`; the new `run.py`. 5. Warnings, break-even. 6. End-to-end worlds. 7. Report.
+1. Tests (red). 2. Neighbourhood and rules. 3. Search freezing, the VERIFICATION wall, `run_sealed`. 4. The null's speed; `gather_c4`, `gather_c5`, `gather_c6`; the new `run.py`. 5. Warnings, break-even. 6. End-to-end worlds. 7. Report.
 
 ## Known answers and checks
 
-**Neighbours.** Grid `{fast: [5, 10, 20, 40], slow: [50, 100, 200]}`, candidate `(10, 100)`: neighbours are `(5,100)`, `(20,100)`, `(40,100)`, `(10,50)`, `(10,200)`: five, in this order (axes in the grid's order, then values in the axis's order). Candidate `(5, 50)`: `(10,50)`, `(20,50)`, `(5,100)`, `(5,200)`. Candidate `(7, 100)` → `grid_unparseable`.
+**Neighbours.** Grid `{fast: [5, 10, 20, 40], slow: [50, 100, 200]}`, candidate `(10, 100)`: neighbours are `(5,100)`, `(20,100)`, `(40,100)`, `(10,50)`, `(10,200)`: five, in this order (axes in name order, then values in the axis's order). Candidate `(5, 50)`: `(10,50)`, `(20,50)`, `(5,100)`, `(5,200)`. Candidate `(7, 100)` → `grid_unparseable`.
 
 **Rules** (candidate per-bar Sharpe 1.0):
 
@@ -97,7 +153,7 @@ Which rule is active is `neighbourhood_rule` in the protected file (B47). It sta
 
 **The count stays honest.** A hypothesis with 6 SEARCH trials, candidate `(10, 100)`, two of its five neighbours not yet run. After C5: `search_n == 8`, the C2 evidence shows `N == 8` (not 6), and a 9th `start_trial(kind=SEARCH)` for that hypothesis is refused. VERIFICATION trials (the sealed run) are still accepted.
 
-**No grid** (with `test_rule` active). N = 1, no grid → C5 `fail`, `no_neighbourhood_declared` (V2-D62). N = 3, no grid → C5 `fail`, `undeclared_search_breadth`. With the rule `null`: both → C5 unavailable.
+**No grid** (with `test_rule` active), on the pure neighbourhood function, given the grid and N as arguments: the store refuses a SEARCH trial without a grid (B10), so neither case can be built there. N = 1, no grid → C5 `fail`, `no_neighbourhood_declared` (V2-D62). N = 3, no grid → C5 `fail`, `undeclared_search_breadth`. With the rule `null`: both → C5 unavailable.
 
 **After the freeze.** A second candidate `(40, 200)` of the same hypothesis, whose neighbour `(20, 200)` was never run → C5 unavailable, `search_frozen_missing_neighbours`; `search_n` unchanged.
 
@@ -120,8 +176,8 @@ Which rule is active is `neighbourhood_rule` in the protected file (B47). It sta
 **End-to-end worlds**, pinned here so the pass/fail is committed before anything runs (red team F13). All use B43's runner, `test_rule` as the active rule, the null drawn sequentially to the idea's cap (V2-D64), and a **test venue** whose costs at 1× are 5 bps per round trip, with no funding.
 - *The planted-edge world* [values from a prototype, run 17 Nov]. Hourly bars from `2018-01-01T00:00Z` to `2026-11-01T00:00Z` (77,424 bars; 72,288 before the seal, 8.25 years). Hourly log returns `0.004 × standard normal` from `numpy.random.default_rng(48001)`, plus `0.25 × 0.004 = 0.001` in every hour from 03:00 to 06:59 UTC. Prices `100 × exp(cumulative sum)`. The strategy: go long at the start of UTC hour `h` and hold `d` hours; grid `h ∈ {1, 2, 3, 4, 5}`, `d ∈ {2, 4, 6}`, all 15 run with `run_grid` (N = 15); candidate `(3, 4)`; target Sharpe 1.0 (C1 needs 6.18 years); `look_end = 2026-11-01T00:00Z`. Expected: `PENDING_SEALED_LOOK` before the look; 214 sealed trades; `sealed_p` at most 0.5 at look k = 1; then **`PASS`**. The prototype's candidate DSR was 1.0000 at N = 15 already with half this edge; each planted trade earns about 40 bps before costs.
 - *Noise:* the same world with the planted 0.001 removed, the same grid and candidate: **`FAIL`**, with C3 failing (about 3,000 trades at 10 bps each against no edge).
-- *T-e:* B47's 280-trial construction, given a 280-point grid: **`FAIL`**, with C2 failing. (T-e has returns, not trades, so C3 and C4 may be unavailable; a fail outranks a gap.)
-- *Doubled funding income* (B47's trade A pattern repeated): `FAIL`, on C3 only.
+- *T-e:* B47's 280-trial construction, given a 280-point grid (all 280 points are already trials, so no neighbour runs): **`FAIL`**, with C2 failing. (T-e has returns, not trades, so C3 fails too and C4 is unavailable; a fail outranks a gap.)
+- *Doubled funding income* (B47's trade A pattern repeated): `FAIL`, on C3 only. The trades are stored by hand and `gather_c3` reads them. The other criteria's evidence is B47's row 1, because no bars stand behind these trades. The venue has funding and its adverse level isn't set; the 2× run's fail outranks that gap.
 - *A sibling after a look:* H1 and H2 are siblings; H1's candidate (the planted world) looks. H2, entered after H1's pass (place 2, R 1, bar `0.0007927986306097622`), has the grid `h ∈ {2, 3, 4}`, `d = 4` (N = 3, a null cap of 37,841 draws) and candidate `(3, 4)`. It reaches `PENDING_SEALED_LOOK` and ends `LOOK_SPENT`.
 - Every verdict row points to a frozen config, and every trial it read has a footprint inside the research window except the one sealed run.
 
@@ -133,6 +189,8 @@ Choosing the neighbourhood rule (B52, B53) · the look-ahead kit itself (B44; th
 - Freezing the search can't be done as one new append-only table, `mnemosyne.search_freeze` (`hypothesis_id` primary key, `frozen_at`), checked by a trigger on `trial` inserts of kind SEARCH (migration `0007`). That is the design; anything else is a halt.
 - A deferred constraint trigger for `verification_of` isn't possible with B09's append-only machinery.
 - A null run to its cap takes more than about two minutes in CI (V2-D64). Report the draws and time; don't lower the cap or the hits.
+- The faster placement gives any draw that differs from B45's.
+- An existing test other than the one line in `test_ontology.py` would have to change, or the build needs a 15th file (M's file cap). Going over a line cap is recorded in the report, not a halt (V2-D54).
 - The planted-edge world doesn't end `PASS`: report which criterion stopped it, with its numbers. Don't change the world, the seed or the strategy.
 - The end-to-end worlds take more than about five minutes in CI.
 
