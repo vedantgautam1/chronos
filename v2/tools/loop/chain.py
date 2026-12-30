@@ -233,6 +233,7 @@ class Pull:
     director_answers: tuple[dict, ...] = ()  # B04B: the director's markers: letter, head
     alerted_at: str = ""               # B04B: when the founder was alerted about this head
     asks: tuple[str, ...] = ()         # B04I: when "@codex review" was posted since the head, oldest first
+    synced: tuple[str, ...] = ()       # B04I: its earlier heads, if only merges of v2-build came since (synced_from)
 
 
 @dataclass(frozen=True)
@@ -284,6 +285,7 @@ class Facts:
     loop_notices: frozenset[str] = frozenset()  # B04A: markers already on the chronos-loop issue
     alerts: tuple[dict, ...] = ()      # B04A: the runner's alerts from the decision log: id, text, build
     parked_next: tuple[str, ...] = ()  # B04A: the builds chain handed next_action as parked
+    flight: tuple[tuple[str, str], ...] = ()  # B04I: (build, status), only if two or more Claude builds are: the first goes on
     director: bool = False             # B04B: DIRECTOR is exactly "on"
     claude_until: str | None = None    # B04B: Claude's usage limit resets then: no Claude dispatch before it
     failed_runs: tuple[dict, ...] = ()  # B04B: automation runs whose newest run failed (failed_runs())
@@ -752,7 +754,7 @@ def held(p: Pull, facts: Facts) -> bool:
     review comes, and two unparked ones stop next_action with an error. Nothing here says it is reviewed."""
     if p.builder != "claude" or p.state not in REVIEW_READY:
         return False
-    if f"review-held:{p.head}" in p.notices:
+    if any(f"review-held:{h}" in p.notices for h in (p.head, *p.synced)):
         return True
     due = next_ask(facts)
     return (due is not None and facts.now is not None and facts.now < due
@@ -798,7 +800,9 @@ def _unreviewed(p: Pull, facts: Facts) -> Step | None:
 def parked(p: Pull, facts: Facts) -> bool:
     """B04A: a pull request waiting only on a person: halted with its notice sent and no
     answer yet (or its answer's spec change open for the founder to merge); or labelled
-    ready-to-merge and not merged. A parked pull request never stops another build starting."""
+    ready-to-merge and not merged. A parked pull request never stops another build starting.
+    B04I: a sync with v2-build gives a finished build a new head, not new work: it stays parked. What the new
+    head needs before a merge (checks, review) is asked of it as of any other."""
     if p.state == "halted":
         letter, _ = _letter(p, facts)
         if letter is None and _auto_tick(p) != "given-here":
@@ -806,7 +810,7 @@ def parked(p: Pull, facts: Facts) -> bool:
                 return True  # B04B: it waits on the director, and holds no other build
             return any(f"{k}:{p.head}" in p.notices for k in ("halted", "halt-malformed")) and _auto_tick(p) != "due"
         return p.spec_pr_state == "open" or _waits_for_ladder(p, facts)
-    return held(p, facts) or (p.state in REVIEW_READY and f"ready-to-merge:{p.head}" in p.notices)
+    return held(p, facts) or (p.state in REVIEW_READY and any(f"ready-to-merge:{h}" in p.notices for h in (p.head, *p.synced)))
 
 
 def sync_waits(p: Pull, pulls, facts: Facts) -> bool:
@@ -914,6 +918,15 @@ def _limited(facts: Facts) -> bool:
         facts.now is None or datetime.fromisoformat(facts.claude_until) > facts.now)
 
 
+def _two_text(facts: Facts) -> str:
+    ids, (goes, *rest) = sorted(b for b, _ in facts.flight), (b for b, _ in facts.flight)
+    how = "; ".join(f"{b} is {'finished, but not yet ready to merge' if state in REVIEW_READY else 'still being built'}"
+                    for b, state in sorted(facts.flight))
+    waits = " and ".join(rest)
+    return (f"@{facts.owner} {' and '.join(ids)} are in progress at the same time, and only one Claude build may be. {how}. "
+            f"The loop carries on with {goes}; {waits} waits, and goes on by itself after it. Nothing has stopped, and there is nothing for you to do.")
+
+
 def _loop_notices(facts: Facts) -> list[Step]:
     """B04A: notices that belong to no pull request, on the chronos-loop issue, once each."""
     out = []
@@ -926,6 +939,12 @@ def _loop_notices(facts: Facts) -> list[Step]:
                         reason="the Codex runner reported an error",
                         text=f"@{facts.owner} The Codex runner on the VPS reported a problem"
                              f"{' with ' + build if build else ''}: {alert.get('text', '')}"))
+    if facts.flight:
+        ids = sorted(b for b, _ in facts.flight)
+        aid = hashlib.sha1(f"two-in-flight|{'|'.join(ids)}".encode()).hexdigest()
+        if f"two-in-flight:{aid}" not in facts.loop_notices:
+            out.append(Step("NOTIFY", head=aid, notice="two-in-flight", level=1, reason=f"{' and '.join(ids)} are both in flight",
+                            text=_two_text(facts)))
     for run in facts.failed_runs:
         step = _failed_run(run, facts)
         if step is not None:
@@ -954,6 +973,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
     steps += _loop_notices(facts)
     steps += [s for s in (_for_spec(x, facts) for x in facts.specs) if s is not None]
     claude_in_flight = False
+    goes, second = (facts.flight[0][0] if facts.flight else None), {b for b, _ in facts.flight[1:]}  # B04I
     by_pr = {p.number: p for p in facts.pulls}
     for p in facts.pulls:
         resolve = _resolve(p)
@@ -966,7 +986,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
             elif why:
                 waits.append(f"#{p.number} {p.build} (Codex-built): {why}")
             continue
-        if not parked(p, facts):
+        if not parked(p, facts) and p.build not in second:
             claude_in_flight = True
         step, _wait = _for_pull(p, facts)
         if step is not None:
@@ -978,20 +998,22 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
         steps.append(again)
     pulled = {p.build for p in facts.pulls}
     if facts.next_kind in ("START_BUILD", "RESUME_BUILD") and facts.next_id and facts.next_id not in pulled:
-        if claude_in_flight:
+        if claude_in_flight and facts.next_id != goes:
             waits.append(f"{facts.next_id} (next on the ladder): waits, a Claude-built pull request is in flight")
         else:
             steps.append(Step("DISPATCH", build=facts.next_id, mode="build", reason=facts.next_reason))
     elif facts.next_kind and facts.next_kind not in ("START_BUILD", "RESUME_BUILD"):
         waits.append(f"the ladder: next_action {facts.next_kind} {facts.next_id or ''} {facts.next_reason}".rstrip())
-    # B04I: the late review of a held build came with a P0/P1: its fix goes before any other Claude build.
-    late = [s for s in steps if s.kind == "DISPATCH" and s.pr in by_pr and held(by_pr[s.pr], facts)]
+    # B04I: the fix of a finished build that was parked (its late review came with a P0/P1, or a sync turned a check
+    # red) goes before any other Claude build starts, and never beside one: it takes the lane.
+    late = [s for s in steps if s.kind == "DISPATCH" and s.pr in by_pr and by_pr[s.pr].builder == "claude"
+            and by_pr[s.pr].state in REVIEW_READY and parked(by_pr[s.pr], facts)]
     steps = late + [s for s in steps if s not in late]
     out: list[Step] = []
     dispatched = merged = False
     # One Claude build building at a time: a CLEAR or a new start takes the lane (Codex P2 on #217).
     # A halted build doesn't hold it; it is what a CLEAR brings back.
-    lane = any(p.builder == "claude" and p.state != "halted" and not parked(p, facts) for p in facts.pulls)
+    lane = goes is not None or any(p.builder == "claude" and p.state != "halted" and not parked(p, facts) for p in facts.pulls)
     codex_lane = any(p.builder != "claude" and p.state == "building" for p in facts.pulls)  # the same for Codex
     for s in steps:
         claude_pull = s.pr in by_pr and by_pr[s.pr].builder == "claude"
@@ -1004,9 +1026,12 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
             waits.append(f"{who}: {s.kind.lower()} {s.mode or ''} waits on the v2-agent-build run in "
                          "progress or queued".replace("  ", " "))
             continue
+        if agent_run and goes and s.build != goes and (s.build in second or (s.kind == "RERUN" and goes not in s.reason)):
+            waits.append(f"{who}: {s.mode} waits; {goes} is in progress too and goes first")
+            continue
         takes_lane = (s.kind == "CLEAR" and claude_pull) or s in late or (
             s.kind == "DISPATCH" and s.mode == "build" and s.pr is None and s.build == facts.next_id)
-        if takes_lane:
+        if takes_lane and s.build != goes:
             if lane:
                 waits.append(f"{who}: {s.mode if s in late else s.kind.lower()} waits; another Claude build holds the one Claude lane")
                 continue
@@ -1555,6 +1580,40 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     return pull
 
 
+def synced_from(repo_dir: Path | None, head: str) -> tuple[str, ...]:
+    """B04I: ``head``'s earlier heads, newest first, for as long as each step was only a merge of v2-build: git's own
+    merge of the two parents, with nothing different but the CHANGELOG both had written to. Unreadable: none."""
+    out: list[str] = []
+    while repo_dir is not None and len(out) < 20:
+        ids = facts_mod._git(repo_dir, "rev-list", "--parents", "-n", "1", head).split()
+        if len(ids) != 3:
+            break
+        _, mine, base = ids
+        on_base = subprocess.run(["git", "-C", str(repo_dir), "merge-base", "--is-ancestor", base, "origin/v2-build"],
+                                 capture_output=True, check=False).returncode == 0
+        made = subprocess.run(["git", "-C", str(repo_dir), "merge-tree", "--write-tree", "--no-messages", mine, base],
+                              capture_output=True, text=True, check=False)
+        if not on_base or made.returncode not in (0, 1) or not made.stdout:
+            break
+        diff = subprocess.run(["git", "-C", str(repo_dir), "diff", "--name-only", made.stdout.split()[0], head],
+                              capture_output=True, text=True, check=False)
+        if diff.returncode != 0 or set(diff.stdout.split("\n")) - {"", "docs/v2/CHANGELOG.md"}:
+            break
+        out.append(mine)
+        head = mine
+    return tuple(out)
+
+
+def _in_flight(ladder, loop, waiting) -> list[tuple[str, str]]:
+    """B04I: next_action's Claude builds in flight, (build, status): the one in progress before a finished one, then
+    the ladder's order. More than one is a state next_action refuses; the loop goes on with the first."""
+    found = [(e.id, loop.build(e.id).state or "building") for e in ladder
+             if not e.gate and e.builder == "claude" and not e.needs_the_founder and e.id not in waiting
+             and not next_action._is_done(e, loop) and all(next_action._is_done_id(n, ladder, loop) for n in e.needs)
+             and next_action._in_flight(e, loop)]
+    return sorted(found, key=lambda x: x[1] in REVIEW_READY)
+
+
 def merged_unrecorded(repo: str, repo_dir: Path, open_pulls: list[dict], now: datetime,
                       read_status=None) -> tuple[Merged, ...]:
     """Every claude/* pull request of this repository merged into v2-build in the
@@ -1700,8 +1759,11 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
         entry = next((e for e in ladder if not e.gate and ladder.branch_for(e.id) == ref), None)
         if pr["head"]["repo"]["full_name"] == repo and entry is not None and entry.who == "loop":
             p = _pull(repo, pr, entry, auto_merge, owner, director)
-            pulls.append(dataclasses.replace(p, conflict=conflict_with_base(repo_dir, ref)))
+            pulls.append(dataclasses.replace(
+                p, conflict=conflict_with_base(repo_dir, ref),
+                synced=synced_from(repo_dir, p.head) if p.builder == "claude" and p.state in REVIEW_READY else ()))
     nxt: dict = {}
+    flight: tuple[tuple[str, str], ...] = ()
     who = Facts(halt_open=False, agent_build_active=False, pulls=(), owner=owner, now=now, director=director)
     if for_runner:
         return dataclasses.replace(who, pulls=tuple(pulls))
@@ -1713,7 +1775,14 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
     if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
         loop = facts_mod.gather(ladder, repo_dir, repo, owner)
         by_director = mark_directors_clears(loop, repo_dir)
-        nxt = whose_clear(next_action.decide(ladder, loop, datetime.now(UTC), parked=waiting).as_dict(), by_director)
+        # B04I: merged, and its record not on v2-build yet: not in flight, and not done for what needs it.
+        recording = frozenset(b for b, x in loop.builds.items() if x.pr == "merged" and not x.done and x.state in (*REVIEW_READY, "merged"))
+        flight = _in_flight(ladder, loop, waiting | recording)
+        flight = tuple(flight) if len(flight) > 1 else ()
+        beside = waiting | recording | {b for b, _ in flight[1:]}
+        nxt = whose_clear(next_action.decide(ladder, loop, datetime.now(UTC), parked=beside).as_dict(), by_director)
+        if nxt.get("id") in recording:
+            nxt["reason"] = f"{nxt['id']} is merged; its record hasn't landed on v2-build yet"
     owners = Path(repo_dir) / ".github/CODEOWNERS"
     green, base_head, base_run, base_red = base_state(repo)
     log = recent_log(repo, now)
@@ -1725,7 +1794,7 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
                  auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None,
                  merged=merged, record_run_active=record_active, now=now,
                  base_green=green, base_head=base_head, base_run=base_run, base_red=base_red, loop_notices=loop_issue_notices(repo),
-                 alerts=_alerts_in(log, now), parked_next=tuple(sorted(waiting)),
+                 alerts=_alerts_in(log, now), parked_next=tuple(sorted(waiting)), flight=flight,
                  director=director, specs=spec_pulls(repo, open_pulls), claude_until=until, failed_runs=failed,
                  base_rerun=base_transient(repo, base_head, log) if base_red else None,
                  codex_refusals=refusals, codex_refused_at=refused_at)
