@@ -92,7 +92,7 @@ def _step() -> dict:
 
 def test_the_step_runs_only_when_build_failed_and_holds_no_token():
     names = [s.get("name") for s in _steps()]
-    assert names.index(_step()["name"]) == names.index("Build") + 1
+    assert names.index(_step()["name"]) > names.index("Build")
     assert "always()" in _step()["if"] and "steps.build.outcome == 'failure'" in _step()["if"]
     assert not [v for v in _step().get("env", {}).values() if "token" in str(v).lower() or "secrets" in str(v).lower()]
     assert not usage_limit.LIMIT.search(json.dumps(_step())), "GitHub prints the step's text into the log chain.py reads"

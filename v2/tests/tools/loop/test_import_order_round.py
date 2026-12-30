@@ -173,4 +173,5 @@ def test_the_step_gives_the_new_before(round_of, tmp_path):
                           env={**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path),
                                "GITHUB_OUTPUT": str(out), "GITHUB_SHA": base, "BUILD": BUILD})
     assert done.returncode == 0, done.stderr
+    assert out.is_file(), done.stdout + done.stderr
     assert out.read_text() == f"before={git(repo, 'rev-parse', 'HEAD')}\n" and git(repo, "rev-parse", "HEAD^") == base
