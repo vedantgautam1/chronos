@@ -98,7 +98,11 @@ def test_one_model_flag_in_github_fed_by_the_gate():
     for path in sorted((REPO_ROOT / ".github").rglob("*")):
         if path.is_file():
             flags += re.findall(r"--model\s+(\S+(?:\s+\S+\s+\}\})?)", path.read_text())
-    assert flags == ["${{ steps.gate.outputs.model }}"]
+    # B04B: two flags. The gate's, and the director's lane, which is always the latest Opus. The
+    # earlier-tests job runs this file beside the base's .github, where that lane may not exist
+    # yet (the founder's decision, 27 Dec); test_director.py fails if it is ever missing.
+    director = (REPO_ROOT / ".github/workflows/v2-director.yml").exists()
+    assert flags == ["${{ steps.gate.outputs.model }}", *(["opus"] if director else [])]
 
 
 def test_the_prompt_names_the_gates_agent_file():

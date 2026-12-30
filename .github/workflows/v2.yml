@@ -89,3 +89,19 @@ jobs:
         run: >-
           uv run python v2/tools/v1_oracle/compare_oracle_outputs.py
           "$RUNNER_TEMP/committed-oracle" v2/tests/known_answers/v1_oracle
+
+  # B04B: a v2 run that v2-loop dispatched with GITHUB_TOKEN ends without starting v2-loop
+  # (27 Dec: green at 02:39, no loop run until 02:46), so on v2-build the run's last job
+  # wakes it, whatever the others' result. Not a required check; skipped on pull requests.
+  # The step never fails the run: a failed wake must not read as "v2-build is red".
+  wake-loop:
+    needs: [tests, lint, v1-oracle]
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/v2-build' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Wake v2-loop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run v2-loop.yml --repo "$GITHUB_REPOSITORY" --ref v2-build || echo "::warning::v2-loop could not be woken; its heartbeat will run"

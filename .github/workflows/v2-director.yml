@@ -1,0 +1,179 @@
+name: v2-director
+
+# B04B (V2-D57): the director's own lane. The latest Opus answers level 2 halts, once and
+# alone; a plain script (v2/tools/loop/director.py) checks every decision before anything
+# happens, and what is level 3 goes to the founder as one alert with lettered options.
+#
+# OFF unless the repository variable DIRECTOR is exactly "on" (Settings > Secrets and
+# variables > Actions > Variables). Unset, or anything else: the run ends green and does
+# nothing. An open issue labelled chronos-halt: the same.
+#
+# The steps: gather (no AI: every open item and its level) -> decide (the model, holding no
+# GitHub token: it reads three files and writes decision.json) -> act (no AI: checks the
+# decisions, posts, logs) -> open a pull request, only if act asks for one and the founder
+# has set up the GitHub App. Nothing here merges anything.
+#
+# Tokens. gather, act and the summary use this workflow's own GITHUB_TOKEN, each in its own
+# step's env. The decide step's env has the Claude subscription credential and nothing else,
+# and the checkout keeps no credential. The App's key is in the one step that mints its token.
+#
+# It wakes on v2-loop's events, so it never waits behind a build, plus 13:17 UTC for the
+# daily summary. One run at a time; a dropped pending run loses nothing, because every run
+# decides from the repository's state.
+
+on:
+  schedule:
+    - cron: "*/45 * * * *"
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+  workflow_run:
+    workflows: [v2-agent-build, v2, v2-guards]
+    types: [completed]
+    branches: ["claude/**", "v2-build"]
+  issue_comment:
+    types: [created, edited]
+
+concurrency:
+  group: v2-director
+  cancel-in-progress: false
+
+permissions:
+  actions: write         # wake v2-loop; re-run a failed v2-loop run once
+  checks: read
+  contents: write        # chronos-log; a halt option relabelled on a build's branch
+  issues: write
+  pull-requests: write
+
+jobs:
+  direct:
+    # Shown as "chain", one of the names facts.py leaves out of v2-build's own checks
+    # (AUTOMATION_JOBS, B05J): a cancelled or failed director run must never read as
+    # "v2-build is red", which would stop every build.
+    name: chain
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'issue_comment'
+          && github.event.issue.pull_request
+          && github.event.comment.user.login == 'chatgpt-codex-connector[bot]')
+      || (github.event_name == 'workflow_run'
+          && (startsWith(github.event.workflow_run.head_branch, 'claude/')
+              || github.event.workflow_run.head_branch == 'v2-build'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: The switch
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
+        run: |
+          set -euo pipefail
+          if [ "$DIRECTOR" != on ]; then
+            echo "The repository variable DIRECTOR is not exactly 'on': the director is off."
+            exit 0
+          fi
+          # A check that cannot run is never a pass: if the query fails, nothing runs.
+          open=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label chronos-halt --json number --jq length)
+          if [ "$open" != 0 ]; then
+            echo "An issue labelled chronos-halt is open: nothing runs."
+            exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check out v2-build
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: v2-build
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install uv
+        if: steps.gate.outputs.run == 'true'
+        uses: astral-sh/setup-uv@v5
+
+      - name: Gather the open items (no AI)
+        id: gather
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
+          SPEC_DRAFTING: ${{ vars.SPEC_DRAFTING }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          idle=(); case "$EVENT" in schedule | workflow_dispatch) idle=(--idle) ;; esac
+          uv run -q --project v2 python v2/tools/loop/director.py gather --github-repo "$GITHUB_REPOSITORY" \
+            --out "$RUNNER_TEMP/items.json" "${idle[@]}"
+
+      # The newest Claude Code, because the name "opus" means whatever this version says.
+      - name: Install Claude Code
+        if: steps.gather.outputs.count != '' && steps.gather.outputs.count != '0'
+        run: npm install -g @anthropic-ai/claude-code
+
+      # The model. Its env has the Claude subscription and nothing else, and director.py
+      # hands the process only that, PATH and HOME, with no tool but Read and Write.
+      - name: Decide
+        id: decide
+        if: steps.gather.outputs.count != '' && steps.gather.outputs.count != '0'
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          uv run -q --project v2 python v2/tools/loop/director.py decide --director on --model opus \
+            --items "$RUNNER_TEMP/items.json" --out "$RUNNER_TEMP/decided.json"
+
+      - name: Check and act (no AI)
+        id: act
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ github.token }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
+          HAS_APP: ${{ secrets.CHRONOS_APP_ID != '' }}
+        run: |
+          set -euo pipefail
+          git remote add director-push "https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          trap 'git remote remove director-push' EXIT
+          lib=$(mktemp -d "$RUNNER_TEMP/director.XXXXXX")
+          cp -R v2/tools "$lib/tools"  # a relabelled option leaves a build branch checked out
+          uv run -q --project v2 python "$lib/tools/loop/director.py" act --github-repo "$GITHUB_REPOSITORY" \
+            --items "$RUNNER_TEMP/items.json" --out "$RUNNER_TEMP/asked.json" --remote director-push \
+            --session "v2-director-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --has-app "$HAS_APP"
+
+      # Only when act asks for a pull request, and only this step holds the App's key.
+      - name: Mint the GitHub App's token
+        id: app
+        if: steps.act.outputs.asked != '' && steps.act.outputs.asked != '0'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.CHRONOS_APP_ID }}
+          private-key: ${{ secrets.CHRONOS_APP_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the pull request
+        if: steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
+        run: |
+          set -euo pipefail
+          git remote add app-push "https://x-access-token:${GH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          trap 'git remote remove app-push' EXIT
+          uv run -q --project v2 python v2/tools/loop/director.py open-pulls --github-repo "$GITHUB_REPOSITORY" \
+            --out "$RUNNER_TEMP/asked.json" --remote app-push
+
+      - name: The daily summary (no AI)
+        if: steps.gate.outputs.run == 'true' && github.event.schedule == '17 13 * * *'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSH_TOKEN: ${{ github.token }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
+        run: |
+          set -euo pipefail
+          git checkout -q --detach origin/v2-build
+          git remote add summary-push "https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          trap 'git remote remove summary-push' EXIT
+          uv run -q --project v2 python v2/tools/loop/director.py summary --github-repo "$GITHUB_REPOSITORY" --remote summary-push
