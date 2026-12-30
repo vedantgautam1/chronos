@@ -121,10 +121,11 @@ def test_a_sort_that_changes_anything_but_import_order_is_undone(round_of, tmp_p
     repo = round_of({ONE: BAD})
     (tmp_path / "fixed").write_text(fixed)
     fake = tmp_path / "ruff"
-    fake.write_text(f'#!/bin/sh\ncase "$*" in *--fix*) cp "{tmp_path}/fixed" "{repo}/{ONE}"; exit 0 ;; esac\n'
+    fake.write_text(f'#!/bin/sh\ncase "$*" in *--fix*) touch "{tmp_path}/fixing"; cp "{tmp_path}/fixed" "{repo}/{ONE}"; echo "[]"; exit 0 ;; esac\n'
                     f'if cmp -s "{tmp_path}/fixed" "{repo}/{ONE}"; then echo "[]"; else exec {RUFF[0]} "$@"; fi\n')
     fake.chmod(0o755)
     assert nothing_done(repo, (str(fake),))
+    assert (tmp_path / "fixing").exists(), "the refusal came after the fix, not before it"
 
 
 @pytest.mark.parametrize("ruff", [("/nonexistent/ruff",), ("false",), ("echo", "not json")])
