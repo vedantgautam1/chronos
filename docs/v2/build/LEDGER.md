@@ -66,6 +66,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B04K | Every merge into v2-build is logged with its undo, and an automatic merge that turns v2-build red is reverted by the loop | M | 2–3 | 2 | | | | | |
 | B04L | A fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex | M | 2–3 | 2 | | | | | |
 | B04M | Two Claude builds at once when their files don't overlap (behind CLAUDE_LANES), and a build is by hand only when someone must be present or it changes workflows or rule files | M | 2–3 | 1 | | | | | |
+| B04N | Each build writes its own changelog file, so builds running side by side stop clashing on the shared CHANGELOG | M | 2–3 | 1 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | 1 | 1 § | 37 / 79 § | none § | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | 1 | 1 § | 59 / 238 § | none § | 2026-12-16 20:15 |
@@ -109,7 +110,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | **G4** | **Collection audit** | gate | — | — | | | | | |
 | B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | 1–2 | 1 | | | | | |
 | B22A | The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66) | S | 1–2 | 1 | | | | | 2026-12-29 23:37 |
-| B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | 2–3 | 1 | | | | | |
+| B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | 2–3 | 1 | | | | | 2026-12-30 18:34 |
 | B43 | Screening wrapper: VectorBT with five fixes, every variant a counted trial | M | 2–3 | 1 | | | | | 2026-12-30 04:48 |
 | B43A | The screener's test gaps closed: entry-bar costs, fractional-contract fees, the funding path, the missing-value refusal; a repeated grid value no longer crashes run_grid | S | 1–2 | 1 | | | | | 2026-12-30 18:21 |
 | B44 | Look-ahead test kit: slice, warm-up, nudge | M | 2–3 | 1 | | | | | |
@@ -118,7 +119,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B47 | Edge check I: frozen config, decision table, data sufficiency, DSR at honest N, cost runs | M | 2–3 | 1 | | | | | |
 | B48 | Edge check II: null, neighbourhood, sealed-look confirm, warnings | M | 2–3 | 1 | | | | | |
 | B49 | Change check with its fixtures (V2-D32) | M | 2–3 | 1 | | | | | |
-| B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check, 1/4 Kelly | M | 2–3 | 1 | | | | | |
+| B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check, 1/4 Kelly | M | 2–3 | 1 | | | | | 2026-12-30 19:20 |
 | B51 | Run the touchstones against their pre-registered verdicts | M | 2–3 | 1 | | | | | |
 | B52 | Planted-edge calibration: write the criteria (before running) | S | 1–2 | 1 | | | | | |
 | B53 | Planted-edge calibration: run it, pick the rule by the written criteria | M | 2–3 | 1 | | | | | |

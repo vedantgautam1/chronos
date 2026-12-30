@@ -1,0 +1,13 @@
+{
+  "build": "B50",
+  "state": "merged",
+  "ticks": 2,
+  "head": null,
+  "halt_reason": null,
+  "halt_options": [
+    "RECORD of the halt and the founder's answer, 2026-12-30 16:29 UTC: option (a), Let the builder put the import lines of the two B50 test files in order with the lint tool's own fix (imports only, no assertion touched), run both checks again, and then finish as usual, still keeping the founder's answer (a) on the horizon. The halt's reason was: Sent toward review on the founder's answer (a), but the final check found the lint tool red: two of B50's own test files have their import lines in the wrong order (2113 tests pass). This round may only change the status and the report, so it cannot fix them, and the rules say halt.",
+    "RECORD of the halt and the founder's answer, 2026-12-30 04:53 UTC: option (a), Review: accept that sizing refuses when a strategy has fewer trades than the horizon, and send the finished work to review unchanged. The halt's reason was: Sizing is built and every test passes, but the resampling tool it borrows only makes paths as long as the strategy's own trade history, a case the spec says to halt on. Sizing now refuses a longer horizon. Accept that, or add longer paths?",
+    "Let the builder put the import lines of the two B50 test files in order with the lint tool's own fix (imports only, no assertion touched), run both checks again, and then finish as usual, still keeping the founder's answer (a) on the horizon.",
+    "Review: send the work as it stands; the lint check will fail on the pull request, and a fix-checks round would then put the import lines in order."
+  ]
+}

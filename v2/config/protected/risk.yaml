@@ -1,0 +1,24 @@
+# Protected values: risk limits. FOUNDER-OWNED.
+#
+# These are risk limits (CLAUDE.md hard rule 7; V2-D08, V2-D11): only the
+# founder sets them, and any change is a protected change -- the diff is shown
+# and the founder approves it before anything moves. The `protected` guard
+# prints the old and new values on any pull request that touches this file.
+#
+# All four are deliberately unset (null). While any of them is null, real
+# sizing refuses (RiskLimitNotSet): there is no default. Tests pass their own
+# values. Set them before paper trading. Read by chronos2.core.protected.load_risk.
+
+# The accepted chance of ever falling the full cushion (epsilon), a fraction in
+# (0, 1). B50: r = theta * cushion / ln(1 / epsilon), checked by bootstrap.
+accepted_ruin_probability: null
+
+# How deep a fall you would accept, as a fraction of capital in (0, 1):
+# 0.20 is a 20% fall. V2-D08: the drawdown you can live with sets the size.
+cushion: null
+
+# The bootstrap check's horizon, in trades: a whole number, at least 1.
+horizon_trades: null
+
+# Volatility targeting's annual target, as a fraction (0.20 = 20% a year), above 0.
+annual_vol_target: null

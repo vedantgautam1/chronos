@@ -1,4 +1,5 @@
-"""The protected validation values, read at run time (B11).
+"""The protected validation values, read at run time (B11), and the protected
+risk limits (B50: ``load_risk``, ``v2/config/protected/risk.yaml``).
 
 ``v2/config/protected/validation.yaml`` is founder-owned and holds only values
 the master doc has locked (B02). The seal dates live there, not in the
@@ -54,7 +55,9 @@ class Validation:
     sha256: str  # of the file's bytes
 
 
-def _scalar(raw: str, where: str):
+def _scalar(raw: str, where: str, allow_null: bool = False):
+    if allow_null and raw == "null":  # B50: only the risk file may hold an unset value
+        return None
     if raw.startswith('"'):
         return raw[1:-1]
     if raw == "{}":
@@ -66,7 +69,7 @@ def _scalar(raw: str, where: str):
     raise ProtectedValuesError(f"{where}: {raw!r} is not a value this file may hold")
 
 
-def _parse(text: str, path: Path) -> dict:
+def _parse(text: str, path: Path, allow_null: bool = False) -> dict:
     top: dict = {}
     block: dict | None = None  # the mapping that indented lines go into
     indent = None
@@ -89,8 +92,20 @@ def _parse(text: str, path: Path) -> dict:
             target[key] = block = {}
             indent = None
         else:
-            target[key] = _scalar(raw, where)
+            target[key] = _scalar(raw, where, allow_null)
     return top
+
+
+def _require_file(path: Path) -> None:
+    if not path.exists():
+        # B22A: no environment variable or second copy to fall back on, since
+        # either would let a run point at a weaker file.
+        raise ProtectedValuesError(
+            f"{path}: the protected values file does not exist. Protected values are "
+            f"read only from a repository checkout (v2/config/protected/{path.name}); "
+            "run from a checkout of the repository, with the package installed from its "
+            "v2/ folder (`uv run` there), not from a copy installed elsewhere."
+        )
 
 
 def load_validation(path: Path | str = VALIDATION_FILE) -> Validation:
@@ -99,15 +114,7 @@ def load_validation(path: Path | str = VALIDATION_FILE) -> Validation:
     unknown key, a missing key, a value of the wrong type or a seal date that
     isn't a full UTC instant."""
     path = Path(path)
-    if not path.exists():
-        # B22A: no environment variable or second copy to fall back on, since
-        # either would let a run point at a weaker file.
-        raise ProtectedValuesError(
-            f"{path}: the protected values file does not exist. Protected values are "
-            "read only from a repository checkout (v2/config/protected/validation.yaml); "
-            "run from a checkout of the repository, with the package installed from its "
-            "v2/ folder (`uv run` there), not from a copy installed elsewhere."
-        )
+    _require_file(path)
     data = path.read_bytes()
     raw = _parse(data.decode("utf-8"), path)
     for key in sorted(set(raw) ^ set(SCHEMA)):
@@ -127,3 +134,57 @@ def load_validation(path: Path | str = VALIDATION_FILE) -> Validation:
         "adverse_funding_hourly_rate": MappingProxyType(raw["adverse_funding_hourly_rate"]),
     }
     return Validation(**{**raw, **frozen}, sha256=hashlib.sha256(data).hexdigest())
+
+
+# ---------------------------------------------------------------- risk (B50)
+
+RISK_FILE = VALIDATION_FILE.with_name("risk.yaml")
+
+# key -> (the type its value must have once set, the check it must pass)
+RISK_SCHEMA = {
+    "accepted_ruin_probability": (float, lambda v: 0 < v < 1, "in (0, 1)"),
+    "cushion": (float, lambda v: 0 < v < 1, "in (0, 1)"),
+    "horizon_trades": (int, lambda v: v >= 1, "a whole number, at least 1"),
+    "annual_vol_target": (float, lambda v: v > 0, "above 0"),
+}
+
+
+class RiskLimitNotSet(RuntimeError):
+    """A risk limit is still null: only the founder sets them, and real sizing
+    refuses until the founder has (CLAUDE.md hard rule 7)."""
+
+
+@dataclass(frozen=True)
+class RiskLimits:
+    accepted_ruin_probability: float | None
+    cushion: float | None
+    horizon_trades: int | None
+    annual_vol_target: float | None
+    sha256: str  # of the file's bytes
+
+    def require(self) -> RiskLimits:
+        """These limits, or ``RiskLimitNotSet`` naming every one still null."""
+        unset = [key for key in RISK_SCHEMA if getattr(self, key) is None]
+        if unset:
+            raise RiskLimitNotSet(
+                f"risk limit(s) not set: {', '.join(unset)}. Only the founder sets them "
+                "(v2/config/protected/risk.yaml); sizing refuses until then."
+            )
+        return self
+
+
+def load_risk(path: Path | str = RISK_FILE) -> RiskLimits:
+    """The protected risk limits. Each is null (unset) or a value of its type
+    that passes its check; anything else raises ``ProtectedValuesError``."""
+    path = Path(path)
+    _require_file(path)
+    data = path.read_bytes()
+    raw = _parse(data.decode("utf-8"), path, allow_null=True)
+    for key in sorted(set(raw) ^ set(RISK_SCHEMA)):
+        state = "unknown" if key in raw else "missing"
+        raise ProtectedValuesError(f"{path}: {state} key {key!r}; a change here is the founder's")
+    for key, (kind, ok, rule) in RISK_SCHEMA.items():
+        value = raw[key]
+        if value is not None and not (type(value) is kind and ok(value)):
+            raise ProtectedValuesError(f"{path}: {key!r} must be null or {kind.__name__} {rule}")
+    return RiskLimits(**raw, sha256=hashlib.sha256(data).hexdigest())

@@ -33,7 +33,14 @@ two ways of switching an earlier test off without editing it. So:
 * the base's pytest settings are applied with ``-c``, with ``addopts`` emptied
   and the conftest search cut off at the tests folder;
 * and it fails unless the set of test ids that ran equals the set collected on
-  an untouched base checkout.
+  an untouched base checkout -- with one exception (B04F): a case renamed in a
+  test file the base spec lists in ``may_modify_tests``. Changing one row of a
+  parametrized test renames its case, because pytest builds the name from the
+  values. Such a case is accepted only if it keeps its file and its test
+  function (only the part from the first ``[`` changed) and, for that file and
+  function, as many cases are missing as are unexpected: a case can be renamed,
+  never dropped or added. A gate move has no spec, so nothing is listed. The
+  renamed cases must still run and pass, and every rename is printed.
 
 What it still does not stop: new *package* code defeating a test from the
 inside. The reviewer's reading of the source diff, the sabotage run (B22) and
@@ -78,6 +85,9 @@ class Result:
     config_file: Path | None = None
     returncode: int = 0
     output: str = ""
+    # B04F: the accepted renames, one entry per file and test function:
+    # (``file::function``, the old parameter parts, the new ones), sorted.
+    renames: list[tuple[str, list[str], list[str]]] = field(default_factory=list)
 
 
 def run(
@@ -153,11 +163,37 @@ def run(
         returncode=done.returncode,
         output=done.stdout + done.stderr,
     )
+    result.renames = _renames(base_ids, ran_ids, may_modify_tests)
     result.reason = _verdict(result)
     result.ok = result.reason == ""
     if result.ok:
         result.reason = f"the base's {len(base_ids)} earlier tests all ran and all passed."
+        if result.renames:
+            renamed = sum(len(was) for _, was, _ in result.renames)
+            result.reason = result.reason[:-1] + f"; {renamed} renamed (listed above)."
     return result
+
+
+def _renames(
+    base_ids: list[str], ran_ids: list[str], may_modify_tests: list[str]
+) -> list[tuple[str, list[str], list[str]]]:
+    """The difference between the two sets as renames (B04F), or ``[]`` if any
+    part of it is not one. A case id is ``file::function[params]``, the file read
+    against ``v2/``. Every missing and every unexpected case must be in a listed
+    file and have a parameter part, and each file and function must lose as many
+    cases as it gains."""
+    listed = set(may_modify_tests)
+    groups: dict[str, tuple[list[str], list[str]]] = {}
+    sides = (sorted(set(base_ids) - set(ran_ids)), sorted(set(ran_ids) - set(base_ids)))
+    for side, ids in enumerate(sides):
+        for case in ids:
+            if "[" not in case or f"v2/{case.split('::', 1)[0]}" not in listed:
+                return []
+            at = case.index("[")
+            groups.setdefault(case[:at], ([], []))[side].append(case[at:])
+    if any(len(was) != len(now) for was, now in groups.values()):
+        return []
+    return [(key, was, now) for key, (was, now) in sorted(groups.items())]
 
 
 def _verdict(result: Result) -> str:
@@ -165,7 +201,7 @@ def _verdict(result: Result) -> str:
     dropped test is never reported as a mere failure."""
     missing = sorted(set(result.base_ids) - set(result.ran_ids))
     extra = sorted(set(result.ran_ids) - set(result.base_ids))
-    if missing or extra:
+    if (missing or extra) and not result.renames:
         return (
             f"the set of test ids that ran is not the set the base collects. "
             f"Missing {len(missing)}: {missing[:8]}. Unexpected {len(extra)}: {extra[:8]}. "
