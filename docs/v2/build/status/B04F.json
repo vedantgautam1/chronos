@@ -1,0 +1,10 @@
+{
+  "build": "B04F",
+  "state": "merged",
+  "ticks": 1,
+  "head": null,
+  "halt_reason": null,
+  "halt_options": [
+    "RECORD of the halt the founder cleared on 30 Dec: the scope guard failed because the spec's touches line had one space before its comment. The founder chose (a), the spec change (#270, merged 17:16 UTC), and v2-build was merged into this branch."
+  ]
+}

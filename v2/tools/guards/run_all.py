@@ -206,6 +206,15 @@ def _earlier_tests(ctx: Context, args: argparse.Namespace) -> int:
         print(f"  {'FAIL' if not result.ok else 'ok  '}  earlier-tests")
         print(f"  base collected {len(result.base_ids)} test(s); {len(result.ran_ids)} ran")
         print()
+        if result.renames:  # B04F: every accepted rename, before the verdict
+            print(
+                "  Renamed test cases (the spec lists these files; the founder reads this list):"
+            )
+            for case, was, now in result.renames:
+                print(f"  {case}")
+                print(f"      was: {' '.join(was)}")
+                print(f"      now: {' '.join(now)}")
+            print()
         print(f"  {result.reason}")
         if not result.ok:
             print()
