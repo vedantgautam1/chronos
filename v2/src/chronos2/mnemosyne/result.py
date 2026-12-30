@@ -71,6 +71,7 @@ class Footprint:
     partial: bool
     gaps: tuple[tuple[datetime, datetime], ...] = ()  # each a half-open [start, end)
     series: str | None = None  # V2-D46
+    look_id: str | None = None  # the sealed look this read was taken under (B46)
 
 
 @dataclass(frozen=True, eq=False)
