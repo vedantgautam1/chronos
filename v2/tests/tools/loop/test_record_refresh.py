@@ -255,7 +255,7 @@ def actions(tmp_path, origin):
            "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "t",
            "GIT_CONFIG_KEY_1": "user.email", "GIT_CONFIG_VALUE_1": "t@t"}
 
-    def run(moves=0, stale=True, reopen_fails=False, guards_fail=False, setup=None):
+    def run(moves=0, stale=True, reopen_fails=False, guards_fail=False, setup=None, value=None):
         out_file = tmp_path / "out.txt"
         out_file.write_text("")
         written = subprocess.run(["bash", "-c", step("Write the record")], cwd=work, capture_output=True, check=False,
@@ -275,7 +275,7 @@ def actions(tmp_path, origin):
             setup(bare, outputs)
         merged = subprocess.run(["bash", "-c", step("Merge the record, or leave it for the founder")], cwd=work,
                                 capture_output=True, text=True, check=False,
-                                env={**env, "RECORD_SHA": outputs["sha"], "VALUE": outputs["value"],
+                                env={**env, "RECORD_SHA": outputs["sha"], "VALUE": value or outputs["value"],
                                      "MODE": outputs["mode"], "DOC_PR": "7"})
         return merged, json.loads(state.read_text()), outputs
 
@@ -308,9 +308,19 @@ def test_the_rebuild_is_a_fast_forward_and_its_diff_is_the_record(actions, origi
         pushed["tip"] = tip_of(bare_dir)
     done, _, _ = actions(setup=keep)
     assert done.returncode == 0, done.stdout + done.stderr
-    log = git(bare, "log", "--format=%H %P", "--all")
-    rebuilt = next(line.split()[0] for line in log.splitlines() if line.split()[1:] == [pushed["record"], pushed["tip"]])
+    short = re.search(r"Rebuilt the record on v2-build's tip \w+ as (\w+)", done.stdout).group(1)
+    rebuilt = git(bare, "rev-parse", short)  # still in the repository after its branch was deleted
+    assert git(bare, "rev-list", "--parents", "-n", "1", rebuilt).split()[1:] == [pushed["record"], pushed["tip"]]
     assert git(bare, "diff", "--name-only", pushed["tip"], rebuilt).split() == [LEDGER, STATUS.format("B05O")]
+
+
+def test_after_a_rebuild_the_diff_is_still_checked(actions):
+    """The exact-record check runs against the tip after a rebuild: a value that doesn't
+    match what the record holds is never merged."""
+    done, gh, _ = actions(value="2026-12-30 04:49")
+    assert done.returncode == 1
+    assert not any("pr merge" in x for x in gh["log"])
+    assert "Merged (UTC) cell for B05O goes" in gh["comments"][0]
 
 
 def test_v2_build_moving_every_time_three_rebuilds_then_the_founder(actions):

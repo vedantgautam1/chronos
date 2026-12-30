@@ -33,6 +33,15 @@ name: v2-record-merge
 #     cancel each other.
 #   - A record that ends well wakes v2-loop.
 #
+# B04J added: a record that went stale is rebuilt by its own run. After a
+# failed check or a conflict, if v2-build has moved since the record was
+# written, the same record is written again on the tip (record_refresh.py), as
+# a commit whose parents are the old record and the tip (a fast-forward, no
+# force), and the pull request is closed and reopened with the trigger token so
+# that its checks run. That is the token's only other use. The same check and
+# merge then runs again, against the tip. At most three rebuilds; then, or on a
+# real failure, or if the reopen fails, the record is left for the founder.
+#
 # Stop it: an open issue labelled chronos-halt. Then nothing runs, and the
 # merge is recorded by hand as rule 6 says.
 
@@ -135,7 +144,7 @@ jobs:
       group: v2-record-merge-${{ needs.resolve.outputs.build }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120   # B04J: up to four 30-minute waits (three rebuilds)
     steps:
       - name: Check out the merge commit
         uses: actions/checkout@v4
@@ -347,62 +356,84 @@ jobs:
           MODE: ${{ steps.write.outputs.mode }}
           DOC_PR: ${{ steps.open.outputs.number }}
           GH_TOKEN: ${{ github.token }}
+          # B04J: only to close and reopen the pull request after a rebuild, so its checks run.
+          TRIGGER_TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}
         run: |
           set -euo pipefail
           R="$GITHUB_REPOSITORY"
-          wait_total="${WAIT_SECONDS:-1800}"   # 30 minutes, inside the job's 45
+          wait_total="${WAIT_SECONDS:-1800}"   # 30 minutes for each wait, inside the job's 120
           poll="${POLL_SECONDS:-15}"
           settle="${SETTLE_SECONDS:-30}"
           run_url="$GITHUB_SERVER_URL/$R/actions/runs/$GITHUB_RUN_ID"
+          url="${PUSH_URL:-https://x-access-token:${GH_TOKEN}@${GITHUB_SERVER_URL#https://}/${R}.git}"
+          max_rebuilds="${MAX_REBUILDS:-3}"
+          base="$MERGE_SHA"      # the v2-build commit the record holds
+          record="$RECORD_SHA"   # the record's commit, this run's
+          rebuilds=0
 
-          # 1. Wait for the checks (B05E's bounded loop, including the wait for
-          #    them to be reported at all on a just-opened pull request).
-          deadline=$(( $(date +%s) + wait_total ))
-          left() { echo $(( deadline - $(date +%s) )); }
-          checks='[]'
-          outcome="timeout"
-          while [ "$(left)" -gt 0 ]; do
-            checks=$(gh pr checks "$DOC_PR" --repo "$R" --json name,bucket,link 2>/dev/null) || true
-            [ -n "$checks" ] || checks='[]'
-            if [ "$(jq length <<<"$checks")" = 0 ]; then sleep "$poll"; continue; fi
-            rc=0
-            timeout "$(left)" gh pr checks "$DOC_PR" --repo "$R" --watch --fail-fast \
-              --interval "$poll" > /dev/null || rc=$?
-            if [ "$rc" = 124 ]; then outcome="timeout"; break; fi
-            sleep "$settle"
-            checks=$(gh pr checks "$DOC_PR" --repo "$R" --json name,bucket,link 2>/dev/null) || true
-            [ -n "$checks" ] || checks='[]'
-            if jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$checks" > /dev/null; then
-              outcome=fail; break
+          leave() {  # the reasons, as a comment; the pull request left for the founder; a red run
+            list=$(printf -- '- %s\n' "$@")
+            gh pr comment "$DOC_PR" --repo "$R" --body "$(printf '%s\n\n%s\n\n%s' \
+              "v2-record-merge ($BUILD): not merged, because:" "$list" \
+              "Left for the founder. Run: $run_url")"
+            echo "::error::#$DOC_PR not merged: $*"
+            exit 1
+          }
+
+          while :; do
+
+            # 1. Wait for the checks (B05E's bounded loop, including the wait for
+            #    them to be reported at all on a just-opened pull request).
+            deadline=$(( $(date +%s) + wait_total ))
+            left() { echo $(( deadline - $(date +%s) )); }
+            checks='[]'
+            outcome="timeout"
+            while [ "$(left)" -gt 0 ]; do
+              checks=$(gh pr checks "$DOC_PR" --repo "$R" --json name,bucket,link 2>/dev/null) || true
+              [ -n "$checks" ] || checks='[]'
+              if [ "$(jq length <<<"$checks")" = 0 ]; then sleep "$poll"; continue; fi
+              rc=0
+              timeout "$(left)" gh pr checks "$DOC_PR" --repo "$R" --watch --fail-fast \
+                --interval "$poll" > /dev/null || rc=$?
+              if [ "$rc" = 124 ]; then outcome="timeout"; break; fi
+              sleep "$settle"
+              checks=$(gh pr checks "$DOC_PR" --repo "$R" --json name,bucket,link 2>/dev/null) || true
+              [ -n "$checks" ] || checks='[]'
+              if jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$checks" > /dev/null; then
+                outcome=fail; break
+              fi
+              if jq -e 'any(.[]; .bucket == "pending")' <<<"$checks" > /dev/null; then continue; fi
+              outcome="finished"
+              break
+            done
+
+            reasons=()
+            soft=0   # B04J: reasons a rebuild on v2-build's newer tip can cure
+            # 2. The branch is this run's.
+            view=$(gh pr view "$DOC_PR" --repo "$R" --json headRefOid,headRefName,baseRefName,state,files,mergeable)
+            head=$(jq -r .headRefOid <<<"$view")
+            [ "$(jq -r .headRefName <<<"$view")" = "$BRANCH" ] \
+              || reasons+=("the pull request's branch is '$(jq -r .headRefName <<<"$view")', not $BRANCH")
+            [ "$head" = "$record" ] \
+              || reasons+=("its head commit is ${head:0:7}, not ${record:0:7}, the commit this run pushed")
+            [ "$(jq -r .baseRefName <<<"$view")" = v2-build ] \
+              || reasons+=("its base is '$(jq -r .baseRefName <<<"$view")', not v2-build")
+            [ "$(jq -r .state <<<"$view")" = OPEN ] \
+              || reasons+=("it is $(jq -r .state <<<"$view"), not open")
+            if [ "$(jq -r '.mergeable // ""' <<<"$view")" = CONFLICTING ]; then
+              reasons+=("it conflicts with v2-build"); soft=$((soft + 1))
             fi
-            if jq -e 'any(.[]; .bucket == "pending")' <<<"$checks" > /dev/null; then continue; fi
-            outcome="finished"
-            break
-          done
 
-          reasons=()
-          # 2. The branch is this run's.
-          view=$(gh pr view "$DOC_PR" --repo "$R" --json headRefOid,headRefName,baseRefName,state,files)
-          head=$(jq -r .headRefOid <<<"$view")
-          [ "$(jq -r .headRefName <<<"$view")" = "$BRANCH" ] \
-            || reasons+=("the pull request's branch is '$(jq -r .headRefName <<<"$view")', not $BRANCH")
-          [ "$head" = "$RECORD_SHA" ] \
-            || reasons+=("its head commit is ${head:0:7}, not ${RECORD_SHA:0:7}, the commit this run pushed")
-          [ "$(jq -r .baseRefName <<<"$view")" = v2-build ] \
-            || reasons+=("its base is '$(jq -r .baseRefName <<<"$view")', not v2-build")
-          [ "$(jq -r .state <<<"$view")" = OPEN ] \
-            || reasons+=("it is $(jq -r .state <<<"$view"), not open")
-
-          # 3. The diff is exactly the record: the files as GitHub lists them,
-          #    and the content, line by line, against the merge commit.
-          want="docs/v2/build/LEDGER.md docs/v2/build/status/$BUILD.json"
-          [ "$MODE" != fill ] || want="docs/v2/build/LEDGER.md"
-          files=$(jq -r '.files[].path' <<<"$view" | sort | paste -sd ' ' -)
-          [ "$files" = "$want" ] \
-            || reasons+=("the diff's files are: $files; only $want may change")
-          while IFS= read -r why; do
-            [ -n "$why" ] && reasons+=("$why")
-          done < <(python3 -I - "$BUILD" "$MERGE_SHA" "$RECORD_SHA" "$VALUE" "$MODE" <<'PY'
+            # 3. The diff is exactly the record: the files as GitHub lists them,
+            #    and the content, line by line, against the merge commit, or after a rebuild the tip.
+            want="docs/v2/build/LEDGER.md docs/v2/build/status/$BUILD.json"
+            [ "$MODE" != fill ] || want="docs/v2/build/LEDGER.md"
+            files=$(jq -r '.files[].path' <<<"$view" | sort | paste -sd ' ' -)
+            [ "$files" = "$want" ] \
+              || reasons+=("the diff's files are: $files; only $want may change")
+            while IFS= read -r why; do
+              [ -n "$why" ] && reasons+=("$why")
+            done < <(python3 -I - "$BUILD" "$base" "$record" "$VALUE" "$MODE" <<'PY'
           import difflib
           import json
           import re
@@ -449,39 +480,72 @@ jobs:
                   print(f"LEDGER.md's Merged (UTC) cell for {build} goes {before[-2].strip()!r} -> "
                         f"{after[-2].strip()!r}, not '' -> {value!r}")
           PY
-          )
+            )
 
-          # 4. Every check the v2-build ruleset requires passed.
-          required=$(gh api "repos/$R/rules/branches/v2-build" \
-            | jq -c '[.[] | select(.type == "required_status_checks")
-                     | .parameters.required_status_checks[].context] | unique') || required='[]'
-          if [ "$(jq length <<<"$required")" = 0 ]; then
-            reasons+=("the required checks could not be read from the v2-build ruleset")
-          fi
-          [ "$outcome" != timeout ] || reasons+=("the checks did not finish within $(( wait_total / 60 )) minutes")
-          while IFS= read -r name; do
-            got=$(jq -r --arg n "$name" '[.[] | select(.name == $n) | .bucket] | unique | join(",")' <<<"$checks")
-            if [ -z "$got" ]; then
-              reasons+=("the required check '$name' is missing")
-            elif [ "$got" != pass ]; then
-              reasons+=("the required check '$name' did not pass ($got)")
+            # 4. Every check the v2-build ruleset requires passed.
+            required=$(gh api "repos/$R/rules/branches/v2-build" \
+              | jq -c '[.[] | select(.type == "required_status_checks")
+                       | .parameters.required_status_checks[].context] | unique') || required='[]'
+            if [ "$(jq length <<<"$required")" = 0 ]; then
+              reasons+=("the required checks could not be read from the v2-build ruleset")
             fi
-          done < <(jq -r '.[]' <<<"$required")
+            [ "$outcome" != timeout ] || reasons+=("the checks did not finish within $(( wait_total / 60 )) minutes")
+            while IFS= read -r name; do
+              got=$(jq -r --arg n "$name" '[.[] | select(.name == $n) | .bucket] | unique | join(",")' <<<"$checks")
+              if [ -z "$got" ]; then
+                reasons+=("the required check '$name' is missing")
+              elif [ "$got" != pass ]; then
+                reasons+=("the required check '$name' did not pass ($got)")
+                case "$got" in *fail*|*cancel*) soft=$((soft + 1)) ;; esac
+              fi
+            done < <(jq -r '.[]' <<<"$required")
 
-          # 5. All of it holds: merge and delete the branch. Otherwise: why, and red.
-          if [ "${#reasons[@]}" = 0 ]; then
-            gh pr merge "$DOC_PR" --repo "$R" --squash --match-head-commit "$RECORD_SHA"
-            gh api -X DELETE "repos/$R/git/refs/heads/$BRANCH" > /dev/null \
-              || echo "Merged; the branch $BRANCH could not be deleted." >&2
-            echo "#$DOC_PR: merged. $BUILD is recorded as merged on v2-build."
-            exit 0
-          fi
-          list=$(printf -- '- %s\n' "${reasons[@]}")
-          gh pr comment "$DOC_PR" --repo "$R" --body "$(printf '%s\n\n%s\n\n%s' \
-            "v2-record-merge ($BUILD): not merged, because:" "$list" \
-            "Left for the founder. Run: $run_url")"
-          echo "::error::#$DOC_PR not merged: ${reasons[*]}"
-          exit 1
+            # 5. All of it holds: merge and delete the branch.
+            if [ "${#reasons[@]}" = 0 ]; then
+              gh pr merge "$DOC_PR" --repo "$R" --squash --match-head-commit "$record"
+              gh api -X DELETE "repos/$R/git/refs/heads/$BRANCH" > /dev/null \
+                || echo "Merged; the branch $BRANCH could not be deleted." >&2
+              echo "#$DOC_PR: merged after $rebuilds rebuilds. $BUILD is recorded as merged on v2-build."
+              exit 0
+            fi
+
+            # 6. B04J: only failed checks or a conflict, and v2-build has moved: the same
+            #    record on the tip, a fast-forward push, the pull request reopened, again.
+            if [ "$soft" = 0 ] || [ "$soft" != "${#reasons[@]}" ]; then
+              leave "${reasons[@]}"
+            fi
+            if [ "$rebuilds" -ge "$max_rebuilds" ]; then
+              leave "${reasons[@]}" "v2-build kept moving: $rebuilds rebuilds already, the most allowed"
+            fi
+            git fetch -q --depth=1 "$url" "refs/heads/v2-build"
+            tip=$(git rev-parse FETCH_HEAD)
+            if ! out=$(python3 -I v2/tools/loop/record_refresh.py "$BUILD" "$base" "$record" "$tip" "$MODE" "$VALUE"); then
+              leave "${reasons[@]}" "the record could not be written again on v2-build's tip ${tip:0:7}"
+            fi
+            case "$out" in
+              same)
+                leave "${reasons[@]}" ;;   # v2-build hasn't moved: a real failure
+              recorded)
+                gh pr close "$DOC_PR" --repo "$R" --comment \
+                  "v2-build's tip ${tip:0:7} already holds this record, so there is nothing to merge. Run: $run_url"
+                gh api -X DELETE "repos/$R/git/refs/heads/$BRANCH" > /dev/null \
+                  || echo "Closed; the branch $BRANCH could not be deleted." >&2
+                echo "#$DOC_PR: closed. v2-build already records $BUILD as merged."
+                exit 0 ;;
+              "rebuilt "*)
+                new="${out#rebuilt }"
+                git push -q "$url" "$new:refs/heads/$BRANCH"   # a fast-forward: the old record is its parent
+                if ! GH_TOKEN="$TRIGGER_TOKEN" gh pr close "$DOC_PR" --repo "$R" > /dev/null \
+                   || ! GH_TOKEN="$TRIGGER_TOKEN" gh pr reopen "$DOC_PR" --repo "$R" > /dev/null; then
+                  leave "${reasons[@]}" "the record was rebuilt on ${tip:0:7}, but closing and reopening the pull request to start its checks failed"
+                fi
+                rebuilds=$((rebuilds + 1))
+                echo "Rebuilt the record on v2-build's tip ${tip:0:7} as ${new:0:7} (rebuild $rebuilds of $max_rebuilds)."
+                base="$tip"; record="$new" ;;
+              *)
+                leave "${reasons[@]}" "record_refresh.py answered '$out'" ;;
+            esac
+          done
 
       # B05H, requirement 2c: a record that ended well (merged, or nothing to
       # do) wakes the loop at once instead of at the next heartbeat. A red run
