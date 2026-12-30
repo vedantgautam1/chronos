@@ -4,6 +4,10 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
+
+- **B43 merged** at 04:48 UTC (340c5e0), recorded by hand because `v2-record-merge` refuses a `halted` status (it was kept halted during the hand round while B22B ran). **One open Codex P2:** repeated values in a grid (for example `fast: [2, 2, 3]`) crash `run_grid` with `UniqueViolation`; a second run completes it. The fix comes later, in a small build.
+
 ## 30 Dec 2026 — B05O: going over a line cap is not a halt, in the builders' and reviewer's instructions (V2-D54)
 
 Built by hand on Opus (`who: founder`), branch `claude/b05o`, pull request #247. Report: `docs/v2/build/reports/B05O.md`.
