@@ -667,6 +667,7 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 | B22A | The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66) | S | Opus | loop (level 3: merges with your approval; added 27 Dec) | G2 |
 | B43 | Screening wrapper: five fixes, every variant a counted trial | M | Opus | loop | G2, B22A |
 | B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | Opus | loop (level 3: merges with your approval; added 27 Dec) | B22A |
+| B43A | The screener's test gaps closed: entry-bar costs, fractional-contract fees, the funding path, the missing-value refusal; a repeated grid value no longer crashes run_grid | S | Opus | loop (added 30 Dec) | B43 |
 | B44 | Look-ahead test kit: slice, warm-up, nudge | M | Opus | loop | B43 |
 | B45 | Null benchmark (V2-D21) with its four known-answer tests | M | Opus | loop | B43 |
 | B46 | Sealed-look ledger, series windows; refusal enforced in the database | M | Opus | loop | G2 |
