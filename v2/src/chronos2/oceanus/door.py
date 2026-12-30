@@ -61,6 +61,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from chronos2.core.protected import load_validation
@@ -320,3 +321,45 @@ def _gap(times: pd.Series, first_missing: datetime) -> tuple[datetime, datetime]
     """The half-open range ``[first missing open, next bar's open)``."""
     after = times[times > first_missing]
     return first_missing, after.iloc[0].to_pydatetime()
+
+
+# ------------------------------------------------- series join reads (B46)
+
+
+def _read_spans(
+    key: SeriesKey,
+    spans: list[tuple[datetime, datetime]],
+    *,
+    root: Path,
+    series: str,
+    bars_each: int,
+) -> BarsResult:
+    """The bars of ``key`` opening inside each half-open span, for
+    ``series_join.join_prices_to_series`` only, which has already checked
+    every span against the series' registered window. Each span must hold
+    exactly ``bars_each`` bars (gaps are never filled: ``DataIntegrityError``).
+    The frame holds only the bars inside the spans; the footprint is theirs,
+    tagged with the series."""
+    hull = HalfOpen(min(s for s, _ in spans), max(e for _, e in spans))
+    asset = seal_asset(key.instrument_id)
+    what = f"{key.source} {key.instrument_id} {key.timeframe.value} for series {series}"
+    bars, _ = _validated(key, hull, root, what)
+    times = bars["open_time"]
+    keep = np.zeros(len(bars), dtype=bool)
+    for start, end in spans:
+        inside = ((times >= start) & (times < end)).to_numpy()
+        if int(inside.sum()) != bars_each:
+            raise DataIntegrityError(
+                f"Refusing {what}: [{start}, {end}) holds {int(inside.sum())} bars, not "
+                f"{bars_each}; gaps are never filled."
+            )
+        keep |= inside
+    used = bars.loc[keep].reset_index(drop=True)
+    footprint = Footprint(
+        assets=(asset,),
+        max_timestamp_read=used["open_time"].iloc[-1].to_pydatetime(),
+        snapshot_hashes=(snapshot_hash(used),),
+        partial=False,
+        series=series,
+    )
+    return BarsResult(frame=used, footprint=footprint)

@@ -42,7 +42,12 @@ from chronos2.mnemosyne.looks import (
 )
 from chronos2.mnemosyne.ontology import register_hypothesis, start_trial
 from chronos2.mnemosyne.result import Calendar, Footprint, TrialResult
-from chronos2.mnemosyne.store import ResultRefused, audit_seal, load_result, store_result
+from chronos2.mnemosyne.store import (
+    ResultRefused,
+    audit_seal,
+    load_result,
+    store_result,
+)
 
 SEAL = datetime(2026, 4, 1, tzinfo=UTC)
 DAY = timedelta(days=1)
