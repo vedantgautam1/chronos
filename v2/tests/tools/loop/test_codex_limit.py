@@ -460,6 +460,9 @@ def test_the_one_that_waits_is_never_fixed_meanwhile_but_may_finish(tmp_path, mo
     builds = {"B46": BUILDING, "B50": FINISHED}
     f = _gathered(tmp_path, monkeypatch, [b46(), red], builds, "B46", "B50")
     assert [(s.kind, s.build) for s in chain.plan(f) if s.kind != "NOTIFY"] == [("DISPATCH", "B46")]
+    (tmp_path / "older").mkdir()  # the waiting one's pull request is the older, so its step comes first
+    f = _gathered(tmp_path / "older", monkeypatch, [dataclasses.replace(red, number=240), b46()], builds, "B46", "B50")
+    assert [(s.kind, s.build) for s in chain.plan(f) if s.kind != "NOTIFY"] == [("DISPATCH", "B46")]
     (tmp_path / "clean").mkdir()
     f = _gathered(tmp_path / "clean", monkeypatch, [b46(), dataclasses.replace(red, checks=GREEN, codex="completed")], builds, "B46", "B50")
     assert ("LABEL", 252) in kinds(f)
