@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B43A: the screener's test gaps closed; a repeated grid value no longer crashes run_grid
+
+Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `docs/v2/build/reports/B43A.md`.
+
+- **New tests** (`v2/tests/screen/test_screen_gaps_b43a.py`, 13 cases) for the costs booked on a trade's entry bar, the fees of a fractional contract, the funding path and basis lookups, and the refusal of signals with missing values. All 22 sabotage changes from #269 in those groups now turn a test red.
+- **Fix (Codex's P2 on #243):** `run_grid` runs a repeated grid point once instead of crashing with `UniqueViolation`; it still counts as one trial (`v2/src/chronos2/screen/run.py`).
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
