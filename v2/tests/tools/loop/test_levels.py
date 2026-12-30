@@ -24,14 +24,14 @@ def pull(*paths, **over):
 
 
 @pytest.mark.parametrize(("item", "n"), [
-    (pull("v2/src/chronos2/stats/x.py"), 2),                    # statistics is not a hard rule
+    (pull("v2/src/chronos2/stats/x.py"), 3),                    # statistics is a hard rule (V2-D68)
     (pull("v2/config/protected/validation.yaml"), 3),
     (pull(".github/workflows/x.yml"), 3),
     (pull("v2/tests/tools/loop/test_x.py"), 3),
     (pull("docs/v2/build/reports/B18.md"), 2),                   # a build
     (pull("docs/v2/build/reports/B18.md", record=True), 1),      # a record pull request
     ({"kind": "halt", "paths": (), "options": ("Review: record the overrun", "Spec change: split it")}, 2),
-    ({"kind": "finding", "severity": "P3", "paths": ("v2/config/venues/x.yaml",)}, 1),
+    ({"kind": "finding", "severity": "P3", "paths": ("v2/config/venues/x.yaml",)}, 3),
     (pull("v2/src/chronos2/stats/x.py", base="main"), 3),
     ({"kind": "mystery", "paths": ()}, 3),
 ])
@@ -71,8 +71,8 @@ def test_each_hard_path_rule_makes_level_3_with_its_reason(path, reason):
 
 
 @pytest.mark.parametrize("path", [
-    "v2/src/chronos2/costs/model.py", "v2/src/chronos2/oceanus/loaders/bitstamp_minute.py",
-    "v2/src/chronos2/mnemosyne/lineage.py", "v2/tests/stats/test_x.py", "docs/v2/COMPONENTS.md",
+    "v2/src/chronos2/research/x.py", "v2/src/chronos2/oceanus/loaders/bitstamp_minute.py",
+    "v2/src/chronos2/moirai/x.py", "v2/tests/stats/test_x.py", "docs/v2/COMPONENTS.md",
     "docs/v2/build/specs/B30-x.md", "docs/v2/CHANGELOG.md",
 ])
 def test_statistics_costs_data_and_architecture_paths_are_not_hard_rules(path):
@@ -87,8 +87,8 @@ def test_there_is_no_word_list():
 
 
 def test_a_halts_level_comes_from_the_option_not_the_build():
-    """A size halt on a statistics build is 2 to answer; an option that edits a protected file is 3."""
-    assert level_of({"kind": "halt", "paths": ("v2/src/chronos2/stats/x.py",)}).n == 2
+    """A size halt on a data loader build is 2 to answer; an option that edits a protected file is 3."""
+    assert level_of({"kind": "halt", "paths": ("v2/src/chronos2/oceanus/loaders/x.py",)}).n == 2
     assert level_of({"kind": "halt", "paths": ("v2/config/protected/validation.yaml",)}).n == 3
 
 
