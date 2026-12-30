@@ -219,3 +219,19 @@ def test_the_loop_logs_the_attempt_and_reruns_the_run(tmp_path):
                   f"for _ in 1; do\n{part}\ndone")
         subprocess.run(["bash", "-c", script], check=True, env={**os.environ, "OUT": str(out)})
         assert out.read_text().splitlines() == ["gh run rerun 3 --repo o/r --failed", f"log rerun {made}"]
+
+
+@pytest.mark.parametrize("day", [3, 5, 6])
+def test_a_wait_from_last_month_is_still_read(tmp_path, monkeypatch, day):
+    """Codex P1 on #275: a limit of 31 December that resets on 5 January was forgotten on the 3rd."""
+    ended, reset = datetime(2026, 12, 31, 8, tzinfo=UTC), datetime(2027, 1, 5, 12, tzinfo=UTC)
+    (tmp_path / "2026-12.jsonl").write_text(json.dumps({**WAITED, "until": reset.isoformat()}) + "\n")
+    (tmp_path / "gh").write_text(f'#!/bin/sh\nfor a in "$@"; do case "$a" in *contents/log/*) f="${{a##*/}}"; f="{tmp_path}/${{f%%\\?*}}"\n'
+                                 '[ -f "$f" ] && exec cat "$f"; echo "HTTP 404" >&2; exit 1 ;; esac; done\n')
+    (tmp_path / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    now = datetime(2027, 1, day, 11, tzinfo=UTC)
+    log = chain.recent_log("o/r", now)
+    assert chain.vendor_until(log, "claude") == reset.isoformat()
+    GitHub(monkeypatch, (3, ended, [LIMITED.replace(RESET.isoformat(), reset.isoformat())]))
+    assert steps(now, log) == ([] if now < reset else [("RERUN", "3", 1)])
