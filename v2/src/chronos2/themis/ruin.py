@@ -33,7 +33,10 @@ def _distribution(results, probs=None) -> tuple[np.ndarray, np.ndarray]:
         p = np.asarray(probs, dtype=float)
         if p.shape != x.shape or np.any(p < 0) or not math.isclose(p.sum(), 1.0, abs_tol=1e-12):
             raise SizingRefused("probabilities must match the results, be non-negative and sum to 1")
-    return x, p
+    # theta and Kelly depend on the distribution, not the order of the trades:
+    # sorting makes them exactly order-invariant (no summation-order rounding).
+    order = np.argsort(x, kind="stable")
+    return x[order], p[order]
 
 
 def check_sizable(results, probs=None) -> tuple[np.ndarray, np.ndarray]:
