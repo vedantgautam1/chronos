@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import earlier_tests
@@ -103,7 +104,13 @@ def run_job(repo, tmp_path, name, listed=True, base="v2-build"):
 
 
 def run_guards(repo, head_ref="claude/b06", base_ref="v2-build"):
-    env = {**os.environ, "TZ": "UTC", "PYTHON": sys.executable}
+    # run_all.py works in tempfile's folder. On macOS that is under /var, a link
+    # to /private/var, and pytest then names cases from below tests/ (dropping
+    # "tests/"), so no file matches the spec's list and nothing is renamed (the
+    # safe side). The runners are Linux, where /tmp is no link: the real path is
+    # given here so the test sees what CI sees.
+    real_tmp = os.path.realpath(tempfile.gettempdir())
+    env = {**os.environ, "TZ": "UTC", "PYTHON": sys.executable, "TMPDIR": real_tmp}
     return subprocess.run(
         [
             "bash",
