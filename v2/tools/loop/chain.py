@@ -479,7 +479,9 @@ def draft_step(p: DraftPull, mode: str, now: datetime, owner: str, base_green: b
         return "revise", "\n\n".join(p.findings)
     if "pending" in states:
         return "wait", "its checks"
-    return ("wait", "the founder's answer, or the merge") if p.read else ("read", "")
+    # cleared under auto, then the switch went to review before the merge: the founder hasn't been asked (Codex P1 on #246)
+    unasked = p.cleared and mode == "review" and not p.alerted_at
+    return ("wait", "the founder's answer, or the merge") if p.read and not unasked else ("read", "")
 
 
 def _for_spec(s: SpecPull, facts: Facts) -> Step | None:

@@ -347,7 +347,7 @@ def test_it_waits_for_checks_and_is_read_once():
     assert step(draft(), mode="off") == "wait", "off: no model is asked"
 
 
-@pytest.mark.parametrize(("mode", "green", "want"), [("auto", True, "merge"), ("auto", False, "wait"), ("review", True, "wait"),
+@pytest.mark.parametrize(("mode", "green", "want"), [("auto", True, "merge"), ("auto", False, "wait"), ("review", True, "read"),
                                                     ("off", True, "wait")])
 def test_only_auto_merges_a_cleared_draft(mode, green, want):
     assert step(draft(read=True, cleared=True), mode, green) == want
@@ -446,6 +446,19 @@ def it_id(hands: Fake) -> str:
 def test_auto_clears_the_same_draft_for_the_script_to_merge():
     hands = settle(item("auto"))
     assert [e["action"] for e in hands.logged] == ["draft-cleared"] and not hands.comments and not hands.did
+
+
+def test_switching_to_review_asks_the_founder_about_a_draft_auto_had_cleared():
+    """Codex P1 on #246: cleared under auto, held up by v2-build's checks, then "review": nobody was ever asked."""
+    cleared = draft(read=True, cleared=True)
+    assert step(cleared, "auto", green=False) == "wait"
+    assert step(cleared, "review") == "read", "the director reads it again, now for the founder"
+    hands = settle(item("review", read=True, cleared=True))
+    assert hands.comments and hands.comments[0][1].startswith(f"@{OWNER}") and hands.did == [("label", 250)]
+    asked = dataclasses.replace(cleared, alerted_at="2026-12-30T11:40:00Z")
+    assert step(asked, "review") == "wait", "asked once"
+    assert step(dataclasses.replace(asked, answers=(said("a"),)), "review") == "merge"
+    assert step(cleared, "off") == "wait", "off asks no model"
 
 
 @pytest.mark.parametrize("touches", [("v2/src/chronos2/research/**",), ("v2/src/chronos2/costs/**",)])
