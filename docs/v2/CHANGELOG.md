@@ -4,6 +4,13 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B43A: the screener's test gaps closed; a repeated grid value no longer crashes run_grid
+
+Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `docs/v2/build/reports/B43A.md`.
+
+- **New tests** (`v2/tests/screen/test_screen_gaps_b43a.py`, 13 cases) for the costs booked on a trade's entry bar, the fees of a fractional contract, the funding path and basis lookups, and the refusal of signals with missing values. All 22 sabotage changes from #269 in those groups now turn a test red.
+- **Fix (Codex's P2 on #243):** `run_grid` runs a repeated grid point once instead of crashing with `UniqueViolation`; it still counts as one trial (`v2/src/chronos2/screen/run.py`).
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
@@ -19,6 +26,12 @@ Built by hand on Opus (`who: founder`), branch `claude/b05o`, pull request #247.
 - **`AGENTS.md` § Halting and rule 10 of the three Claude builder prompts** no longer halt on "the size budget". They halt on the ticks or the file cap (BLUEPRINT 2.7); going over a line cap is stated in the report instead (V2-D54). The three builder bodies stay identical.
 - **The reviewer's step 2** re-measures a line-cap overrun and checks the report states it truthfully; an overrun isn't a finding by itself, an untrue figure is.
 - New test `v2/tests/tools/loop/test_line_cap_rule.py` (13 cases, red first). Ruff and guards clean.
+## 30 Dec 2026 — B22B: G2's owed tests, all 201 rows closed; to review
+
+Built by the loop on Opus, branch `claude/b22b`, in two ticks. Report: `docs/v2/build/reports/B22B.md`.
+
+- **193 of the 201 "test owed" rows from G2's sabotage run are now caught by new tests:** 176 of 183 in the product, 6 of 7 in the guards and 11 of 11 in the loop. Each was put back into a throwaway copy, and its test was seen to fail on it. The other 8 change nothing the code does and are listed with reasons. No row is open. The slippage multiplier (`costs/model.py:80`) is caught on B16's trade (slippage 0.18). The tests are in eleven new `v2/tests/**/test_g2_owed_*.py` files, and the row-by-row record is in `docs/v2/build/sabotage/G2-owed-closed.md`. No product code changed. Full suite: 2,265 passed.
+- **Halted once, in tick 1:** the four fingerprint checks on the downloaded Bitstamp files (`research/bitstamp_input.py`) couldn't be tested without patching the script's fixed folder, and the tests came to 1,145 lines (1.9× the cap). **The founder chose option (c)** (spec amended, #254). In tick 2, four tests point the script's inbox and store at temporary folders, as the amended spec allows, and catch all four. Final size: 1,188 lines of test code (2.0× M's cap), recorded under V2-D54.
 ## 30 Dec 2026 — B50: sizing v0 built; sent to review
 
 Built by the loop on Opus, branch `claude/b50`, pull request #252. Report: `docs/v2/build/reports/B50.md`.
