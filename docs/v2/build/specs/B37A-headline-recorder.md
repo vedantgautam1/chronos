@@ -111,7 +111,7 @@ No new account, no payment, no key.
 
 ## Known answers and checks
 
-- Polls at 0:00, 4:59 and 10:01 all happen. Two runs in one slot: the second polls nothing.
+- Polls at 0:01, 5:00 (4 min 59 s later) and 10:01 all happen: slots 0, 1 and 2. Two runs in one slot: the second polls nothing.
 - Two polls of the same feed: the second adds no items and no raw file. A third with one new item adds exactly one line, whose `first_seen_utc` is that poll's.
 - First poll: every item `backlog`. A gap of four intervals: one gap line with the right start and end, new items `after_gap`. A feed that has rolled over completely: `possible_loss`.
 - A changed headline: two lines, the second `revised`. The same story in two feeds: two lines.
