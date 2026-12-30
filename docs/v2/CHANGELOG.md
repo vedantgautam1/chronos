@@ -15,6 +15,10 @@ Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report:
 - **Still needed from the founder before it can be used:** the GitHub App, one check that Codex answers it, and, for `auto`, the CODEOWNERS change B04B proposed.
 - **Round 2, on Codex's review:** three P1s fixed. A Codex review that never finishes now reaches the founder after an hour. A redraft must rewrite the spec file the ladder names. The founder's waiting answer to a halt wins over a merged redraft.
 
+## 30 Dec 2026 — B45 compares trading times with random entries
+
+The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
+
 ## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
 
 - **B43 merged** at 04:48 UTC (340c5e0), recorded by hand because `v2-record-merge` refuses a `halted` status (it was kept halted during the hand round while B22B ran). **One open Codex P2:** repeated values in a grid (for example `fast: [2, 2, 3]`) crash `run_grid` with `UniqueViolation`; a second run completes it. The fix comes later, in a small build.

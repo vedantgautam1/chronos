@@ -9,7 +9,7 @@ ticks: 2
 touches:
   - v2/tools/guards/earlier_tests.py                    # the rename rule in _verdict; Result carries the renames
   - v2/tools/guards/run_all.py                          # _earlier_tests prints every rename
-  - v2/tests/tools/guards/test_earlier_tests_renames.py # new
+  - v2/tests/tools/guards/test_earlier_tests_renames.py  # new
 may_modify_tests: []
 adds_dependencies: []
 ```

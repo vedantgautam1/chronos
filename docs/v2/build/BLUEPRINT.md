@@ -605,6 +605,11 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | Opus | you+ (by hand: the guards, the loop's tests and the level 3 list; added 27 Dec) | B04D |
 | B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | Opus | you+ (by hand: the guards; added 29 Dec) | B04E |
 | B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | Opus | you+ (by hand: the level 3 list and the loop's tests; added 29 Dec) | B04F |
+| B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04B |
+| B04J | A merge record that went stale is rebuilt on v2-build's tip and merged by its own run | S | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04B |
+| B04K | Every merge into v2-build is logged with its undo, and an automatic merge that turns v2-build red is reverted by the loop | M | Opus | you+ (by hand: the loop, the guards and the workflows; added 30 Dec) | B04I |
+| B04H | Everything merges without the founder except five things: the list and CODEOWNERS made the same, specs, plans and docs reviewed by the director and merged by the script | M | Opus | you+ (by hand: it changes who can merge what; added 30 Dec) | B04C, B04F, B04G, B04K |
+| B04L | A fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex | M | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04H |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |
@@ -667,6 +672,7 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 | B22A | The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66) | S | Opus | loop (level 3: merges with your approval; added 27 Dec) | G2 |
 | B43 | Screening wrapper: five fixes, every variant a counted trial | M | Opus | loop | G2, B22A |
 | B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | Opus | loop (level 3: merges with your approval; added 27 Dec) | B22A |
+| B43A | The screener's test gaps closed: entry-bar costs, fractional-contract fees, the funding path, the missing-value refusal; a repeated grid value no longer crashes run_grid | S | Opus | loop (added 30 Dec) | B43 |
 | B44 | Look-ahead test kit: slice, warm-up, nudge | M | Opus | loop | B43 |
 | B45 | Null benchmark (V2-D21) with its four known-answer tests | M | Opus | loop | B43 |
 | B46 | Sealed-look ledger, series windows; refusal enforced in the database | M | Opus | loop | G2 |
