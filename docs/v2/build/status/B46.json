@@ -1,8 +1,11 @@
 {
   "build": "B46",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "The spec wants each sealed read's record to name its look, but that record must match the results store's, which this build may not change, and that store's seal check would flag the allowed read. Widen the build, or keep the look in the new ledger only?",
+  "halt_options": [
+    "Spec change: add the results store's two files to the build, so stored records name the look and its one allowed read isn't flagged.",
+    "Build within the current files: the look is recorded only in the new ledger, and later builds read it there."
+  ]
 }
