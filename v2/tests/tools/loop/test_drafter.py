@@ -371,7 +371,7 @@ def item(mode: str = "review", touches=("v2/src/chronos2/research/**",), entry=N
 
 def settle(it: dict, **over) -> Fake:
     judged = {"item": it["id"], "level": 2, "action": "answer", "letter": "a", "reason": "It follows the card.",
-              "option_levels": dict.fromkeys(it["options"]), "topic": None, **over}
+              "option_levels": dict.fromkeys(it["options"]), "topic": None, "gate": dict.fromkeys(d.GATE_FIELDS, "x"), **over}
     hands = Fake()
     d.act([it], [judged], hands, owner=OWNER, model="claude-opus-x", now=NOW, director="on", has_app=False)
     return hands
@@ -399,7 +399,10 @@ def test_auto_clears_the_same_draft_for_the_script_to_merge():
 def test_auto_and_costs_which_are_level_2_until_v2_d68_is_built(touches):
     hands = settle(item("auto", touches))
     hard = levels.hard_matches(touches)
-    assert [e["action"] for e in hands.logged if e["actor"] == "director"][-1] == ("escalate" if hard else "draft-cleared")
+    entry = [e for e in hands.logged if e["actor"] == "director"][-1]
+    assert entry["action"] == ("escalate" if hard else "draft-cleared")
+    if entry.get("topic"):
+        assert "### B23: x" in d.gate_list([{**entry, "at": NOW.isoformat()}], {}), "the founder reads it at the gate"
 
 
 @pytest.mark.parametrize("over", [
@@ -538,7 +541,7 @@ def test_a_founder_written_spec_is_known_from_its_history(clone):
     assert dr.founders_spec(clone, "B99") is False
 
 
-def test_a_merged_redraft_sets_its_build_going_again(clone):
+def test_a_merged_redraft_is_answered_so_the_loop_clears_the_halt_by_its_own_rules(clone, monkeypatch):
     git(clone, "checkout", "-q", "-b", "claude/b17")
     status = clone / "docs/v2/build/status/B17.json"
     status.parent.mkdir(parents=True)
@@ -546,12 +549,28 @@ def test_a_merged_redraft_sets_its_build_going_again(clone):
     git(clone, "add", "-A")
     git(clone, "commit", "-q", "-m", "halted")
     git(clone, "push", "-q", "origin", "claude/b17")
-    head = git(clone, "rev-parse", "HEAD")
-    dr.resume(clone, "B17", head, 251, session="s", remote="origin")
-    after = json.loads(git(clone, "show", "origin/claude/b17:docs/v2/build/status/B17.json"))
-    assert after["state"] == "building" and "#251" in after["halt_options"][0] and "director" in after["halt_options"][0]
-    assert after["halt_options"][1:] == ["One."]
-    assert git(clone, "log", "-1", "--format=%s", "origin/claude/b17").startswith("B17: halt cleared on the director's answer (")
+    halt = git(clone, "rev-parse", "HEAD")
+    monkeypatch.setattr(chain, "_gh", lambda *a: '[{"number": 7}]')
+    hands = Fake()
+    hands.repo = "o/r"
+    assert dr.resume(clone, "B17", halt, 251, hands, session="s", remote="origin") is True
+    tip = git(clone, "rev-parse", "origin/claude/b17")
+    after = json.loads(git(clone, "show", f"{tip}:docs/v2/build/status/B17.json"))
+    assert tip != halt and after["halt_options"] == ["One.", dr.CARRY_ON] and after["state"] == "halted"
+    pr, body = hands.comments[0]
+    marks = chain.director_marks([{"user": {"login": chain.NOTICE_AUTHOR}, "body": body}], tip)[0]
+    halted = chain.Pull(number=pr, build="B17", head=tip, state="halted", ticks=3, ticks_allowed=3, checks={}, codex="none", blocking=0,
+                        asked_since_head=False, notices=frozenset(), options=tuple(after["halt_options"]), halt_level=2, director_answers=marks)
+    step_ = chain.plan(chain.Facts(halt_open=False, agent_build_active=False, pulls=(halted,), director=True))[0]
+    assert (step_.kind, step_.letter, step_.by) == ("CLEAR", "b", "director") and "#251" in body
+    # A run that stopped between the option and the comment finishes the job; a halt someone else answered is left alone.
+    again = Fake()
+    again.repo = "o/r"
+    assert dr.resume(clone, "B17", halt, 251, again, session="s", remote="origin") and f":b:{tip}" in again.comments[0][1]
+    status.write_text(json.dumps(after | {"state": "building"}))
+    git(clone, "commit", "-q", "-am", "answered")
+    git(clone, "push", "-q", "origin", "claude/b17")
+    assert dr.resume(clone, "B17", halt, 251, Fake(), session="s", remote="origin") is False
 
 
 # --- opening it -----------------------------------------------------------------------------------------------------------------
@@ -563,7 +582,7 @@ def test_with_the_app_the_draft_is_a_pull_request_and_codex_is_asked_once(clone,
     calls = []
     monkeypatch.setattr(chain, "_gh", lambda *a: calls.append(a) or "https://github.com/o/r/pull/250\n")
     hands = Fake()
-    dr.open_draft(JOB, DONE, clone, hands, repo="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
+    dr.open_draft(JOB, DONE, clone, hands, repo_name="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
     assert "B23-spike-prep.md" in git(clone, "ls-tree", "-r", "--name-only", "origin/spec/b23-draft")
     assert git(clone, "diff", "--name-only", "origin/v2-build", "origin/spec/b23-draft") == "docs/v2/build/specs/B23-spike-prep.md"
     assert [a for a in calls if a[:2] == ("pr", "create")] and hands.comments == [(250, "@codex review")]
@@ -573,7 +592,7 @@ def test_with_the_app_the_draft_is_a_pull_request_and_codex_is_asked_once(clone,
 
 def test_without_the_app_it_goes_to_the_log_branch_with_one_notice(clone):
     hands = Fake()
-    dr.open_draft(JOB, DONE, clone, hands, repo="o/r", remote="origin", has_app=False, owner=OWNER, now=NOW)
+    dr.open_draft(JOB, DONE, clone, hands, repo_name="o/r", remote="origin", has_app=False, owner=OWNER, now=NOW)
     git(clone, "fetch", "-q", "origin", "chronos-log")
     assert git(clone, "show", "FETCH_HEAD:drafts/B23-spike-prep.md").startswith("```yaml")
     assert len(hands.comments) == 1 and "drafts/B23-spike-prep.md" in hands.comments[0][1] and "@codex" not in hands.comments[0][1]
@@ -586,7 +605,7 @@ def test_nothing_is_opened_when_the_founders_spec_landed_meanwhile(clone):
     git(clone, "commit", "-q", "-m", "mine")
     git(clone, "push", "-q", "origin", "v2-build")
     hands = Fake()
-    dr.open_draft(JOB, DONE, clone, hands, repo="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
+    dr.open_draft(JOB, DONE, clone, hands, repo_name="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
     assert not hands.comments and not git(clone, "ls-remote", "origin", "refs/heads/spec/*")
     assert hands.logged[0]["action"] == "draft-dropped"
 
