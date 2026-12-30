@@ -70,7 +70,10 @@ class MovingAverageCross(ScreeningStrategy):
         return Signals(up, down, down, up, _stop(params))
 
     def warmup_bars(self, params: Mapping) -> int:
-        return int(params["slow"])
+        # slow + 1: a cross at the window's first bar compares two bars on
+        # which the slow average exists, so a point trades the same alone and
+        # inside a grid that reads more warm-up (Codex P2, hand round).
+        return int(params["slow"]) + 1
 
 
 class Breakout(ScreeningStrategy):
