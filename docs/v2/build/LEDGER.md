@@ -58,7 +58,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B04C | Spec drafting (V2-D57): the latest Opus keeps three finished specs ahead of the builders where gates allow, Codex reviews each once, and the script merges one only when it is not level 3 | M | 2–3 | 2 | | | | | |
 | B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | 1–2 | 1 | 1 | 1 § | 33 / 0 § | none § | 2026-12-27 08:45 |
 | B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | 1–2 | 1 | | | | | 2026-12-29 21:39 |
-| B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | 1–2 | 1 | | | | | |
+| B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | 1–2 | 1 | | | | | 2026-12-30 19:47 |
 | B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | 1–2 | 1 | | | | | |
 | B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | 2–3 | 2 | | | | | |
 | B04J | A merge record that went stale is rebuilt on v2-build's tip and merged by its own run | S | 1–2 | 1 | | | | | |
