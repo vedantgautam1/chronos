@@ -285,7 +285,7 @@ class Facts:
     loop_notices: frozenset[str] = frozenset()  # B04A: markers already on the chronos-loop issue
     alerts: tuple[dict, ...] = ()      # B04A: the runner's alerts from the decision log: id, text, build
     parked_next: tuple[str, ...] = ()  # B04A: the builds chain handed next_action as parked
-    flight: tuple[tuple[str, str], ...] = ()  # B04I: (build, status), only if two or more Claude builds are: the first goes on
+    flight: tuple[tuple[str, str], ...] = ()  # B04I: (build, status) of the Claude builds in flight, the one that goes on first
     director: bool = False             # B04B: DIRECTOR is exactly "on"
     claude_until: str | None = None    # B04B: Claude's usage limit resets then: no Claude dispatch before it
     failed_runs: tuple[dict, ...] = ()  # B04B: automation runs whose newest run failed (failed_runs())
@@ -708,10 +708,11 @@ def _why_waiting(p: Pull, facts: Facts) -> str:
         return "checks failed and all its ticks are used; its notice is sent"
     if p.codex != "completed":
         due = next_ask(facts)
-        if due is not None and held(p, facts):
+        if due is not None and held(p, facts) and not _spent(p, facts):
             return f"held: Codex is at its review limit; the loop asks again from {due:%H:%M} UTC"
         if p.codex == "failed":
-            return f"Codex's review of {p.head[:7]} failed; the loop asks once more, then tells the founder"
+            return f"Codex's review of {p.head[:7]} failed; the loop asks once more, then tells the founder" if len(
+                _tries(p, facts)) < 2 else f"Codex's review of {p.head[:7]} failed twice; the founder is told"
         return f"Codex reviewing {p.head[:7]}"
     if f"ready-to-merge:{p.head}" in p.notices:
         return "parked: ready to merge, waiting on the founder"
@@ -742,6 +743,11 @@ def _asked_lately(p: Pull, facts: Facts) -> bool:
     return bool(tries) and (facts.now is None or facts.now - datetime.fromisoformat(tries[-1]) < timedelta(hours=REVIEW_WAIT_HOURS))
 
 
+def _spent(p: Pull, facts: Facts) -> bool:
+    """B04I: Codex's review of this head failed twice, and not for its limit: the founder is told, not Codex asked."""
+    return p.codex == "failed" and len(_tries(p, facts)) > 1 and not _asked_lately(p, facts)
+
+
 def _wants_review(p: Pull) -> bool:
     """A Claude-built head whose checks passed and that Codex isn't reviewing and hasn't reviewed."""
     return (p.builder == "claude" and p.state in REVIEW_READY and p.conflict not in CONFLICTS
@@ -762,14 +768,15 @@ def held(p: Pull, facts: Facts) -> bool:
 
 
 def _ask_again(facts: Facts) -> Step | None:
-    """B04I: at its limit, Codex is asked about one build at a time, the oldest, once it is due."""
+    """B04I: at its limit, Codex is asked about one build at a time, once it is due: the one it was asked about least
+    since the refusal, then the oldest, so a request it never answers can't hold up the others."""
     due = next_ask(facts)
     if due is None or facts.now is None or facts.now < due or any(_asked_lately(p, facts) for p in facts.pulls):
         return None
-    waiting = [p for p in facts.pulls if _wants_review(p)]
+    waiting = [p for p in facts.pulls if _wants_review(p) and not _spent(p, facts)]
     if not waiting:
         return None
-    p = min(waiting, key=lambda p: p.number)
+    p = min(waiting, key=lambda p: (len(_tries(p, facts)), p.number))
     return Step("REQUEST_REVIEW", build=p.build, pr=p.number, head=p.head,
                 reason=f"Codex refused at {facts.codex_refused_at} for its review limit; asked again")
 
@@ -778,7 +785,7 @@ def _unreviewed(p: Pull, facts: Facts) -> Step | None:
     """The step for a head with green checks that Codex hasn't reviewed (B04I: or refused, or failed on)."""
     if p.codex not in ("none", "failed"):
         return None
-    if facts.codex_refusals:  # asking is _ask_again's
+    if facts.codex_refusals and not _spent(p, facts):  # asking is _ask_again's
         if not held(p, facts):
             return None
         return _notice(p, "review-held", "Codex is at its review limit: held, and other builds go on", "HOLD",
@@ -939,7 +946,7 @@ def _loop_notices(facts: Facts) -> list[Step]:
                         reason="the Codex runner reported an error",
                         text=f"@{facts.owner} The Codex runner on the VPS reported a problem"
                              f"{' with ' + build if build else ''}: {alert.get('text', '')}"))
-    if facts.flight:
+    if len(facts.flight) > 1:
         ids = sorted(b for b, _ in facts.flight)
         aid = hashlib.sha1(f"two-in-flight|{'|'.join(ids)}".encode()).hexdigest()
         if f"two-in-flight:{aid}" not in facts.loop_notices:
@@ -1026,7 +1033,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
             waits.append(f"{who}: {s.kind.lower()} {s.mode or ''} waits on the v2-agent-build run in "
                          "progress or queued".replace("  ", " "))
             continue
-        if agent_run and goes and s.build != goes and (s.build in second or (s.kind == "RERUN" and goes not in s.reason)):
+        if agent_run and goes and s.build != goes and (s.build in second or (second and s.kind == "RERUN" and goes not in s.reason)):
             waits.append(f"{who}: {s.mode} waits; {goes} is in progress too and goes first")
             continue
         takes_lane = (s.kind == "CLEAR" and claude_pull) or s in late or (
@@ -1772,13 +1779,14 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
     who = dataclasses.replace(who, codex_refusals=refusals, codex_refused_at=refused_at)  # B04I: parked() reads them
     waiting = frozenset(p.build for p in pulls if parked(p, who))  # B04A: waiting only on a person, or (B04I) Codex's limit
     own = [p for p in pulls if p.builder == "claude" and p.build not in waiting]  # B05L: Claude's start
-    if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
+    if not own or any(p.state not in REVIEW_READY for p in own):  # B04I: a halted one too: its clear needs the lane
         loop = facts_mod.gather(ladder, repo_dir, repo, owner)
         by_director = mark_directors_clears(loop, repo_dir)
         # B04I: merged, and its record not on v2-build yet: not in flight, and not done for what needs it.
         recording = frozenset(b for b, x in loop.builds.items() if x.pr == "merged" and not x.done and x.state in (*REVIEW_READY, "merged"))
         flight = _in_flight(ladder, loop, waiting | recording)
-        flight = tuple(flight) if len(flight) > 1 else ()
+        # One finished build alone holds the lane through its pull request, or, if that was closed, not at all.
+        flight = tuple(flight) if len(flight) > 1 or any(state not in REVIEW_READY for _, state in flight) else ()
         beside = waiting | recording | {b for b, _ in flight[1:]}
         nxt = whose_clear(next_action.decide(ladder, loop, datetime.now(UTC), parked=beside).as_dict(), by_director)
         if nxt.get("id") in recording:
@@ -1804,7 +1812,7 @@ def vendor_waits(facts: Facts) -> list[dict]:
     """The usage-limit waits to log, once each. B04I: "codex-review" is Codex's GitHub reviews; "codex" is its runner."""
     out = [{"vendor": "claude", "until": r["until"]} for r in facts.failed_runs if r["until"]]
     due = next_ask(facts)
-    if due is not None and any(held(p, facts) and p.codex != "completed" for p in facts.pulls):
+    if due is not None and any(held(p, facts) and p.codex != "completed" and not _spent(p, facts) for p in facts.pulls):
         out.append({"vendor": "codex-review", "until": due.isoformat()})
     return out
 

@@ -274,7 +274,7 @@ def test_failures_after_a_refusal_keep_their_one_retry_and_never_hold_up_the_nex
     told = dataclasses.replace(spent, notices=HELD | {f"review-failed:{HEAD}"})
     assert kinds(facts(told, hour=9, **refused(0))) == [] and chain.parked(told, facts(told, hour=9, **refused(0)))
     assert "asks again" not in chain._why_waiting(told, facts(told, hour=9, **refused(0)))
-    assert kinds(facts(told, hour=9.1, **refused(0, 8))) == [("REQUEST_REVIEW", 251)], "refused since: that is the limit again"
+    assert kinds(facts(told, hour=11.1, **refused(0, 8))) == [("REQUEST_REVIEW", 251)], "refused since: that is the limit again"
 
 
 def test_a_request_codex_never_answers_lets_the_next_build_have_its_turn():
