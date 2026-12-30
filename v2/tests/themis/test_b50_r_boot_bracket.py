@@ -19,7 +19,7 @@ from chronos2.themis.size import size_strategy
 
 # Codex's example: tiny trades, a short horizon, so the bootstrap allows r far above 1.
 SMALL = np.array([0.001] * 11 + [-0.001] * 9)
-KW = dict(cushion=0.20, horizon=2, n_paths=2000, mean_block=5, seed=50004)
+KW = {"cushion": 0.20, "horizon": 2, "n_paths": 2000, "mean_block": 5, "seed": 50004}
 
 
 def test_r_boot_above_one_is_found_not_capped():
