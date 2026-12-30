@@ -481,7 +481,9 @@ def draft_step(p: DraftPull, mode: str, now: datetime, owner: str, base_green: b
     if letter == "c":
         return "close", ""
     states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
-    if letter == "a" or (p.cleared and mode == "auto" and set(states) == {"pass"}):
+    # The founder's (b) and a finding opened since the clearing both come before it (Codex P1s on #246).
+    clear = p.cleared and mode == "auto" and letter != "b" and not p.blocking and set(states) == {"pass"}
+    if letter == "a" or clear:
         if f"spec-merge-refused:{p.head}" in p.notices:
             return "wait", "GitHub refused the merge; the founder was told"
         return ("merge", "") if base_green else ("wait", "v2-build's checks are red or not finished")
@@ -498,7 +500,9 @@ def draft_step(p: DraftPull, mode: str, now: datetime, owner: str, base_green: b
         return "revise", "\n\n".join(p.findings)
     if "pending" in states:
         return "wait", "its checks"
-    return ("wait", "the founder's answer, or the merge") if p.read else ("read", "")
+    # cleared under auto, then the switch went to review, or a finding came: the founder hasn't been asked (Codex P1s on #246)
+    unasked = p.cleared and (mode == "review" or p.blocking > 0) and not p.alerted_at
+    return ("wait", "the founder's answer, or the merge") if p.read and not unasked else ("read", "")
 
 
 def _for_spec(s: SpecPull, facts: Facts) -> Step | None:

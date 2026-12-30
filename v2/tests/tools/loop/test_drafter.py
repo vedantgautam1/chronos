@@ -6,6 +6,7 @@ drafted, what a draft must pass, who merges it, and what the founder is told in 
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import subprocess
@@ -347,7 +348,7 @@ def test_it_waits_for_checks_and_is_read_once():
     assert step(draft(), mode="off") == "wait", "off: no model is asked"
 
 
-@pytest.mark.parametrize(("mode", "green", "want"), [("auto", True, "merge"), ("auto", False, "wait"), ("review", True, "wait"),
+@pytest.mark.parametrize(("mode", "green", "want"), [("auto", True, "merge"), ("auto", False, "wait"), ("review", True, "read"),
                                                     ("off", True, "wait")])
 def test_only_auto_merges_a_cleared_draft(mode, green, want):
     assert step(draft(read=True, cleared=True), mode, green) == want
@@ -446,6 +447,65 @@ def it_id(hands: Fake) -> str:
 def test_auto_clears_the_same_draft_for_the_script_to_merge():
     hands = settle(item("auto"))
     assert [e["action"] for e in hands.logged] == ["draft-cleared"] and not hands.comments and not hands.did
+
+
+def test_switching_to_review_asks_the_founder_about_a_draft_auto_had_cleared():
+    """Codex P1 on #246: cleared under auto, held up by v2-build's checks, then "review": nobody was ever asked."""
+    cleared = draft(read=True, cleared=True)
+    assert step(cleared, "auto", green=False) == "wait"
+    assert step(cleared, "review") == "read", "the director reads it again, now for the founder"
+    hands = settle(item("review", read=True, cleared=True))
+    assert hands.comments and hands.comments[0][1].startswith(f"@{OWNER}") and hands.did == [("label", 250)]
+    asked = dataclasses.replace(cleared, alerted_at="2026-12-30T11:40:00Z")
+    assert step(asked, "review") == "wait", "asked once"
+    assert step(dataclasses.replace(asked, answers=(said("a"),)), "review") == "merge"
+    assert step(cleared, "off") == "wait", "off asks no model"
+
+
+def test_a_cleared_draft_that_must_be_read_again_reaches_the_director():
+    """The same P1, end to end: the director skips what its log says it has handled."""
+    it = item("review", read=True, cleared=True)
+    line = {"actor": "director", "item": it["id"], "at": NOW.isoformat()}
+    assert d.unhandled([it], [{**line, "action": "draft-cleared"}], NOW) == [it]
+    assert d.unhandled([it], [{**line, "action": "draft-cleared"}, {**line, "action": "escalate"}], NOW) == [], "asked once"
+
+
+def test_the_founders_send_back_wins_over_the_directors_clearing():
+    """Codex P1 on #246: under auto a cleared draft merged although the founder had answered (b)."""
+    cleared = draft(**ASKED, cleared=True)
+    assert step(dataclasses.replace(cleared, answers=(said("b: shorter"),)), "auto") == "note"
+    assert step(dataclasses.replace(cleared, answers=(said("c"),)), "auto") == "close"
+    assert step(cleared, "auto") == "merge"
+
+
+def test_a_serious_finding_after_the_clearing_stops_the_merge():
+    """Codex P1 on #246: the open findings are read again at the merge, not only when the director cleared it."""
+    late = draft(read=True, cleared=True, blocking=1, findings=("P1",))
+    assert step(late, "auto") == "revise"
+    again = dataclasses.replace(late, revised=True)
+    assert step(again, "auto") == "read", "rewritten once already: the founder's"
+    assert any("Codex" in why for why in dr.founders(again, "auto", {}, ()))
+    assert step(dataclasses.replace(again, alerted_at="2026-12-30T11:40:00Z"), "auto") == "wait", "asked once"
+
+
+@pytest.mark.parametrize("mode", ["auto", "review", "off"])
+def test_after_a_merge_the_next_run_goes_on(mode, monkeypatch, tmp_path):
+    """Codex P1 and P2 on #246: one merge a run, since v2-build's checks and the ladder read here are then out of date."""
+    ladder, drafts = load(tmp_path), tuple(draft(number=n, build=b, **ASKED, answers=(said("a"),)) for n, b in ((250, "B23"), (251, "B24")))
+    monkeypatch.setenv("SPEC_DRAFTING", mode)
+    monkeypatch.setattr(d, "read_all_log", lambda repo: [])
+    monkeypatch.setattr(d, "latest_alerts", lambda repo: {})
+    monkeypatch.setattr(chain, "_items", lambda *a: [])
+    monkeypatch.setattr(chain, "draft_pulls", lambda *a: drafts)
+    monkeypatch.setattr(chain, "base_state", lambda repo: (True, BASE, True, False))
+    monkeypatch.setattr(dr.ladder_mod, "load", lambda *a, **k: ladder)
+    monkeypatch.setattr(dr, "read_statuses", lambda *a: {"G1": "done"})
+    args, hands = argparse.Namespace(repo=str(tmp_path), ladder="LADDER.yaml", github_repo="o/r", owner=OWNER, session="s", remote="origin"), Fake()
+    assert dr.plan(args, hands) is None, "no card is drafted from the old ladder: B23 has its spec now"
+    assert hands.did == [("merge", 250)] and not hands.comments
+    drafts = ()
+    if mode != "off":
+        assert dr.plan(args, Fake())["kind"] == "draft", "with no merge the next card is drafted"
 
 
 @pytest.mark.parametrize("touches", [("v2/src/chronos2/research/**",), ("v2/src/chronos2/costs/**",)])
