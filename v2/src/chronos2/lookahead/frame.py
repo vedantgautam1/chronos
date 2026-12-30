@@ -99,12 +99,22 @@ def evaluate(strategy, bars: pd.DataFrame, params: Mapping) -> Evaluated:
             raise ValueError(f"signals.{name} has missing values: refused")
         signals[name] = col.to_numpy(dtype=bool)
     stop = None if s.stop is None else float(s.stop)
-    indicators = {}
-    found = getattr(strategy, "indicators", None)
-    if found is not None:
-        for name, col in dict(found(bars, params)).items():
-            indicators[str(name)] = _series(col, f"indicator {name}", n).to_numpy(dtype=np.float64)
-    return Evaluated(signals, stop, indicators)
+    return Evaluated(signals, stop, indicators_of(strategy, bars, params))
+
+
+def has_indicators(strategy) -> bool:
+    return getattr(strategy, "indicators", None) is not None
+
+
+def indicators_of(strategy, bars: pd.DataFrame, params: Mapping) -> dict[str, np.ndarray]:
+    """The indicator columns the strategy exposes on ``bars`` (none without
+    an ``indicators`` method)."""
+    if not has_indicators(strategy):
+        return {}
+    out = {}
+    for name, col in dict(strategy.indicators(bars, params)).items():
+        out[str(name)] = _series(col, f"indicator {name}", len(bars)).to_numpy(dtype=np.float64)
+    return out
 
 
 def rel_diff(value: float, reference: float) -> float:
