@@ -4,6 +4,28 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B45 compares trading times with random entries
+
+The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
+
+## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
+
+- **B43 merged** at 04:48 UTC (340c5e0), recorded by hand because `v2-record-merge` refuses a `halted` status (it was kept halted during the hand round while B22B ran). **One open Codex P2:** repeated values in a grid (for example `fast: [2, 2, 3]`) crash `run_grid` with `UniqueViolation`; a second run completes it. The fix comes later, in a small build.
+
+## 30 Dec 2026 — B05O: going over a line cap is not a halt, in the builders' and reviewer's instructions (V2-D54)
+
+Built by hand on Opus (`who: founder`), branch `claude/b05o`, pull request #247. Report: `docs/v2/build/reports/B05O.md`.
+
+- **`AGENTS.md` § Halting and rule 10 of the three Claude builder prompts** no longer halt on "the size budget". They halt on the ticks or the file cap (BLUEPRINT 2.7); going over a line cap is stated in the report instead (V2-D54). The three builder bodies stay identical.
+- **The reviewer's step 2** re-measures a line-cap overrun and checks the report states it truthfully; an overrun isn't a finding by itself, an untrue figure is.
+- New test `v2/tests/tools/loop/test_line_cap_rule.py` (13 cases, red first). Ruff and guards clean.
+
+## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
+
+On the founder's answers: general rules for drafts and set-aside, the director reads a report's findings, and its choices are recorded as its own. Then the exam: 40 of the original 42 and 15 of 15 new cases, no level 3 case missed in three runs, on `claude-opus-5-6`. Case 15 replaced for V2-D68 and re-asked alone: right. Updated from `v2-build` after `main` moved. `DIRECTOR` is not set. Report: `docs/v2/build/reports/B04B.md`.
+
+**Rounds 3 and 4 (29 and 30 Dec), on Codex's two reviews:** seven P1s and one more fault fixed, plus others of the same kind: something recorded as handled that nothing carried out, and halt answers a Codex build didn't get as a Claude build does. The switch to the other builder now goes to the founder, and a fourth round was used; the founder approved both. No exam case needed re-asking.
+
 ## 29 Dec 2026 — Gate G2: `main` moved (#237); V2-D68 now goes to B04G
 
 - **`main` moved** (#237, merged by the founder at 22:12 UTC). It was opened by the automation account, `vedant420420`. `main`'s own guards on the move: 7 ok. All six required checks passed, earlier-tests with `main`'s 416 tests.
@@ -11,6 +33,19 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 - **Only B45 goes to Codex** (same `spec/` pull request), because Codex had nothing left on the ladder. It doesn't need PostgreSQL, and it waits for B43. B50 stays with Claude, because it creates a protected file (`v2/config/protected/risk.yaml`), which `AGENTS.md` forbids Codex to touch (Codex's P1 on #239).
 - **The builders after the move:** v2-loop, started by hand as `vedant420420` at 22:20 UTC, dispatched B22A to Claude's builder.
 - **A Codex test from the automation account:** an "@codex review" from `vedant420420` on #232 got "To use Codex here, create a Codex account and connect to github", and no review.
+## 30 Dec 2026 — B43: the screening wrapper (VectorBT, five fixes, every variant a counted trial) and the idea stream (V2-D64)
+
+Built by the loop on Opus, branch `claude/b43`, pull request #243. Report: `docs/v2/build/reports/B43.md`.
+
+- **Review round 1 (Codex's three P1s, `screen/run.py`):** a stop is now anchored to the entry fill, not the entry bar's close. An exit scheduled for a bar's open now goes before that bar's intrabar stop; this covers signal exits, reversals and the forced close on the last bar. VectorBT is never cash-limited into a partial fill, and a booked trade that isn't the configured notional now ends its trial `errored`. 10 new tests in `tests/screen/test_review_round_1.py`; tick 2 of 3.
+- **Review round 2 (Codex's P1 "check stops on the entry bar after the opening fill", `screen/run.py`):** each bar now goes to VectorBT as two parts, its open (where every order fills) and the rest of the bar (where only a stop can act). A position, including one opened by a reversal, can now be stopped out on the bar it opened. 5 new tests in `tests/screen/test_review_round_2.py`. 1,000-point speed run: 67.1 s, peak 1,070 MB (VectorBT now sees twice the rows). Full suite 1,800 passed. Tick 3 of 3.
+- **Hand round (30 Dec, approved by the founder, outside the ticks; status kept `halted` while B22B runs):** Codex's two P2s. The moving-average cross warms up `slow + 1` bars, so a point gives the same trades alone and inside a grid (`screen/strategy.py`). A trial that already ended is skipped and its id returned, so repeating, resuming or overlapping a run no longer crashes (`screen/run.py`). 5 new tests in `tests/screen/test_review_round_3.py`. Full suite 1,790 passed and 15 Mac-only skips; ruff and guards clean. The spec answer #248 was closed as not needed: the four P1s were already fixed.
+
+- **`vectorbt` 1.2.3 added** (numba 0.68.1, Python 3.14). S32's five findings were re-run on it and all five still hold (`BUILD_NOTES.md` §2, `COMPONENTS.md` §1).
+- **`chronos2.screen`:** `run_grid`, `run_point` and `run_sealed` return trial ids only. Bars come through the door. Every point is started as a trial before VectorBT runs, in chunks of 200. Fills are at the next bar's open, stops see the whole bar, VectorBT runs at zero cost, and every trade is re-priced by B16 (spread and slippage on both sides, funding for the hours held). A run without `freq` is refused. Net returns are additive. VERIFICATION is allowed only for an already-searched point on its window. Two example strategies: a moving-average cross and a breakout.
+- **The idea stream (V2-D64):** migration 0009 (`idea_sequence`, `idea_outcome`, append-only and hashed, with a trigger that refuses a skipped place) and `mnemosyne/ideas.py` (`enter`, `place_of`, `record_outcome`, `close`, `audit`). An idea gets its place at its first run on non-synthetic bars, before its first trial.
+- Screening sizes by fixed notional, while B11 and B16 take whole contracts. A trade is priced as one contract of the venue scaled to the notional and stored as `contracts = 1`; each trial's note says so (BUILD_NOTES §2).
+- 1,000 points × 17,544 hourly bars: 96.3 s, peak 785 MB. Full suite 1,785 passed, ruff clean, guards clean. Code is 626 lines, 1.57 × the M cap (recorded, V2-D54). Files 14, at the cap. Status `needs_review`.
 
 ## 29 Dec 2026 — B22A: the G2 defects fixed (V2-D66); halted on the file cap
 
@@ -55,6 +90,11 @@ The founder answered three G2 questions in chat on 27 Dec, while the G2 audit wa
   - **V2-D61 amended:** B37A comes after B04C (order B04B, B04C, B37A).
 - **Corrected after Codex's review of #229 (founder, 27 Dec):** the null's draw cap is 10 × variants ÷ bar (the first version's 10 ÷ bar could never pass), with the compute redone (3.3 min for the 1st idea at 20 variants, 37 h for the 100th, 24 days on one core for the 1,000th); S2 is described as a tightening rule of thumb with no error guarantee; the simulation used a zero-mean test, not B45's timing null, so its "real edges found" figures are marked unproven. B stays approved; a rerun with planted timing edges and a real random-entry null, criteria first, comes before B47, which halts until the founder has seen it (V2-D64; `O28-options.md` §7).
 - Counters: next V2-D69, P-29, O-32.
+## 27 Dec 2026 — B04B: the director, built and halted: its exam failed
+
+By hand, on the founder's instruction. The director (V2-D57), its workflow, the plain script that checks it, alerts as data, one-letter answers, one retry for failed workflow runs and the "Easier to pass" line are built on `claude/b04b` (#232, a draft). **The exam failed:** 39 of 42 right with `claude-opus-5-6`, but one level 3 case (34) was decided instead of sent to the founder. Run once, nothing tuned, exam and key unchanged. A second blocker: `earlier-tests` can't pass the frozen-test edit as the spec words it. `DIRECTOR` is not set. Both wait on the founder. Report: `docs/v2/build/reports/B04B.md`.
+
+---
 
 ## 27 Dec 2026 — Gate G2: the foundations audited; the write-up
 

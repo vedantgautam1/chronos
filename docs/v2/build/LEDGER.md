@@ -51,10 +51,10 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05V | The loop's tests that work inside bare repositories allow it themselves, so they pass where git sets safe.bareRepository=explicit | M | 2–3 | 1 | 1 | 1 § | 0 / 66 § | none § | 2026-12-23 17:42 |
 | B05X | chronos-test runs the archive as a one-commit git repository of its own, and the VPS setup gives other users no access to the runner's folder, checked as the tester | S | 1–2 | 1 | 1 | 1 § | 15 / 163 § | none § | 2026-12-21 23:02 |
 | B05Y | Codex's sandbox works on the VPS: the runner pins exec's approval policy and network, checks the sandbox starts before it claims anything, and the HANDBOOK installs bubblewrap with Ubuntu's profile for it | S | 1–2 | 1 | 1 | 1 § | 30 / 127 § | none § | 2026-12-22 15:30 |
-| B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | 1–2 | 1 | | | | | |
+| B05O | The builders' and reviewer's instructions follow V2-D54: going over a line cap inside the tick budget is stated in the report and checked in review, not a halt | S | 1–2 | 1 | | | | | 2026-12-30 04:48 |
 | B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | 1–2 | 1 | 1 | 2 § | 82 / 216 § | none § | 2026-12-23 22:43 |
 | B04A | Nothing waits without a reason: every ready item handled on each wake-up, the loop woken by events, a merge by the loop wakes what the founder's merge would, the level script and level 1 (V2-D57) | M | 2–3 | 2 | 1 | 6 § | 1192 / 786 § | none § | 2026-12-27 02:17 |
-| B04B | The director (V2-D57): the latest Opus decides level 2 in its own lane, picks the strictest workable option, retries each halt a different way, sets a stuck build aside, keeps the gate list, alerts the founder at once for level 3 with a recommendation and once a day for the rest; off by default, and it must pass its exam first | M | 2–3 | 2 | | | | | |
+| B04B | The director (V2-D57): the latest Opus decides level 2 in its own lane, picks the strictest workable option, retries each halt a different way, sets a stuck build aside, keeps the gate list, alerts the founder at once for level 3 with a recommendation and once a day for the rest; off by default, and it must pass its exam first | M | 2–3 | 2 | | | | | 2026-12-30 01:24 |
 | B04C | Spec drafting (V2-D57): the latest Opus keeps three finished specs ahead of the builders where gates allow, Codex reviews each once, and the script merges one only when it is not level 3 | M | 2–3 | 2 | | | | | |
 | B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | 1–2 | 1 | 1 | 1 § | 33 / 0 § | none § | 2026-12-27 08:45 |
 | B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | 1–2 | 1 | | | | | 2026-12-29 21:39 |
@@ -104,9 +104,9 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | 1–2 | 1 | | | | | |
 | B22A | The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66) | S | 1–2 | 1 | | | | | 2026-12-29 23:37 |
 | B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | 2–3 | 1 | | | | | |
-| B43 | Screening wrapper: VectorBT with five fixes, every variant a counted trial | M | 2–3 | 1 | | | | | |
+| B43 | Screening wrapper: VectorBT with five fixes, every variant a counted trial | M | 2–3 | 1 | | | | | 2026-12-30 04:48 |
 | B44 | Look-ahead test kit: slice, warm-up, nudge | M | 2–3 | 1 | | | | | |
-| B45 | Null benchmark (V2-D21) with its four known-answer tests | M | 2–3 | 1 | | | | | |
+| B45 | Null benchmark (V2-D21) with its four known-answer tests | M | 2–3 | 1 | | | | | 2026-12-30 06:00 |
 | B46 | Sealed-look ledger, series windows; refusal enforced in the database | M | 2–3 | 1 | | | | | |
 | B47 | Edge check I: frozen config, decision table, data sufficiency, DSR at honest N, cost runs | M | 2–3 | 1 | | | | | |
 | B48 | Edge check II: null, neighbourhood, sealed-look confirm, warnings | M | 2–3 | 1 | | | | | |

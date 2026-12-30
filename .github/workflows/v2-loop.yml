@@ -20,6 +20,10 @@ name: v2-loop
 #                   per head (B04A, level 1);
 #   WAKE            run v2 on v2-build, whose head has no v2 run (B04A);
 #   NONE            nothing.
+# B04B: RERUN also re-runs, once, a failed run of v2-agent-build, v2-record-merge or
+# v2-director, and v2 on v2-build after a known transient error; if it fails again the
+# founder is told once. With DIRECTOR=on a halt waits for the director (v2-director.yml).
+# Every alert posted here, and the founder's answer, is also saved as data (director.py save).
 # A notice that belongs to no pull request (a runner alert, v2-build red) goes on
 # the one open issue labelled chronos-loop.
 # Before REQUEST_REVIEW, LABEL and MERGE it marks the pull request ready with
@@ -106,7 +110,8 @@ jobs:
       || (github.event_name == 'issue_comment'
           && github.event.action == 'created'
           && github.event.issue.pull_request
-          && startsWith(github.event.comment.body, '/answer'))
+          && (startsWith(github.event.comment.body, '/answer')
+              || github.event.comment.user.login == 'vedantgautam1'))
       || (github.event_name == 'workflow_run'
           && github.event.workflow_run.name == 'v2'
           && github.event.workflow_run.head_branch == 'v2-build')
@@ -160,6 +165,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PLAN: ${{ runner.temp }}/plan.json
           AUTO_MERGE: ${{ vars.AUTO_MERGE }}
+          DIRECTOR: ${{ vars.DIRECTOR }}
         run: |
           set -euo pipefail
           uv run -q --project v2 python v2/tools/loop/chain.py --ladder docs/v2/build/LADDER.yaml \
@@ -190,6 +196,8 @@ jobs:
           # levels.py and its list too, with v2-build's interpreter: branch_ops.py leaves a
           # build branch checked out, which may predate them (Codex P2 on #217).
           cp v2/tools/loop/branch_ops.py v2/tools/loop/lock.py v2/tools/loop/levels.py v2/tools/loop/level3.yaml "$lib/"
+          cp -R v2/tools "$lib/tools"  # B04B: director.py and what it imports, for the director's own CLEAR
+          posted="$RUNNER_TEMP/posted.tsv"; : > "$posted"  # B04B: notice:head and the comment's link
           py=$(cd v2 && uv run -q python -c 'import sys; print(sys.executable)')
           trap 'git remote remove loop-push 2>/dev/null || true; rm -rf "$lib"' EXIT
           field() { jq -r ".$1 // empty" "$STEP"; }
@@ -231,7 +239,14 @@ jobs:
                   else
                     args=(halt "${common[@]}" --why "$(field why)" --ticks-allowed "$(field ticks_allowed)")
                   fi
-                  python3 -I "$lib/branch_ops.py" "${args[@]}"
+                  if [ "$kind" = CLEAR ] && [ "$(field by)" = director ]; then
+                    # B04B: the same write, and its record says the director decided it, not the founder.
+                    extra=(); if [ -n "$(field spec_pr)" ]; then extra=(--spec-pr "$(field spec_pr)"); fi
+                    "$py" -I "$lib/tools/loop/director.py" clear --repo . --build "$build" --head "$head" \
+                      --letter "$letter" --session "$SESSION" --remote loop-push "${extra[@]}"
+                  else
+                    python3 -I "$lib/branch_ops.py" "${args[@]}"
+                  fi
                   gh workflow run v2-loop.yml --repo "$R" --ref v2-build
                   log_step "status-$kind" "claude/${build,,} status" "revert the status commit on claude/${build,,}"
                 else
@@ -244,8 +259,9 @@ jobs:
                   if [ "$notice" = halted ] && [ -n "$text" ]; then
                     body=$(printf '%s\n\n<!-- chronos-chain:%s:%s -->' "$text" "$notice" "$head")
                   fi
-                  if [ -n "$pr" ]; then gh pr comment "$pr" --repo "$R" --body "$body"
-                  else gh issue comment "$(loop_issue)" --repo "$R" --body "$body"; fi
+                  if [ -n "$pr" ]; then link=$(gh pr comment "$pr" --repo "$R" --body "$body")
+                  else link=$(gh issue comment "$(loop_issue)" --repo "$R" --body "$body"); fi
+                  printf '%s:%s\t%s\n' "$notice" "$head" "$(tail -n 1 <<<"$link")" >> "$posted"
                   log_step notify "$notice" "none needed"
                 fi ;;
               RECORD)
@@ -255,7 +271,11 @@ jobs:
                 log_step record "v2-record-merge dispatched" "close the record pull request" ;;
               DISPATCH)
                 if [ "$mode" = amend-spec ]; then
-                  gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode=amend-spec -f answer="$letter"
+                  # B04B: who chose it, for the spec's own note: the founder, the director, or this
+                  # script (the one extra tick, the only answer with no "by").
+                  decided_by=$(field by)
+                  if [ "$notice" = extra-tick ]; then decided_by=script; fi
+                  gh workflow run v2-agent-build.yml --repo "$R" --ref v2-build -f build="$build" -f mode=amend-spec -f answer="$letter" -f decided_by="$decided_by"
                   gh pr comment "$pr" --repo "$R" --body "$(printf 'Writing the spec change for option (%s) of the halt on %s.%s\n\n<!-- chronos-chain:%s:%s -->' \
                     "$letter" "${head:0:7}" "$( [ "$notice" = extra-tick ] && echo ' The script answered: one more tick, once per build (B04A).')" "$notice" "$head")"
                 elif [ "$mode" = review ]; then
@@ -292,6 +312,20 @@ jobs:
                   "$FOUNDER" "$pr" "$build" "${head:0:7}" "$( [ -n "$minor" ] && printf '\n\nP2/P3 findings logged, not holding it:\n%s' "$minor")" "$run_url" "$head")
                 gh pr comment "$pr" --repo "$R" --body "$body"
                 log_step merge "squash-merged #$pr at ${head:0:7}" "revert the merge commit on v2-build" ;;
+              SPEC_MERGE)
+                # B04B: the founder's (a) on a spec change's alert. GitHub may still ask for their approval there.
+                if gh pr merge "$pr" --repo "$R" --squash --match-head-commit "$head"; then
+                  gh workflow run v2.yml --repo "$R" --ref v2-build
+                  gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+                  log_step spec-merge "squash-merged #$pr at ${head:0:7}" "revert the merge commit on v2-build"
+                else
+                  gh pr comment "$pr" --repo "$R" --body "$(printf '@%s I have your (a), but GitHub refused the merge: it wants your approval on this page, or something here changed. Approve and merge it here.\n\nRun: %s\n\n<!-- chronos-chain:spec-merge-refused:%s -->' "$FOUNDER" "$run_url" "$head")"
+                  log_step spec-merge-refused "the founder told on #$pr" "none needed"
+                fi ;;
+              SPEC_CLOSE)
+                gh pr close "$pr" --repo "$R" --comment "Closed on the founder's (b)."
+                gh workflow run v2-loop.yml --repo "$R" --ref v2-build
+                log_step spec-close "closed #$pr" "reopen #$pr" ;;
               RESOLVE)
                 for id in $(jq -r '.threads[]' "$STEP"); do
                   # shellcheck disable=SC2016  # $id is GraphQL's variable, not the shell's
@@ -299,9 +333,19 @@ jobs:
                 done
                 log_step resolve "$(jq -r '.threads | join(",")' "$STEP")" "unresolve the threads on #$pr" ;;
               RERUN)
-                for run in $(field run | tr ',' ' '); do gh run rerun "$run" --repo "$R" --failed; done
-                gh pr comment "$pr" --repo "$R" --body "$(printf 'Re-ran a check once: %s\n\nRun: %s\n\n<!-- chronos-chain:rerun:%s -->' "$reason" "$run_url" "$head")"
-                log_step rerun "$(field run)" "none needed" ;;
+                if [ -z "$pr" ]; then
+                  # B04B: a workflow run, not a pull request's check: the log line is what makes it once.
+                  if gh run rerun "$(field run)" --repo "$R" --failed; then log_step rerun "$(field run)" "none needed"
+                  else log_step rerun-refused "$(field run)" "none needed"; fi
+                  echo "::endgroup::"; continue
+                fi
+                # B04B: a refusal is marked as the one re-run too, so a fix round follows; it must not stop the plan.
+                did="Re-ran a check once" action=rerun
+                for run in $(field run | tr ',' ' '); do
+                  gh run rerun "$run" --repo "$R" --failed || { did="GitHub refused to re-run a check, so it counts as failed"; action=rerun-refused; }
+                done
+                gh pr comment "$pr" --repo "$R" --body "$(printf '%s: %s\n\nRun: %s\n\n<!-- chronos-chain:rerun:%s -->' "$did" "$reason" "$run_url" "$head")"
+                log_step "$action" "$(field run)" "none needed" ;;
               WAKE)
                 gh workflow run v2.yml --repo "$R" --ref v2-build
                 log_step wake "v2 dispatched on v2-build" "none needed" ;;
@@ -310,6 +354,25 @@ jobs:
             esac
             echo "::endgroup::"
           done
+
+      # B04B: the alerts just posted, the founder's answers and any usage-limit wait, on
+      # chronos-log. After the plan, so a fault here never stops a step; it still fails the run.
+      - name: Save the alerts and answers as data
+        if: always() && steps.gate.outputs.run == 'true' && steps.decide.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ runner.temp }}/plan.json
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$(jq '[.steps[] | select(.kind == "NOTIFY")] + .answers + .waits | length' "$PLAN")" = 0 ]; then
+            echo "Nothing to save."; exit 0
+          fi
+          git checkout -q --detach origin/v2-build  # the plan may have left a build branch checked out
+          git remote add save-push "https://x-access-token:${PUSH_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git"
+          trap 'git remote remove save-push' EXIT
+          uv run -q --project v2 python v2/tools/loop/director.py save --items "$PLAN" \
+            --out "$RUNNER_TEMP/posted.tsv" --remote save-push
 
       # The only step with the founder's trigger token, and its only call.
       - name: Ask Codex

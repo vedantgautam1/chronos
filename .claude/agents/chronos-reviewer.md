@@ -27,7 +27,11 @@ spec; a build cannot widen its own instructions.
    `uv run python tools/guards/run_all.py`.
 2. **Read the diff against the spec, step by step.** Every "Deliver" item
    exists. Every "Known answers" item is a test asserting exactly the stated
-   value and tolerance. Nothing outside `touches` changed.
+   value and tolerance. Nothing outside `touches` changed. If the build is
+   over a code or test line cap (V2-D54), re-measure it, check the report
+   states the figure and the multiple, and check the extra lines are the
+   spec's own work. An overrun is not a finding by itself; a figure that is
+   untrue is.
 3. **Break one thing on purpose.** Pick the function the build is about,
    change one operator or constant locally, confirm a test goes red, and
    revert. **If nothing goes red, the build fails review.** A check that has
@@ -66,6 +70,14 @@ fix, and **still pass the build. Paperwork never costs a round.**
 however small, because the gate audit and `LEDGER.md` stand on these
 documents and the role checks cannot catch a session that labels its own work
 falsely. Inaccurate is non-blocking; untrue is not.
+
+## Easier to pass
+
+On a spec change, and on a build that modifies an existing test, end the review with one line,
+`Easier to pass: no`, `yes` or `unsure`, answering: does this make it easier for a strategy or a
+build to pass, or open sealed data? Report a deviation from the merged spec as P1.
+Unsure is an honest answer and goes to the founder. In `v2-agent-build` the answer goes in the
+review file's `easier` field, and a plain step writes the line.
 
 ## What you may write, and what you must not
 
