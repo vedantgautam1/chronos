@@ -4,7 +4,7 @@ title: "The loop merges a halt's spec fix itself when it isn't level 3, and a fi
 size: M
 model: opus
 who: founder          # built by hand: it changes what merges without the founder (3c, 3e, V2-D57)
-needs: [B04C, B04F]   # B04C: same files, chain.py and HANDBOOK.md; B04F: two parametrized cases are renamed
+needs: [B04C, B04F, B04I]   # B04C: same files, chain.py and HANDBOOK.md; B04F: two parametrized cases are renamed; B04I: Codex's review limit
 ticks: 3
 touches:
   - v2/tools/loop/chain.py                              # the spec-fix rule; the settled-finding rule; what each reads
@@ -26,7 +26,7 @@ adds_dependencies: []
 
 # B04H — Spec fixes that merge themselves, and findings that are really fixed
 
-*The founder's instruction of 30 Dec: "the loop stops needing the founder for routine things", items 1 and 2. Items 3, 4 and 5 are B04I. All five together would pass size M's 600 lines of tests, and these two change what can merge without the founder, so they are reviewed apart. Files touched: 11.*
+*The founder's instruction of 30 Dec: "the loop stops needing the founder for routine things", items 1 and 2. Items 3 and 5 are B04I, and item 4 is B04J. All five together would pass size M's 600 lines of tests, and these two change what can merge without the founder, so they are reviewed apart. Files touched: 11.*
 
 ## Why
 
@@ -57,14 +57,14 @@ adds_dependencies: []
    - Codex completed its review of the head, with no unresolved P0 or P1. All five required checks pass on the head. v2-build is green.
 
    The step is today's `SPEC_MERGE` with `by="script"`, level 2, logged with how to undo it. The founder's letters work as today. A fix that fails a line falls through to today's `spec-ready` or alert, and the notice names the line that failed.
-2. **The loop asks Codex to review a spec fix.** With the director on, a `spec/<id>-answer-*` pull request with no Codex review of its head and no request since that head gets one `REQUEST_REVIEW`. It goes through the existing "Ask Codex" step. The `spec-unreviewed` notice stays for a request that brings no review within the hour.
+2. **The loop asks Codex to review a spec fix.** With the director on, a `spec/<id>-answer-*` pull request with no Codex review of its head and no request since that head gets one `REQUEST_REVIEW`. It goes through the existing "Ask Codex" step, and it isn't sent while B04I says Codex is at its review limit. The `spec-unreviewed` notice stays for a request that brings no review within the hour.
 3. **`.github/CODEOWNERS`**, at the end of the file, B04B's proposed lines word for word:
    ```
    # V2-D57: single build specs need no code-owner review; the level script and the review question decide
    /docs/v2/build/specs/B*.md
    ```
    The comment above that lists what stays the founder's says "the specs' README" instead of "the specs". `README.md`, the ladder, the blueprint, the cards and the gates keep their owner.
-4. **A fixed finding is settled when the fix names it.**
+4. **A fixed finding is settled when the fix names it** (the founder's answer, 30 Dec)**.**
    - A fix round adds one line per finding it fixed to the fixing commit's trailer block: `Fixes-finding: <thread id>`. "Fix-review: collect" gives the session each thread's id, and Codex's runner does the same.
    - An unresolved P0 or P1 whose lines didn't move counts as settled only if all of these hold:
      - its first comment was made on an earlier commit of this branch, not on the head;
@@ -105,7 +105,7 @@ Both are renamed cases, one for one, so `earlier-tests` accepts them once B04F i
 
 ## Not in this build
 
-Items 3, 4 and 5 (B04I). Turning DIRECTOR or SPEC_DRAFTING on. Merging a new spec (B04C). Any change to `level3.yaml`.
+Items 3 and 5 (B04I). Item 4 (B04J). Turning DIRECTOR or SPEC_DRAFTING on. Merging a new spec (B04C). Any change to `level3.yaml`.
 
 ## Halt if
 
