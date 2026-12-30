@@ -6,6 +6,7 @@ drafted, what a draft must pass, who merges it, and what the founder is told in 
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -255,6 +256,48 @@ def test_a_usage_limit_is_a_wait_not_a_failed_draft(root):
     assert not out["ok"] and out["until"]
 
 
+def redraft(root, *names: str, job: dict | None = None) -> dict:
+    """A redraft of B17 by a model that writes these files, every time it is asked."""
+    def run(folder, prompt, name):
+        for n in names:
+            (folder / "docs/v2/build/specs" / n).write_text(spec_text(id="B17", size="S", ticks=2, more="Rewritten.\n"))
+        return {"model": "m", "error": None}
+    return dr.write_draft(job or {"kind": "redraft", "build": "B17", "halt": HEAD}, root, run)
+
+
+def test_a_redraft_rewrites_the_spec_the_ladder_names_and_no_other(root):
+    """Codex P1 on #246: a new file with the build's id passed, and the builder would still get the old spec."""
+    assert ladder_mod.load(root / "docs/v2/build/LADDER.yaml").get("B17").spec == "specs/B17-x.md"
+    old = (root / "docs/v2/build/specs/B17-x.md").read_text()
+    new = redraft(root, "B17-new-name.md")
+    assert not new["ok"] and "B17-new-name.md" in " ".join(new["problems"]) and "B17-x.md" in " ".join(new["problems"])
+    assert (root / "docs/v2/build/specs/B17-x.md").read_text() == old
+    (root / "docs/v2/build/specs/B17-new-name.md").unlink(missing_ok=True)
+    assert not redraft(root, "B17-x.md", "B17-new-name.md")["ok"], "both is no better"
+
+
+def test_a_redraft_in_place_passes_and_so_does_one_that_was_sent_back_for_a_new_file(root):
+    names = iter((["B17-new-name.md"], ["B17-x.md"]))
+
+    def run(folder, prompt, name):
+        for n in next(names):
+            (folder / "docs/v2/build/specs" / n).write_text(spec_text(id="B17", size="S", ticks=2, more="Rewritten.\n"))
+        return {"model": "m", "error": None}
+    out = dr.write_draft({"kind": "redraft", "build": "B17", "halt": HEAD}, root, run)
+    assert out["ok"], out["problems"]
+    assert list(out["files"]) == ["B17-x.md"], "the refused file is gone: the model can't delete it itself"
+
+
+def test_a_draft_sent_back_later_stays_in_its_one_file(root):
+    (root / "docs/v2/build/specs/B23-spike-prep.md").write_text(spec_text())
+
+    def run(folder, prompt, name):
+        (folder / "docs/v2/build/specs/B23-other.md").write_text(spec_text(more="Rewritten.\n"))
+        return {"model": "m", "error": None}
+    out = dr.write_draft({"kind": "revise", "build": "B23", "files": ["B23-spike-prep.md"]}, root, run)
+    assert not out["ok"] and "B23-other.md" in " ".join(out["problems"])
+
+
 # --- a draft's pull request: one review, then merge or ask -----------------------------------------------------------------------
 
 
@@ -280,6 +323,16 @@ def test_one_review_request_per_spec_pull_request():
 
 def test_codex_not_answering_brings_it_to_the_founder():
     assert step(draft(codex="none", created_at="2026-12-30T10:30:00Z")) == "read"
+
+
+def test_a_codex_review_that_never_finishes_reaches_the_founder_too():
+    """Codex P1 on #246: a review stuck on "running" waited for ever."""
+    assert step(draft(codex="running")) == "wait", "a review takes minutes: it gets its hour"
+    stuck = draft(codex="running", created_at="2026-12-30T10:30:00Z")
+    assert step(stuck) == "read" and step(stuck, "auto") == "read"
+    assert any("hasn't finished" in why for why in dr.founders(stuck, "auto", {}, ())), "never the script's to merge"
+    assert step(dataclasses.replace(stuck, read=True)) == "wait", "asked once"
+    assert dataclasses.replace(stuck, codex="completed").item_id != stuck.item_id, "a late review is still read"
 
 
 def test_serious_findings_are_revised_once_then_the_founders():
@@ -541,36 +594,92 @@ def test_a_founder_written_spec_is_known_from_its_history(clone):
     assert dr.founders_spec(clone, "B99") is False
 
 
-def test_a_merged_redraft_is_answered_so_the_loop_clears_the_halt_by_its_own_rules(clone, monkeypatch):
+def halted_b17(clone, monkeypatch, *options: str) -> tuple[str, list]:
+    """B17 halted on 1 Dec with its pull request #7 open: (its head, that pull request's comments, to add to)."""
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-12-01T10:00:00Z")
     git(clone, "checkout", "-q", "-b", "claude/b17")
     status = clone / "docs/v2/build/status/B17.json"
     status.parent.mkdir(parents=True)
-    status.write_text(json.dumps({"build": "B17", "state": "halted", "ticks": 3, "halt_reason": "Which?", "halt_options": ["One."]}))
+    status.write_text(json.dumps({"build": "B17", "state": "halted", "ticks": 3, "halt_reason": "Which?", "halt_options": list(options)}))
     git(clone, "add", "-A")
     git(clone, "commit", "-q", "-m", "halted")
     git(clone, "push", "-q", "origin", "claude/b17")
-    halt = git(clone, "rev-parse", "HEAD")
-    monkeypatch.setattr(chain, "_gh", lambda *a: '[{"number": 7}]')
+    monkeypatch.delenv("GIT_COMMITTER_DATE")
+    comments = []
+    monkeypatch.setattr(chain, "_gh", lambda *a: "\n".join(map(json.dumps, comments)) if "issues/7/comments" in " ".join(a) else '[{"number": 7}]')
+    return git(clone, "rev-parse", "HEAD"), comments
+
+
+def reply(body: str, at: str, login: str = OWNER) -> dict:
+    return {"user": {"login": login}, "author_association": "OWNER" if login == OWNER else "NONE", "body": body, "created_at": at}
+
+
+def resumed(clone, halt: str) -> tuple[bool, Fake]:
     hands = Fake()
     hands.repo = "o/r"
-    assert dr.resume(clone, "B17", halt, 251, hands, session="s", remote="origin") is True
-    tip = git(clone, "rev-parse", "origin/claude/b17")
+    return dr.resume(clone, "B17", halt, 251, hands, session="s", remote="origin"), hands
+
+
+def tip_of(clone) -> str:
+    return git(clone, "ls-remote", "origin", "refs/heads/claude/b17").split()[0]
+
+
+def test_a_merged_redraft_is_answered_so_the_loop_clears_the_halt_by_its_own_rules(clone, monkeypatch):
+    halt, comments = halted_b17(clone, monkeypatch, "One.")
+    comments.append(reply("/answer a", "2026-12-01T11:00:00Z", login="mallory"))
+    went, hands = resumed(clone, halt)
+    tip = tip_of(clone)
     after = json.loads(git(clone, "show", f"{tip}:docs/v2/build/status/B17.json"))
-    assert tip != halt and after["halt_options"] == ["One.", dr.CARRY_ON] and after["state"] == "halted"
+    assert went and tip != halt and after["halt_options"] == ["One.", dr.CARRY_ON] and after["state"] == "halted"
     pr, body = hands.comments[0]
     marks = chain.director_marks([{"user": {"login": chain.NOTICE_AUTHOR}, "body": body}], tip)[0]
     halted = chain.Pull(number=pr, build="B17", head=tip, state="halted", ticks=3, ticks_allowed=3, checks={}, codex="none", blocking=0,
                         asked_since_head=False, notices=frozenset(), options=tuple(after["halt_options"]), halt_level=2, director_answers=marks)
     step_ = chain.plan(chain.Facts(halt_open=False, agent_build_active=False, pulls=(halted,), director=True))[0]
     assert (step_.kind, step_.letter, step_.by) == ("CLEAR", "b", "director") and "#251" in body
-    # A run that stopped between the option and the comment finishes the job; a halt someone else answered is left alone.
-    again = Fake()
-    again.repo = "o/r"
-    assert dr.resume(clone, "B17", halt, 251, again, session="s", remote="origin") and f":b:{tip}" in again.comments[0][1]
-    status.write_text(json.dumps(after | {"state": "building"}))
+    # A run that stopped between the option and the comment finishes the job; a halt someone else cleared is left alone.
+    went, again = resumed(clone, halt)
+    assert went and f":b:{tip}" in again.comments[0][1]
+    (clone / "docs/v2/build/status/B17.json").write_text(json.dumps(after | {"state": "building"}))
     git(clone, "commit", "-q", "-am", "answered")
     git(clone, "push", "-q", "origin", "claude/b17")
-    assert dr.resume(clone, "B17", halt, 251, Fake(), session="s", remote="origin") is False
+    assert resumed(clone, halt)[0] is False
+
+
+def test_the_founders_waiting_answer_wins_over_a_merged_redraft(clone, monkeypatch):
+    """Codex P1 on #246: the rewrite moved the head, which made the founder's answer too old to count."""
+    halt, comments = halted_b17(clone, monkeypatch, "One.", "Two.")
+    comments.append(reply("/answer a", "2026-12-01T11:00:00Z"))
+    went, hands = resumed(clone, halt)
+    assert went is False and tip_of(clone) == halt, "nothing written on the branch: the loop applies the founder's (a)"
+    assert not hands.comments and not hands.workflows
+
+
+def test_an_answer_the_loop_would_not_accept_does_not_hold_it_back(clone, monkeypatch):
+    halt, comments = halted_b17(clone, monkeypatch, "One.")
+    comments += [reply("/answer a", "2026-11-30T11:00:00Z"), reply("/answer e", "2026-12-01T11:00:00Z")]
+    assert resumed(clone, halt)[0] is True, "one from before the halt, one for no option"
+
+
+def test_the_founders_answer_after_a_half_finished_resume_wins_too(clone, monkeypatch):
+    halt, comments = halted_b17(clone, monkeypatch, "One.")
+    assert resumed(clone, halt)[0]
+    comments.append(reply("/answer a", "2099-01-01T00:00:00Z"))
+    went, hands = resumed(clone, halt)
+    assert went is False and not hands.comments
+
+
+def test_an_answer_that_lands_while_the_option_is_added_is_never_replaced(clone, monkeypatch):
+    halt, comments = halted_b17(clone, monkeypatch, "One.")
+    real = d.rewrite_option
+
+    def slow(*a, **k):
+        comments.append(reply("/answer a", "2026-12-01T11:00:00Z"))
+        return real(*a, **k)
+    monkeypatch.setattr(d, "rewrite_option", slow)
+    went, hands = resumed(clone, halt)
+    assert went is False and not any("chronos-director:answer" in body for _, body in hands.comments)
+    assert len(hands.comments) == 1 and "/answer a" in hands.comments[0][1] and f"@{OWNER}" in hands.comments[0][1], "asked to send it again"
 
 
 # --- opening it -----------------------------------------------------------------------------------------------------------------
