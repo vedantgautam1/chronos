@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B04H: everything merges without the founder except five things
+
+Built by hand (`who: founder`), branch `claude/b04h`, on top of B04C, B04F, B04G and B04I. Report: `docs/v2/build/reports/B04H.md`.
+
+- **One list of the founder's five things,** the same in `level3.yaml` and `CODEOWNERS`, compared by a test. Specs, the ladder and the blueprint are off it, but for gates; the data door, fees, statistics, costs and the trial store are on it.
+- **Specs, plans and docs are read by the director and merged by the script,** the founder's own tabs included. A draft or a `hold` label keeps one back. Codex isn't used on them.
+- **Hand-built builds are reviewed and merged by the usual rule,** and never started or fixed by the loop.
+- **Five planted traps, three times each on the real model: 15 of 15.** 60 past pull requests replayed: exactly the spec's count.
+- **Works only with `AUTO_MERGE` and `DIRECTOR` both on.** No automatic undo until B04K.
+
 ## 30 Dec 2026 — B04C: spec drafting, behind the `SPEC_DRAFTING` switch; off
 
 Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report: `docs/v2/build/reports/B04C.md`.
