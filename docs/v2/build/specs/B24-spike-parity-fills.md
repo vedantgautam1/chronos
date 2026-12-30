@@ -3,7 +3,7 @@ id: B24
 title: "Criterion (a): v1's MA crossover on Nautilus against v1's own engine, and the five fill tests on Nautilus and ml4t-backtest 0.2.0, every difference explained"
 size: M
 model: opus
-who: founder          # by hand on the founder's Mac: the parity run needs the Kraken file, which can't be in this public repo; it adds ml4t-backtest to the spike's own project
+who: founder          # by hand on the founder's Mac: the parity run needs the Kraken file, which can't be in this public repo
 needs: [B23]
 ticks: 3
 touches:
@@ -50,7 +50,7 @@ v1's engine [Certain — read, `src/chronos/hephaestus/broker.py`, `costs.py`]:
 - caps a fill at 5% of the bar's volume, cancelling and recording the rest;
 - charges a 10 bps taker fee, plus 1 bp half-spread and 1 bp slippage per side in the adverse direction.
 
-`ml4t-backtest` 0.2.0 exists (22 Oct 2026, MIT, Requires-Python `>=3.12`). 0.2.2 is newer, but V2-D43 locks 0.2.0 [Certain — read, PyPI].
+`ml4t-backtest` 0.2.0 exists (22 Oct 2026, MIT, Requires-Python `>=3.12`). 0.2.2 is newer, but V2-D43 locks 0.2.0 [Certain — read, PyPI]. The founder approved it at this pin on 29 Dec, in the spike's project only.
 
 ## The file from the founder
 

@@ -3,7 +3,7 @@ id: B23
 title: "Spike prep: pinned NautilusTrader in its own uv project, Kraken bars into its catalog, v1's MA crossover as a Nautilus strategy"
 size: M
 model: sonnet
-who: founder          # by hand on the founder's Mac: it adds a library outside v2/pyproject.toml, and the real Kraken file can't be in this public repo
+who: founder          # by hand on the founder's Mac: the real Kraken file can't be in this public repo
 needs: [G2]
 ticks: 3
 touches:
@@ -36,13 +36,13 @@ NautilusTrader is the engine front-runner, final only after the spike passes (V2
 
 **Why a separate uv project** (the card; V2-D45): `v2/spike/` has its own `pyproject.toml` and `uv.lock`. Nautilus never enters `chronos2`'s dependencies or lock, so dropping the spike later means deleting one folder.
 
-**Why `who: founder`:** two reasons, each enough on its own.
-- **The library.** The guards' library check (`plumbing`) and the level 3 list cover only `v2/pyproject.toml` and `v2/uv.lock`. A new `v2/spike/pyproject.toml` is invisible to both, so a loop-built pull request adding Nautilus could merge without the founder. Adding a library needs the founder's review (specs/README).
-- **The data.** The repository is public, and Kraken's terms license its data "only for your own benefit" and restrict making it "available to any third party" [Certain — read, kraken.com/legal/global-terms §8–9, 29 Dec]. So the real file stays on the founder's Mac, and the real-data check runs there.
+**Why `who: founder`:** the data. The repository is public, and Kraken's terms license its data "only for your own benefit" and restrict making it "available to any third party" [Certain — read, kraken.com/legal/global-terms §8–9, 29 Dec]. So the real file stays on the founder's Mac, and the real-data check runs there.
+
+**Not a reason: the library.** A pull request touching `v2/spike/` can't merge without the founder, whoever builds it. CODEOWNERS' default line (`*  @vedantgautam1`) makes the founder its owner, and `chain.py`'s `merge_blocker` refuses any founder-owned path [Certain — read, v2-build's `.github/CODEOWNERS` and `v2/tools/loop/chain.py`, 29 Dec].
 
 ## The library (checked 29 Dec against PyPI and the docs, not memory)
 
-- **`nautilus_trader==1.231.0`**: the latest stable release (2 Aug 2026), LGPL-3.0-or-later, Requires-Python `>=3.12,<3.15`. It has cp314 wheels for `manylinux_2_35_x86_64`, `manylinux_2_35_aarch64` and `macosx_26_0_arm64`, and no Intel-Mac wheel [Certain — read, pypi.org/project/nautilus_trader, 29 Dec].
+- **`nautilus_trader==1.231.0`** (approved by the founder at this pin, 29 Dec): the latest stable release (2 Aug 2026), LGPL-3.0-or-later, Requires-Python `>=3.12,<3.15`. It has cp314 wheels for `manylinux_2_35_x86_64`, `manylinux_2_35_aarch64` and `macosx_26_0_arm64`, and no Intel-Mac wheel [Certain — read, pypi.org/project/nautilus_trader, 29 Dec].
 - **Not `2.0.0rc12`** (26 Dec), a pre-release. **The docs at nautilustrader.io/docs/latest now describe the 2.x line**, and the installation page says 1.x (1.231.0) supports Python 3.12–3.14 [Certain — read]. So every Nautilus behaviour this spike relies on is **checked by running it on 1.231.0**, never taken from the 2.x docs. Each one goes in the report tagged [Certain — run].
 - Python 3.14, as v2 (V2-D45). The founder's Mac (macOS 26, Apple Silicon), GitHub's `ubuntu-24.04` (glibc 2.39) and the VPS (Ubuntu 24.04) all take the wheels.
 - `chronos2` is a path dependency of the spike project (`{ path = "..", editable = true }`), so the spike reads bars through the door and costs through `chronos2.costs`, exactly as v2 does.
