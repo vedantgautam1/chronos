@@ -21,7 +21,7 @@ from chronos2.costs.model import price_trade
 from chronos2.costs.venue import load_venue
 from chronos2.mnemosyne.ontology import register_hypothesis, search_n, state_of
 from chronos2.mnemosyne.store import UnknownResult, load_result
-from chronos2.screen.reprice import money
+from chronos2.screen.reprice import exit_fill, money
 from chronos2.screen.run import Refused, ScreenData, run_point
 from chronos2.screen.strategy import ScreeningStrategy, Signals
 
@@ -112,6 +112,15 @@ def test_fix_2_stop_checked_against_the_whole_bar(app, tmp_path, kit):
     raw = vbt.Portfolio.from_signals(closes(bars), entries, entries & False, sl_stop=0.05, freq="1h")
     record = raw.trades.values[0]
     assert record["status"] == 0 or record["exit_idx"] > 4  # still open after bar 4
+
+
+def test_fix_2_a_reported_stop_price_past_the_open_is_corrected_to_the_open():
+    # VectorBT 1.2.3 already reports the open (90) on a gap, so the run above never
+    # needs the correction; this is the spec's "if VectorBT reports 95" case.
+    assert exit_fill("long", 95.0, 90.0) == 90.0
+    assert exit_fill("long", 95.0, 97.0) == 95.0  # the stop inside the bar stands
+    assert exit_fill("short", 105.0, 110.0) == 110.0
+    assert exit_fill("short", 105.0, 103.0) == 105.0
 
 
 # ------------------------------------------------------------------ fix 3

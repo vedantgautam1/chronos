@@ -123,6 +123,9 @@ def _strategy_class(conn, hypothesis_id: str) -> str:
 def _check(conn, hypothesis_id, strategy, window, freq, data, capital, notional) -> pd.Timedelta:
     if freq is None:
         raise Refused("freq is required: without it VectorBT silently drops the Sharpe ratio (fix 5)")
+    # from_signals takes no year_freq in 1.2.3: VectorBT annualises with this setting.
+    if pd.Timedelta(vbt.settings.returns["year_freq"]) != pd.Timedelta(YEAR_FREQ):
+        raise Refused(f"VectorBT's year_freq must be {YEAR_FREQ} (fix 5)")
     step = data.key.timeframe.duration
     if pd.Timedelta(freq) != pd.Timedelta(step):
         raise Refused(f"freq {freq!r} does not match the bars' timeframe {data.key.timeframe.value}")
