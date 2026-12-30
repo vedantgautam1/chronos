@@ -19,12 +19,12 @@ Built by hand on Opus (`who: founder`), branch `claude/b05o`, pull request #247.
 - **`AGENTS.md` § Halting and rule 10 of the three Claude builder prompts** no longer halt on "the size budget". They halt on the ticks or the file cap (BLUEPRINT 2.7); going over a line cap is stated in the report instead (V2-D54). The three builder bodies stay identical.
 - **The reviewer's step 2** re-measures a line-cap overrun and checks the report states it truthfully; an overrun isn't a finding by itself, an untrue figure is.
 - New test `v2/tests/tools/loop/test_line_cap_rule.py` (13 cases, red first). Ruff and guards clean.
-## 30 Dec 2026 — B22B: G2's owed tests; halted (four Bitstamp checks, and size)
+## 30 Dec 2026 — B22B: G2's owed tests, all 201 rows closed; to review
 
-Built by the loop on Opus, branch `claude/b22b`. Report: `docs/v2/build/reports/B22B.md`.
+Built by the loop on Opus, branch `claude/b22b`, in two ticks. Report: `docs/v2/build/reports/B22B.md`.
 
-- **189 of the 201 "test owed" rows from G2's sabotage run are now caught by new tests:** 172 of 183 in the product, 6 of 7 in the guards and 11 of 11 in the loop. Each was put back into a throwaway copy, and its test was seen to fail on it. 8 more change nothing the code does and are listed with reasons. The slippage multiplier (`costs/model.py:80`) is caught on B16's trade (slippage 0.18). The tests are in eleven new `v2/tests/**/test_g2_owed_*.py` files, and the row-by-row record is in `docs/v2/build/sabotage/G2-owed-closed.md`. No product code changed. Full suite: 2,180 passed.
-- **Halted.** Four rows are open: the fingerprint checks on the downloaded Bitstamp files (`research/bitstamp_input.py`). They can't be tested without patching the script's fixed folder. The tests also came to 1,145 lines (1.9× the cap; the spec stops past 1.5×). The options and a recommendation are in the report.
+- **193 of the 201 "test owed" rows from G2's sabotage run are now caught by new tests:** 176 of 183 in the product, 6 of 7 in the guards and 11 of 11 in the loop. Each was put back into a throwaway copy, and its test was seen to fail on it. The other 8 change nothing the code does and are listed with reasons. No row is open. The slippage multiplier (`costs/model.py:80`) is caught on B16's trade (slippage 0.18). The tests are in eleven new `v2/tests/**/test_g2_owed_*.py` files, and the row-by-row record is in `docs/v2/build/sabotage/G2-owed-closed.md`. No product code changed. Full suite: 2,265 passed.
+- **Halted once, in tick 1:** the four fingerprint checks on the downloaded Bitstamp files (`research/bitstamp_input.py`) couldn't be tested without patching the script's fixed folder, and the tests came to 1,145 lines (1.9× the cap). **The founder chose option (c)** (spec amended, #254). In tick 2, four tests point the script's inbox and store at temporary folders, as the amended spec allows, and catch all four. Final size: 1,188 lines of test code (2.0× M's cap), recorded under V2-D54.
 
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
 
