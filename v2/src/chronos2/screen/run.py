@@ -7,7 +7,9 @@ package: every number stored is computed from the re-priced net returns.
 The five fixes to VectorBT's defaults (BUILD_NOTES §2, S32):
 
 1. signals are shifted one bar and fill at the next bar's open (``price=open``);
-2. ``open``, ``high`` and ``low`` are always passed, so a stop sees the whole bar;
+2. ``open``, ``high`` and ``low`` are always passed, so a stop sees the whole bar
+   (each bar goes in as its open, then the rest of the bar, so a position
+   opened at the open can be stopped out within that same bar: ``_portfolio``);
 3. every exit, stop exits included, carries spread and slippage, because every
    trade is re-priced by B16 (``reprice.py``); VectorBT runs at zero cost;
 4. funding is charged per trade from its own hours (``reprice.py``);
@@ -267,26 +269,47 @@ def _hold_stop_for_scheduled_exit(c, le, lx, se, sx, stops, long_conflict, short
     return c.curr_stop, c.curr_trail
 
 
+def _split(first: np.ndarray, rest: np.ndarray) -> np.ndarray:
+    """Interleave two per-bar arrays: ``first[0], rest[0], first[1], ...``."""
+    out = np.empty((2 * len(first), *first.shape[1:]), dtype=np.result_type(first, rest))
+    out[0::2], out[1::2] = first, rest
+    return out
+
+
 def _portfolio(run: _Run, orders: list) -> vbt.Portfolio:
     """VectorBT on the window's bars, one column per point, at zero cost.
 
-    Every order fills at the open. A stop is anchored to that fill, not to
-    the entry bar's close (unknown at entry), and an exit scheduled for a
-    bar's open goes before that bar's stop. Cash never binds (``init_cash=
-    "auto"`` simulates with unlimited cash, no partial fills), so every trade
-    is the full fixed notional; ``_booked`` refuses a record that is not.
-    ``run.capital`` is the returns' denominator only (``returns.py``)."""
+    VectorBT places at most one order per column and bar, so an entry at a
+    bar's open could never be stopped out within that same bar. Each bar is
+    therefore given to VectorBT as two sub-bars: its **open** (open, high, low
+    and close all equal to the bar's open), where every signal order fills,
+    then the **rest of the bar** (the bar's own open, high, low and close),
+    which carries no signal, so only a stop can act there -- including the
+    stop of a position opened at that bar's open. ``_booked`` maps sub-bar
+    ``k`` back to bar ``k // 2``.
+
+    A stop is anchored to the entry fill, not to the entry bar's close
+    (unknown at entry), and an exit scheduled for a bar's open goes before
+    that bar's stop. Cash never binds (``init_cash="auto"`` simulates with
+    unlimited cash, no partial fills), so every trade is the full fixed
+    notional; ``_booked`` refuses a record that is not. ``run.capital`` is the
+    returns' denominator only (``returns.py``)."""
     w = run.bars.iloc[run.first:]
-    index = pd.DatetimeIndex(w["open_time"])
+    times = pd.DatetimeIndex(w["open_time"])
+    half = run.freq / 2
+    index = times.repeat(2) + pd.TimedeltaIndex(np.tile([pd.Timedelta(0), half], len(times)))
+
+    def signal(k):
+        on = np.column_stack([o[k] for o in orders]).astype(np.bool_)
+        return np.ascontiguousarray(_split(on, np.zeros_like(on)))
 
     def frame(k):
-        return pd.DataFrame(np.column_stack([o[k] for o in orders]), index=index)
+        return pd.DataFrame(signal(k), index=index)
 
-    def arr(k):
-        return np.ascontiguousarray(np.column_stack([o[k] for o in orders]), dtype=np.bool_)
-
+    opens = w["open"].to_numpy(dtype=np.float64)
+    price = {c: pd.Series(_split(opens, w[c].to_numpy(dtype=np.float64)), index=index)
+             for c in ("open", "high", "low", "close")}
     stops = np.array([o[4] for o in orders], dtype=np.float64)
-    price = {c: pd.Series(w[c].to_numpy(), index=index) for c in ("open", "high", "low", "close")}
     long_conflict, short_conflict, dir_conflict, opposite = _MODES
     return vbt.Portfolio.from_signals(
         price["close"], entries=frame(0), exits=frame(1), short_entries=frame(2),
@@ -294,12 +317,12 @@ def _portfolio(run: _Run, orders: list) -> vbt.Portfolio:
         low=price["low"], sl_stop=stops, stop_exit_price="stopmarket",
         stop_entry_price="fillprice",
         adjust_sl_func_nb=_hold_stop_for_scheduled_exit,
-        adjust_sl_args=(arr(0), arr(1), arr(2), arr(3), stops, *_MODES),
+        adjust_sl_args=(signal(0), signal(1), signal(2), signal(3), stops, *_MODES),
         upon_long_conflict=long_conflict, upon_short_conflict=short_conflict,
         upon_dir_conflict=dir_conflict, upon_opposite_entry=opposite,
         accumulate=False, allow_partial=False, raise_reject=True,
         size=float(run.notional), size_type="value", init_cash="auto",
-        fees=0.0, slippage=0.0, freq=run.freq,
+        fees=0.0, slippage=0.0, freq=half,
     )
 
 
@@ -317,7 +340,10 @@ def _booked(run: _Run, records) -> list[Booked]:
     for r in records:
         if r["status"] != 1:
             raise ValueError("a position was left open at the window's end")
-        e, x = int(r["entry_idx"]), int(r["exit_idx"])
+        e_sub, x_sub = int(r["entry_idx"]), int(r["exit_idx"])
+        if e_sub % 2:
+            raise ValueError("an entry filled off a bar's open (sub-bar layout broken)")
+        e, x = e_sub // 2, x_sub // 2  # sub-bars back to bars (``_portfolio``)
         booked_value = float(r["size"]) * float(opens[e])
         if abs(booked_value - float(run.notional)) > 1e-9 * float(run.notional):
             raise ValueError(
