@@ -925,7 +925,8 @@ def unhandled(items: list[dict], log: list[dict], now: datetime) -> list[dict]:
     for item in items:
         mine = [e for e in log if e.get("actor") == "director" and e.get("item") == item["id"]]
         last = mine[-1] if mine else None
-        if last is None or (
+        # A draft that was cleared is listed again only when it must be read again (chain.draft_step, B04C).
+        if last is None or last.get("action") == "draft-cleared" or (
                 last.get("action") == "set-aside" and last.get("at") and item.get("change_key") != last.get("change_key")
                 and now - datetime.fromisoformat(last["at"]) >= timedelta(days=1)):
             out.append(item)

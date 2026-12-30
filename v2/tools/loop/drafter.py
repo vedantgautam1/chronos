@@ -391,6 +391,8 @@ def settle(it: Mapping, decision: object, refused: str | None, hands, *, owner: 
 class Hands(director.Hands):
     """The director's hands, and the two things only this script does with a draft."""
 
+    merged = False  # one merge a run: after it, the checks and the ladder this run read are out of date
+
     def merge(self, pr: int, head: str) -> bool:
         try:
             chain._gh("pr", "merge", str(pr), "--repo", self.repo, "--squash", "--match-head-commit", head)
@@ -416,6 +418,7 @@ def carry_out(p: chain.DraftPull, mode: str, hands, *, now: datetime, owner: str
                           f"changed. Approve and merge it here.\n\n{chain.marker('spec-merge-refused', p.head)}")
             hands.log({**log, "action": "spec-merge-refused", "reasons": ["GitHub refused the merge"], "undo": "none needed"})
             return None
+        hands.merged = True
         for workflow in ("v2.yml", "v2-loop.yml"):  # a merge with the workflow's token starts nothing by itself
             hands.run_workflow(workflow)
         by = "the founder answered (a)" if letter == "a" else "auto: not level 3, reviewed, checks green"
@@ -574,7 +577,7 @@ def plan(args, hands) -> dict | None:
     green, jobs, faults = bool(drafts) and chain.base_state(args.github_repo)[0], [], []
     for p in drafts:
         try:
-            jobs.append(carry_out(p, mode, hands, now=now, owner=args.owner, base_green=green))
+            jobs.append(carry_out(p, mode, hands, now=now, owner=args.owner, base_green=green and not hands.merged))
         except (chain.ChainError, director.DirectorError, levels.LevelError) as exc:
             faults.append(f"#{p.number}: {exc}")
     settled = {e.get("made") for e in log if e.get("action") == "redraft-answered"}
@@ -589,6 +592,8 @@ def plan(args, hands) -> dict | None:
                    "reasons": ["the halt is answered with the rewritten spec" if went else "the founder answered the halt, or it had moved on: left alone"]})
     if faults:
         raise director.DirectorError("not carried out: " + "; ".join(faults))
+    if hands.merged:  # the ladder read above doesn't have that spec yet; v2-build's checks start the next run
+        return None
     statuses = read_statuses(ladder, repo, args.github_repo, log)
     if mode == "off":
         off_alerts(ladder, statuses, set_aside(log, statuses), hands, told=set(director.latest_alerts(repo)), owner=args.owner, now=now)
