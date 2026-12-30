@@ -19,7 +19,9 @@ What it guarantees, in the order it checks:
 5. The bars come from B12's store and pass B13's validation: corrupt data
    (duplicates, high < low, impossible values, naive or out-of-order times)
    raises ``DataIntegrityError``. Gaps are served as they are, never filled,
-   and recorded in the footprint with ``partial = True``. Outliers are served.
+   and recorded in the footprint with ``partial = True``. A window whose
+   data begins after its start or ends before its end has a gap at that edge
+   too (B22A): a short read is partial. Outliers are served.
 
 **Bars are stamped by their open time.** A read is legal exactly when every
 bar returned opens before the seal date, which ``end <= seal`` ensures for a
@@ -42,7 +44,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -192,7 +194,8 @@ def _read_checked(
     last = times.iloc[-1].to_pydatetime()
     if last >= seal:  # cannot happen when end <= seal; checked on the data all the same
         raise SealedDataError(f"Refusing {what}: a bar opens at {last}, at or after the seal.")
-    gaps = tuple(_gap(times, issue.at) for issue in report.issues if issue.kind == "gap")
+    interior = [_gap(times, issue.at) for issue in report.issues if issue.kind == "gap"]
+    gaps = tuple(_edge_gaps(window, times, key.timeframe.duration, interior))
     footprint = Footprint(
         assets=(asset,),
         max_timestamp_read=last,
@@ -201,6 +204,28 @@ def _read_checked(
         gaps=gaps,
     )
     return BarsResult(frame=bars, footprint=footprint)
+
+
+def _edge_gaps(
+    window: HalfOpen,
+    times: pd.Series,
+    bar: timedelta,
+    interior: list[tuple[datetime, datetime]],
+) -> list[tuple[datetime, datetime]]:
+    """The gaps between bars plus the window's missing edges, in time order
+    (B22A). With ``bar`` the series' bar duration and the bars returned opening
+    at ``first`` ... ``last``: a start gap ``[window.start, first)`` when a bar
+    could have opened inside the window before ``first`` (``first - bar >=
+    window.start``), and an end gap ``[last + bar, window.end)`` when ``last +
+    bar < window.end``. Crypto's rule: every bar period is a bar, no calendar."""
+    first = times.iloc[0].to_pydatetime()
+    last = times.iloc[-1].to_pydatetime()
+    gaps = list(interior)
+    if first - bar >= window.start:
+        gaps.insert(0, (window.start, first))
+    if last + bar < window.end:
+        gaps.append((last + bar, window.end))
+    return gaps
 
 
 def _gap(times: pd.Series, first_missing: datetime) -> tuple[datetime, datetime]:
