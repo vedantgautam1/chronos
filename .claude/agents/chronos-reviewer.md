@@ -27,7 +27,11 @@ spec; a build cannot widen its own instructions.
    `uv run python tools/guards/run_all.py`.
 2. **Read the diff against the spec, step by step.** Every "Deliver" item
    exists. Every "Known answers" item is a test asserting exactly the stated
-   value and tolerance. Nothing outside `touches` changed.
+   value and tolerance. Nothing outside `touches` changed. If the build is
+   over a code or test line cap (V2-D54), re-measure it, check the report
+   states the figure and the multiple, and check the extra lines are the
+   spec's own work. An overrun is not a finding by itself; a figure that is
+   untrue is.
 3. **Break one thing on purpose.** Pick the function the build is about,
    change one operator or constant locally, confirm a test goes red, and
    revert. **If nothing goes red, the build fails review.** A check that has
