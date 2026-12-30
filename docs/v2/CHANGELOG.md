@@ -4,6 +4,16 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B43: the screening wrapper (VectorBT, five fixes, every variant a counted trial) and the idea stream (V2-D64)
+
+Built by the loop on Opus, branch `claude/b43`, pull request #243. Report: `docs/v2/build/reports/B43.md`.
+
+- **`vectorbt` 1.2.3 added** (numba 0.68.1, Python 3.14). S32's five findings were re-run on it and all five still hold (`BUILD_NOTES.md` §2, `COMPONENTS.md` §1).
+- **`chronos2.screen`:** `run_grid`, `run_point` and `run_sealed` return trial ids only. Bars come through the door. Every point is started as a trial before VectorBT runs, in chunks of 200. Fills are at the next bar's open, stops see the whole bar, VectorBT runs at zero cost, and every trade is re-priced by B16 (spread and slippage on both sides, funding for the hours held). A run without `freq` is refused. Net returns are additive. VERIFICATION is allowed only for an already-searched point on its window. Two example strategies: a moving-average cross and a breakout.
+- **The idea stream (V2-D64):** migration 0009 (`idea_sequence`, `idea_outcome`, append-only and hashed, with a trigger that refuses a skipped place) and `mnemosyne/ideas.py` (`enter`, `place_of`, `record_outcome`, `close`, `audit`). An idea gets its place at its first run on non-synthetic bars, before its first trial.
+- Screening sizes by fixed notional, while B11 and B16 take whole contracts. A trade is priced as one contract of the venue scaled to the notional and stored as `contracts = 1`; each trial's note says so (BUILD_NOTES §2).
+- 1,000 points × 17,544 hourly bars: 96.3 s, peak 785 MB. Full suite 1,785 passed, ruff clean, guards clean. Code is 626 lines, 1.57 × the M cap (recorded, V2-D54). Files 14, at the cap. Status `needs_review`.
+
 ## 29 Dec 2026 — B22A: the G2 defects fixed (V2-D66); halted on the file cap
 
 Built by the loop on Opus, branch `claude/b22a`, pull request #238. Report: `docs/v2/build/reports/B22A.md`.
