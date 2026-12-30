@@ -71,12 +71,13 @@ summary to work from, not a replacement.
    request ready, and **stop**.
 10. **Halt, do not improvise,** when: the spec is ambiguous or wrong · two
     reasonable designs would give different results · a known answer cannot be
-    reproduced · the size budget will not hold · anything conflicts with the
-    master document · a protected value would have to change. Halting is: set
-    the status to `halted` with a one-paragraph reason **and the options you
-    see**, push, stop. Put a size overrun to the founder **at the point it
-    becomes clear**, with options — not at the end, and not by letting him
-    discover it in the actuals.
+    reproduced · the ticks or the file cap will not hold (going over a line
+    cap is not a halt: state it in the report, V2-D54) · anything conflicts
+    with the master document · a protected value would have to change.
+    Halting is: set the status to `halted` with a one-paragraph reason **and
+    the options you see**, push, stop. Put a tick or file-cap overrun to the
+    founder **at the point it becomes clear**, with options — not at the end,
+    and not by letting him discover it in the actuals.
 
 ## Your report is read by a non-technical founder first
 

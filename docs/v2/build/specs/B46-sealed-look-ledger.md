@@ -9,6 +9,8 @@ ticks: 3
 touches:
   - v2/migrations/0005_sealed_looks.sql
   - v2/src/chronos2/mnemosyne/looks.py
+  - v2/src/chronos2/mnemosyne/result.py                 # the stored footprint gains look_id
+  - v2/src/chronos2/mnemosyne/store.py                  # stores and loads it; audit_seal knows a look's bound reader
   - v2/src/chronos2/oceanus/door.py
   - v2/src/chronos2/oceanus/series_join.py
   - v2/tests/mnemosyne/test_looks.py
@@ -19,6 +21,12 @@ may_modify_tests: []
 ```
 
 # B46 — Sealed-look ledger
+
+*Amended 30 Dec 2026: the founder's answer to B46's halt, **option (a)**: "Spec change: add the results store's two files to the build, so stored records name the look and its one allowed read isn't flagged."*
+- *`mnemosyne/result.py` and `mnemosyne/store.py` join `touches` (10 files, inside M's 14).*
+- *Both footprints, the door's and the store's, gain `look_id`. It is stored in a side table in `0005`, in the same transaction as the result.*
+- *`audit_seal` excuses one read only: a look's bound reader, whose footprint names that look, for that look's asset, inside that look's range. Every other sealed read is still reported, with a known answer for each way of failing ("The seal audit").*
+- *Going over a line cap is recorded, not a halt (V2-D54). The file cap still halts.*
 
 *Amended 27 Dec 2026 (V2-D63, the founder's answer to O-14). One shared sealed look per **chain** of linked ideas: if A overlaps B and B overlaps C, one look covers all three, even though A and C don't overlap. `members_for` returns the whole chain, not only direct siblings. This is the stricter choice the spec named as a one-function change. Rows 10 and 11 and the audit follow. (V2-D64's sealed-look bar, which tightens with the number of looks, is judged in B47 and B48; this build only stores the looks it counts.)*
 
@@ -49,18 +57,33 @@ Everything from 1 April 2026 onward is data nobody is allowed to look at while r
 
 **A look belongs to one edge check.** `take_look` takes the frozen edge-check config's hash, not a hypothesis: the hypothesis, the asset and `look_end` are read from that config. The column is `NOT NULL`. (B47's migration adds the foreign key to `edge_config` and a trigger that refuses a look unless that config has a `pre_look` verdict of `PENDING_SEALED_LOOK`. Until B47 lands, no look can be taken for real, because no config exists to name.)
 
-**Reading sealed data: one reader per look.** After the look, exactly one VERIFICATION trial is bound to it (`bind_reader(look_id, trial_id)`; a unique constraint allows one binding per look). The trial must have the same strategy class and parameters as the config's candidate. The door (B14) gains `purpose="sealed_look"`, which needs both `look_id` and `trial_id`: the read is allowed only if that trial is the look's bound reader, the asset matches, and the requested range lies inside the look's range. A missing `look_id` raises B14's existing `SealedDataError`, so B14's tests stay as they are. The footprint carries the look id. `purpose="research"` is unchanged: it never reads past the seal. *(Red team, finding F5: in the first draft any code holding a look id could read the sealed block any number of times.)*
+**Reading sealed data: one reader per look.** After the look, exactly one VERIFICATION trial is bound to it (`bind_reader(look_id, trial_id)`; a unique constraint allows one binding per look). The trial must have the same strategy class and parameters as the config's candidate. The door (B14) gains `purpose="sealed_look"`, which needs both `look_id` and `trial_id`: the read is allowed only if that trial is the look's bound reader, the asset matches, and the requested range lies inside the look's range. A missing `look_id` raises B14's existing `SealedDataError`, so B14's tests stay as they are. The footprint carries the look id (next paragraph). `purpose="research"` is unchanged: it never reads past the seal. *(Red team, finding F5: in the first draft any code holding a look id could read the sealed block any number of times.)*
+
+**The look id on the footprint (amended 30 Dec, option (a)).**
+- **Both footprints gain the same last field,** `look_id`, default `None`: `oceanus.door.Footprint` and `mnemosyne.result.Footprint`. So B14's test that the two match field for field (less `code_coordinate`) passes unchanged. The door fills it for a `sealed_look` read; a `research` read leaves it `None`.
+- **It is stored in a side table,** `mnemosyne.trial_footprint_look` (one row per trial: `trial_id`, `look_id`), append-only, hashed and journaled like the others. `trial_footprint` gains no column: B09's `audit()` re-hashes every column, so a new one would make every stored footprint a hash mismatch.
+- **`store_result` writes that row in the same transaction as the result:** all of it or nothing. A footprint with `look_id = None` writes no row. One that names a look that doesn't exist is refused (`ResultRefused`, naming the look, not `UnknownTrial`), and nothing is stored. `load_result` gives `look_id` back.
+- **`store_result` doesn't judge the binding.** It stores what was read; the audits report what wasn't allowed.
+
+**What `audit_seal` excuses (amended 30 Dec, option (a)).** Today it reports every footprint that read at or after its asset's seal date. It now leaves out a footprint's read of an asset only if **all** of these hold:
+1. the footprint names a look (`trial_footprint_look`);
+2. its trial is that look's bound reader (`sealed_look_reader`);
+3. the asset is that look's asset;
+4. `max_timestamp_read` lies inside that look's range (half-open: a bar opening exactly at the look's end is outside).
+
+Everything else is reported exactly as before. It is judged asset by asset, so a footprint that names BTC and ETH under a BTC look is still reported for ETH. An asset with no seal date is always reported, look or no look. The function's signature and its findings' fields don't change.
 
 **Data series that begin after the seal** (recorded trades, news; V2-D46). Before any research on such a series, its window is registered: `series_key`, the asset, `research_start`, and `X`, the date its own sealed block starts. Once registered it can't be changed. Inside `[seal date, X)`, prices of that asset may be read **only** through `join_prices_to_series`. It takes **event ids**, not times: the event times are read from the series' own registered event source (a `SeriesEvents` interface; collectors provide it in phase 3, tests use an in-memory one registered with the window). It refuses unknown ids, horizons above `max_horizon_bars` (24), and a request whose event windows together cover more than 25% of the bars in its range. *(Red team F7: with caller-chosen times, one "event" per bar rebuilt the sealed price path. The 25% is a starting value set here; it is a guard rail against reconstruction, not a research rule.)* Its footprint is tagged with the series. Sealed looks at the series' own block `[X, …)` use the same ledger with `series_key` set.
 
 ## Deliver
-1. `0005_sealed_looks.sql`: extension `btree_gist`; tables `mnemosyne.seal_anchor`, `mnemosyne.sealed_look`, `mnemosyne.sealed_look_member` with `EXCLUDE USING gist (asset WITH =, series_key WITH =, hypothesis_id WITH =, look_range WITH &&)`, and `mnemosyne.series_window`; triggers for the anchor and requester rules; all append-only, hashed, journaled (B09).
+1. `0005_sealed_looks.sql`: extension `btree_gist`; tables `mnemosyne.seal_anchor`, `mnemosyne.sealed_look`, `mnemosyne.trial_footprint_look` (a footprint's look id), `mnemosyne.sealed_look_member` with `EXCLUDE USING gist (asset WITH =, series_key WITH =, hypothesis_id WITH =, look_range WITH &&)`, and `mnemosyne.series_window`; triggers for the anchor and requester rules; all append-only, hashed, journaled (B09).
 2. `mnemosyne/looks.py`: `take_look(edge_config_hash, config) -> Look` (hypothesis, asset, `look_end`, `series_key` from the config; one transaction; raises `LookRefused` carrying the database's reason), `bind_reader(look_id, trial_id)`, `members_for(hypothesis_id)`, `looks_for(...)`, `register_series_window(...)`, `audit_looks(validation) -> list`. A `sealed_look_reader` table holds the bindings.
-3. `oceanus/door.py`: the `sealed_look` purpose. `oceanus/series_join.py`: `SeriesEvents`, `register_event_source(series_key, source)`, `join_prices_to_series(series_key, event_ids, horizon_bars) -> frame of returns from each event's next bar open over the horizon`.
-4. Tests.
+3. `oceanus/door.py`: the `sealed_look` purpose, and `look_id` on its footprint. `oceanus/series_join.py`: `SeriesEvents`, `register_event_source(series_key, source)`, `join_prices_to_series(series_key, event_ids, horizon_bars) -> frame of returns from each event's next bar open over the horizon`.
+4. `mnemosyne/result.py`: `look_id` on `Footprint`. `mnemosyne/store.py`: `store_result` and `load_result` carry it through the side table, and `audit_seal` excuses only a look's bound reader (amended 30 Dec).
+5. Tests, the store's and the seal audit's included, in `test_looks.py`: no existing test file changes.
 
 ## Steps
-1. Tests (red). 2. Migration. 3. `looks.py`. 4. The door. 5. Series windows and the join. 6. Report.
+1. Tests (red). 2. Migration. 3. `looks.py`. 4. The footprint's look id, the side table and `audit_seal`. 5. The door. 6. Series windows and the join. 7. Report.
 
 ## Known answers and checks
 Seal date for `BTC` and `ETH`: `2026-04-01T00:00:00Z`. Hypotheses H1 and H2 are siblings; H3 is unrelated. Error codes: `23P01` exclusion violation, `P0001` raised by our trigger, `42501` permission denied.
@@ -82,7 +105,7 @@ Tests in this build create `edge_config` hashes as plain strings (the table and 
 | 10 | Chain: A–B siblings, B–C siblings, A–C not. A looks; then C asks | A stored, with **three** member rows (A, B, C); C refused, `23P01` |
 | 11 | Same chain extended C–D, D–E, registered after A's look. D asks | refused, `23P01`: D's chain is A–E, and A, B, C already have rows (V2-D63) |
 | 11b | A fresh chain P–Q, Q–R, R–S, all registered before anything looks. S looks | stored, four member rows (P, Q, R, S); then P asks → refused, `23P01` |
-| 12 | The 8 attacks of B09 on each of the four tables | refused with B09's codes |
+| 12 | The 8 attacks of B09 on each of the four tables, and on `sealed_look_reader` and `trial_footprint_look` | refused with B09's codes |
 | 13 | Two sessions take the same look at once (20 trials) | exactly one succeeds each time |
 
 **Door.**
@@ -92,6 +115,28 @@ Tests in this build create `edge_config` hashes as plain strings (the table and 
 - `research` for `[2026-03-01, 2026-04-01T00:00Z)` still works; one bar later is still refused, with or without a look.
 
 **Audit.** A look stored with members {H1} although H2 was registered as its sibling before the look → `audit_looks` returns it. A look by A stored with members {A, B} although C was linked to B before the look → returned (the chain was cut short). A sibling registered **after** the look is not reported. An anchor that differs from the protected file is reported.
+
+**The look id, stored (amended 30 Dec).**
+- A result whose footprint names look #1 → `load_result` gives back an equal result, `look_id` included; one side-table row, one journal line, and B09's `audit()` finds nothing.
+- A result with `look_id = None` → no side-table row, and its `trial_footprint` row and hash are the same as before this build.
+- A footprint naming a look that doesn't exist → `ResultRefused`; no returns, trades, footprint or side-table row exists.
+- B14's parity test (`test_the_doors_footprint_is_b11s_footprint_less_the_code_coordinate`) passes unchanged.
+
+**The seal audit (amended 30 Dec).** Look #1: BTC, `[2026-04-01, 2026-11-01)`, bound reader trial R. Look #2: BTC, an unrelated hypothesis, the same range, bound reader trial Q. Each row is stored on its own, and "reported" means exactly one finding, `sealed data read`, for the asset named.
+
+| # | The stored footprint | `audit_seal` |
+|---|---|---|
+| S1 | R's, names look #1, BTC, last bar read opens `2026-10-31T23:00Z` | nothing: the one excused read |
+| S2 | R's, names **no look**, otherwise as S1 | reported, BTC |
+| S3 | **Another trial's**, names look #1, otherwise as S1 | reported, BTC |
+| S4 | R's, names **look #2** (R isn't its reader), otherwise as S1 | reported, BTC |
+| S5 | Names look #1 **before any reader is bound** to it | reported, BTC |
+| S6 | R's, names look #1, but the asset is **ETH** | reported, ETH |
+| S7 | R's, names look #1, assets **BTC and ETH** | reported for ETH only |
+| S8 | R's, names look #1, last bar opens **exactly at the look's end**, `2026-11-01T00:00Z` | reported, BTC |
+| S9 | The bound reader of a look at `kraken-trades`' own block (`X = 2027-01-01`), names that look, last bar opens `2026-12-31T23:00Z`: past the seal, **before the look's range starts** | reported, BTC |
+| S10 | R's, names look #1, and an asset with **no seal date** | reported, `no seal defined`, for that asset |
+| S11 | An ordinary research trial's, no look, last bar opens at the seal | reported, BTC, as before this build |
 
 **Series windows.**
 - Register `kraken-trades` on BTC, research from `2026-06-01`, X `= 2027-01-01`. Registering it again with another X → refused.
@@ -112,7 +157,7 @@ Deciding when to look (B47's verdict state) · running the candidate on the seal
 ## Halt if
 - `btree_gist` can't be created by the database owner in CI or on the Mac's Postgres.
 - An exclusion constraint can't be made append-only-safe with B09's triggers.
-- The size budget won't hold: move series windows and the join to their own build, and say so.
+- The build would touch more files than M's cap (14): move series windows and the join to their own build, and say so. **Going over a line cap is not a halt** (V2-D54; amended 30 Dec): finish, and record the overrun in the report, with the figure and the multiple.
 
 ## For the gate
 `BUILD_NOTES.md` §2 (this build edits it): "V2-D34 is enforced by an exclusion constraint on member rows (B46); the member list is audited, not walled". V2-D63's chain rule, with rows 10, 11 and 11b as its examples.

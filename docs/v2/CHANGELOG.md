@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
+
+- **B43 merged** at 04:48 UTC (340c5e0), recorded by hand because `v2-record-merge` refuses a `halted` status (it was kept halted during the hand round while B22B ran). **One open Codex P2:** repeated values in a grid (for example `fast: [2, 2, 3]`) crash `run_grid` with `UniqueViolation`; a second run completes it. The fix comes later, in a small build.
+
+## 30 Dec 2026 — B05O: going over a line cap is not a halt, in the builders' and reviewer's instructions (V2-D54)
+
+Built by hand on Opus (`who: founder`), branch `claude/b05o`, pull request #247. Report: `docs/v2/build/reports/B05O.md`.
+
+- **`AGENTS.md` § Halting and rule 10 of the three Claude builder prompts** no longer halt on "the size budget". They halt on the ticks or the file cap (BLUEPRINT 2.7); going over a line cap is stated in the report instead (V2-D54). The three builder bodies stay identical.
+- **The reviewer's step 2** re-measures a line-cap overrun and checks the report states it truthfully; an overrun isn't a finding by itself, an untrue figure is.
+- New test `v2/tests/tools/loop/test_line_cap_rule.py` (13 cases, red first). Ruff and guards clean.
 ## 30 Dec 2026 — B46: halted before any code (the footprint's look id needs two files outside `touches`)
 
 Claimed by the loop on Opus, branch `claude/b46`, draft pull request #251. Report: `docs/v2/build/reports/B46.md`. No code or tests written. The spec says the data door's footprint gains the look id. An existing B14 test requires that footprint to match B11's, field for field (adding the field turns it red, which I ran and saw). B11's footprint and its store are outside this build's `touches`. The seal audit in that store would also report the one allowed sealed read as a breach. Halted with two options: add the two files to `touches` (recommended), or keep the look id in the ledger only.
@@ -21,6 +32,19 @@ On the founder's answers: general rules for drafts and set-aside, the director r
 - **Only B45 goes to Codex** (same `spec/` pull request), because Codex had nothing left on the ladder. It doesn't need PostgreSQL, and it waits for B43. B50 stays with Claude, because it creates a protected file (`v2/config/protected/risk.yaml`), which `AGENTS.md` forbids Codex to touch (Codex's P1 on #239).
 - **The builders after the move:** v2-loop, started by hand as `vedant420420` at 22:20 UTC, dispatched B22A to Claude's builder.
 - **A Codex test from the automation account:** an "@codex review" from `vedant420420` on #232 got "To use Codex here, create a Codex account and connect to github", and no review.
+## 30 Dec 2026 — B43: the screening wrapper (VectorBT, five fixes, every variant a counted trial) and the idea stream (V2-D64)
+
+Built by the loop on Opus, branch `claude/b43`, pull request #243. Report: `docs/v2/build/reports/B43.md`.
+
+- **Review round 1 (Codex's three P1s, `screen/run.py`):** a stop is now anchored to the entry fill, not the entry bar's close. An exit scheduled for a bar's open now goes before that bar's intrabar stop; this covers signal exits, reversals and the forced close on the last bar. VectorBT is never cash-limited into a partial fill, and a booked trade that isn't the configured notional now ends its trial `errored`. 10 new tests in `tests/screen/test_review_round_1.py`; tick 2 of 3.
+- **Review round 2 (Codex's P1 "check stops on the entry bar after the opening fill", `screen/run.py`):** each bar now goes to VectorBT as two parts, its open (where every order fills) and the rest of the bar (where only a stop can act). A position, including one opened by a reversal, can now be stopped out on the bar it opened. 5 new tests in `tests/screen/test_review_round_2.py`. 1,000-point speed run: 67.1 s, peak 1,070 MB (VectorBT now sees twice the rows). Full suite 1,800 passed. Tick 3 of 3.
+- **Hand round (30 Dec, approved by the founder, outside the ticks; status kept `halted` while B22B runs):** Codex's two P2s. The moving-average cross warms up `slow + 1` bars, so a point gives the same trades alone and inside a grid (`screen/strategy.py`). A trial that already ended is skipped and its id returned, so repeating, resuming or overlapping a run no longer crashes (`screen/run.py`). 5 new tests in `tests/screen/test_review_round_3.py`. Full suite 1,790 passed and 15 Mac-only skips; ruff and guards clean. The spec answer #248 was closed as not needed: the four P1s were already fixed.
+
+- **`vectorbt` 1.2.3 added** (numba 0.68.1, Python 3.14). S32's five findings were re-run on it and all five still hold (`BUILD_NOTES.md` §2, `COMPONENTS.md` §1).
+- **`chronos2.screen`:** `run_grid`, `run_point` and `run_sealed` return trial ids only. Bars come through the door. Every point is started as a trial before VectorBT runs, in chunks of 200. Fills are at the next bar's open, stops see the whole bar, VectorBT runs at zero cost, and every trade is re-priced by B16 (spread and slippage on both sides, funding for the hours held). A run without `freq` is refused. Net returns are additive. VERIFICATION is allowed only for an already-searched point on its window. Two example strategies: a moving-average cross and a breakout.
+- **The idea stream (V2-D64):** migration 0009 (`idea_sequence`, `idea_outcome`, append-only and hashed, with a trigger that refuses a skipped place) and `mnemosyne/ideas.py` (`enter`, `place_of`, `record_outcome`, `close`, `audit`). An idea gets its place at its first run on non-synthetic bars, before its first trial.
+- Screening sizes by fixed notional, while B11 and B16 take whole contracts. A trade is priced as one contract of the venue scaled to the notional and stored as `contracts = 1`; each trial's note says so (BUILD_NOTES §2).
+- 1,000 points × 17,544 hourly bars: 96.3 s, peak 785 MB. Full suite 1,785 passed, ruff clean, guards clean. Code is 626 lines, 1.57 × the M cap (recorded, V2-D54). Files 14, at the cap. Status `needs_review`.
 
 ## 29 Dec 2026 — B22A: the G2 defects fixed (V2-D66); halted on the file cap
 

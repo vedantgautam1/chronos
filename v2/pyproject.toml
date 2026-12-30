@@ -9,6 +9,7 @@ dependencies = [
     "pandas",
     "pyarrow",
     "psycopg[binary]>=3.3.9",
+    "vectorbt>=1.2.3",
 ]
 
 [dependency-groups]
