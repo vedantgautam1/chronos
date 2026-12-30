@@ -34,6 +34,15 @@ Built by hand (`who: founder`), branch `claude/b04i`, pull request #275. Report:
 - **Import order can no longer halt a review-only round.** A script fixes the order alone, in one commit, or changes nothing. B50 halted over this.
 - **Two builds in flight can't stop the whole loop.** On 30 Dec every run failed from about 18:45 UTC, because B50, finished and only synced, counted as in flight beside B46. Now neither a synced build nor a merged one waiting for its record counts. If two really are in flight, one goes on, the other waits, and the founder is told once.
 
+## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists
+
+Built by hand on Opus (`who: founder`), branch `claude/b04f`, pull request #258. Report: `docs/v2/build/reports/B04F.md`.
+
+- **The rename rule** (`earlier_tests.py`): a missing or unexpected case is accepted as a rename only in a file the base spec lists in `may_modify_tests`, with the same file and test function, and as many cases lost as gained per function. Anything else fails with today's message; renamed cases must still run and pass; a gate move has no spec, so no rename.
+- **Every rename printed** (`run_all.py`) before the verdict, which says "R renamed (listed above)". With no renames the output is unchanged.
+- 12 new tests in `test_earlier_tests_renames.py`; full suite 2,061 passed, 15 Mac-only skips; ruff clean.
+- **Halted, then cleared:** the `scope` guard failed because the spec listed the new test with one space before `# new`, and the guards' spec reader only strips a comment after two. The founder chose option (a): the one-space spec fix (#270, merged 17:16 UTC), then `v2-build` merged into this branch. Status `needs_review` (report, "Halted").
+
 ## 30 Dec 2026 — B43A: the screener's test gaps closed; a repeated grid value no longer crashes run_grid
 
 Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `docs/v2/build/reports/B43A.md`.

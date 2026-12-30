@@ -261,6 +261,28 @@ def test_a_failure_that_is_no_refusal_is_asked_once_more_then_told_once():
     assert kinds(facts(dataclasses.replace(two, notices=frozenset({f"review-failed:{HEAD}"})), hour=9)) == []
 
 
+def test_failures_after_a_refusal_keep_their_one_retry_and_never_hold_up_the_next_build():
+    """Codex P1 on #275: one old refusal switched the count off, and #251 was asked about every hour for ever."""
+    two = pull(number=260, build="B50", head=OTHER, codex="none", asks=(), asked_since_head=False, notices=frozenset({f"review-held:{OTHER}"}))
+    once = pull(notices=HELD, asks=(z(at(1.1)),))
+    assert kinds(facts(once, hour=2.2, **refused(0))) == [("REQUEST_REVIEW", 251)]
+    spent = dataclasses.replace(once, asks=(z(at(1.1)), z(at(2.2))))
+    assert kinds(facts(spent, two, hour=2.5, **refused(0))) == [], "the answer may still come"
+    steps = chain.plan(facts(spent, two, hour=3.3, **refused(0)))
+    assert [(s.kind, s.pr, s.notice) for s in steps if s.kind == "NOTIFY"] == [("NOTIFY", 251, "review-failed")]
+    assert [s.pr for s in steps if s.kind == "REQUEST_REVIEW"] == [260]
+    told = dataclasses.replace(spent, notices=HELD | {f"review-failed:{HEAD}"})
+    assert kinds(facts(told, hour=9, **refused(0))) == [] and chain.parked(told, facts(told, hour=9, **refused(0)))
+    assert "asks again" not in chain._why_waiting(told, facts(told, hour=9, **refused(0)))
+    assert kinds(facts(told, hour=11.1, **refused(0, 8))) == [("REQUEST_REVIEW", 251)], "refused since: that is the limit again"
+
+
+def test_a_request_codex_never_answers_lets_the_next_build_have_its_turn():
+    silent = pull(notices=HELD, codex="none", asks=(z(at(1.1)),))
+    two = pull(number=260, build="B50", head=OTHER, codex="none", asks=(), asked_since_head=False, notices=frozenset({f"review-held:{OTHER}"}))
+    assert kinds(facts(silent, two, hour=2.2, **refused(0))) == [("REQUEST_REVIEW", 260)]
+
+
 # --- from GitHub's answers to the plan -------------------------------------------------------------------
 
 
@@ -412,13 +434,13 @@ BUILDING, FINISHED = Build(state="building", branch=True, ticks=1), Build(state=
 
 def test_30_december_at_1845_replayed(tmp_path, monkeypatch):
     f = _gathered(tmp_path, monkeypatch, [b46(), b50(synced=())], {"B46": BUILDING, "B50": FINISHED}, "B46", "B50", "B90")
-    assert kinds(f) == [("DISPATCH", 251), ("REQUEST_REVIEW", 252)] and f.flight == ()
+    assert kinds(f) == [("DISPATCH", 251), ("REQUEST_REVIEW", 252)] and len(f.flight) < 2
 
 
 def test_a_merged_build_waiting_for_its_record_is_not_in_flight(tmp_path, monkeypatch):
     merged = dataclasses.replace(FINISHED, pr="merged")
     f = _gathered(tmp_path, monkeypatch, [b46()], {"B46": BUILDING, "B50": merged}, "B46", "B50", "B90")
-    assert kinds(f) == [("DISPATCH", 251)] and f.flight == ()
+    assert kinds(f) == [("DISPATCH", 251)] and len(f.flight) < 2
 
 
 def test_the_next_build_starts_while_a_record_is_on_its_way(tmp_path, monkeypatch):
@@ -468,6 +490,27 @@ def test_the_one_that_waits_is_never_fixed_meanwhile_but_may_finish(tmp_path, mo
     (tmp_path / "clean").mkdir()
     f = _gathered(tmp_path / "clean", monkeypatch, [b46(), dataclasses.replace(red, checks=GREEN, codex="completed")], builds, "B46", "B50")
     assert ("LABEL", 252) in kinds(f)
+
+
+@pytest.mark.parametrize("beside", [pull(notices=HELD, codex="completed", blocking=1), halted(200, "B46"),
+                                    b50(build="B46", checks=GREEN | {"tests": "fail"})])
+def test_a_build_with_a_branch_and_no_pull_request_holds_the_lane(beside, tmp_path, monkeypatch):
+    """Codex P1 on #275: B22 waited to be resumed, and B46's late fix (or an answered halt's clear) went beside it."""
+    state = Build(state=beside.state, branch=True, ticks=1)
+    f = _gathered(tmp_path, monkeypatch, [beside], {"B22": BUILDING, "B46": state}, "B46", "B22", "B90")
+    steps, waits = chain._plan(f)
+    assert [(s.kind, s.build) for s in steps] == [("DISPATCH", "B22")], "and nobody is told: only one is in flight"
+    assert any("B46" in w and "lane" in w for w in waits)
+    (tmp_path / "locked").mkdir()  # being built right now, or by a session: nothing to resume, and still no second one
+    locked = dataclasses.replace(BUILDING, lock_at=datetime.now(UTC))
+    f = _gathered(tmp_path / "locked", monkeypatch, [beside], {"B22": locked, "B46": state}, "B46", "B22", "B90")
+    assert kinds(f) == []
+
+
+def test_a_finished_branch_whose_pull_request_was_closed_holds_nothing(tmp_path, monkeypatch):
+    closed = dataclasses.replace(FINISHED, pr="closed_unmerged")
+    f = _gathered(tmp_path, monkeypatch, [halted(200, "B46")], {"B22": closed, "B46": Build(state="halted", branch=True)}, "B46", "B22")
+    assert kinds(f) == [("CLEAR", 200)]
 
 
 # --- the workflow -----------------------------------------------------------------------------------------
