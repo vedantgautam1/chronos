@@ -30,8 +30,6 @@ Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `doc
 - **New tests** (`v2/tests/screen/test_screen_gaps_b43a.py`, 13 cases) for the costs booked on a trade's entry bar, the fees of a fractional contract, the funding path and basis lookups, and the refusal of signals with missing values. All 22 sabotage changes from #269 in those groups now turn a test red.
 - **Fix (Codex's P2 on #243):** `run_grid` runs a repeated grid point once instead of crashing with `UniqueViolation`; it still counts as one trial (`v2/src/chronos2/screen/run.py`).
 
-## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists
-
 ## 30 Dec 2026 — B04G: the level 3 list adds the fee files and the statistics, cost and trial-store code (V2-D68)
 
 Built by hand on Opus (`who: founder`), branch `claude/b04g` stacked on `claude/b04f`, pull request #260 (draft until B04F merges). Report: `docs/v2/build/reports/B04G.md`.
@@ -39,7 +37,8 @@ Built by hand on Opus (`who: founder`), branch `claude/b04g` stacked on `claude/
 - **`level3.yaml`:** `v2/config/venues/**`, `stats/**`, `costs/**` and `mnemosyne/**` are level 3 (3c) until the acceptance test passes; then the founder revisits the list.
 - **The rows that pinned the old list:** two known answers in `test_levels.py` now 3; `costs/model.py` and `mnemosyne/lineage.py` replaced by `research/x.py` and `moirai/x.py` (renamed, not removed); the halt case on a loader; `test_chain_merge.py`'s `stats/core.py` row now blocked. New `test_levels_wider.py` (16 cases): the four paths at 3, their neighbours at 2, and a loader still merges without the founder.
 - `v2/tests/tools/`: 1,257 passed as CI runs it and with git strict. The real `earlier-tests` run, against B04F's guard code, printed exactly the spec's five renames (2,076 of 2,076 names; 2,061 passed, 15 Mac-only skips).
-## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists; halted on the scope guard
+
+## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists
 
 Built by hand on Opus (`who: founder`), branch `claude/b04f`, pull request #258. Report: `docs/v2/build/reports/B04F.md`.
 
