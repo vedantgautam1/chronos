@@ -1,6 +1,6 @@
 {
   "build": "B04B",
-  "state": "needs_review",
+  "state": "merged",
   "ticks": 4,
   "head": null,
   "halt_reason": null,
