@@ -4,6 +4,11 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — A checklist for switching the director on
+
+- **New: `docs/v2/build/DIRECTOR_SWITCH_ON.md`,** written from the director's code and workflows: what to check first, what a healthy first run looks like, what can go wrong, how to stop it. The director stays off.
+- **Found while writing it:** GitHub runs the loop's "every 45 minutes" timer only every 5 to 8 hours, and the director's hadn't run once in its first five hours. The daily summary and the idle check depend on it; halts don't.
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
