@@ -22,6 +22,8 @@ may_modify_tests: []
 
 # B43 — Screening wrapper
 
+> **Amended 30 Dec 2026** — the loop's script answered B43's halt (all 3 ticks used, 4 open Codex P0/P1 findings), option (a): "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row)." The ladder row gains `extra_ticks: 1`. Nothing else in this spec changes.
+
 *Amended 27 Dec 2026 (V2-D64, the founder's approval of P-28; V2-D66):*
 - *B43 waits for B22A, the data door's short-read fix.*
 - *It registers each idea's place in the stream of ideas the first time the idea meets real prices, quick screens included, so that place and the pass mark built on it are fixed before any result is seen.*
