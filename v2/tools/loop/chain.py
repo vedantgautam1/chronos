@@ -88,6 +88,11 @@ founder's answer always wins. A halt the director has left for DIRECTOR_GRACE_HO
 to the founder as before. After an alert the founder may answer with one letter. A failed
 automation run is re-run once, then the founder is told; a vendor at its usage limit gets
 no new work until its reset.
+
+A drafted spec (B04C). ``draft_pulls`` reads the open ``spec/<id>-draft`` pull requests and
+``draft_step`` says what one needs next: one review request ever, one revision of a P0/P1, one
+reading by the director, then the merge or the founder's letter. drafter.py carries it out in the
+director's lane, the only place that knows SPEC_DRAFTING; v2-loop never acts on a draft.
 """
 
 from __future__ import annotations
@@ -160,6 +165,9 @@ DIRECTOR_ANSWER = re.compile(r"<!-- chronos-director:answer:([a-z]):([0-9a-f]{40
 DIRECTOR_HANDOFF = re.compile(r"<!-- chronos-director:handoff:([a-z]):(claude|codex):([0-9a-f]{40}) -->")
 DIRECTOR_ALERT = re.compile(r"<!-- chronos-director:alert:[0-9a-f]{40}:([0-9a-f]{40}) -->")
 SPEC_ANSWER_REF = re.compile(r"spec/(b\d+[a-z]?)-answer-[a-z]-[0-9a-f]{7}")
+DRAFT_REF = re.compile(r"spec/(b\d+[a-z]?)-(?:draft|redraft-[0-9a-f]{7})")  # B04C
+# B04C: the founder's letter on a draft; only after (b) may words follow, and they are the note for the drafter.
+DRAFT_LETTER = re.compile(r"(?:/answer\s+)?\(?([a-c])\)?(?:[\s.:,;)-]+(.*))?", re.IGNORECASE | re.DOTALL)
 SPEC_REVIEW_HOURS = 1              # B04B: a spec change Codex hasn't started on by then is told to the founder
 DIRECTOR_GRACE_HOURS = 6           # a halt the director leaves this long goes to the founder
 RERUN_WORKFLOWS = ("v2-agent-build.yml", "v2-record-merge.yml", "v2-director.yml")  # v2-loop's: the director's run
@@ -245,6 +253,36 @@ class SpecPull:
     alerted_at: str = ""               # when the director alerted the founder about this head
     answers: tuple[dict, ...] = ()     # comments that may answer that alert, as Pull.answers
     notices: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
+class DraftPull:
+    """B04C: an open pull request holding a drafted spec."""
+    number: int
+    build: str
+    head: str
+    ref: str = ""
+    url: str = ""
+    created_at: str = ""
+    asked: bool = False                # "@codex review" was posted on it, ever: it is asked for once
+    codex: str = "none"                # that review, of the first head: none | running | completed
+    review: str = ""                   # its text, with the "Easier to pass" line
+    blocking: int = 0                  # its unresolved P0/P1 threads
+    findings: tuple[str, ...] = ()     # their text
+    checks: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    files: tuple[str, ...] | None = ()
+    revised: bool = False              # rewritten once after the review
+    sent_back: bool = False            # rewritten once on the founder's (b)
+    read: bool = False                 # the director has read this head
+    cleared: bool = False              # and, under auto, left it to the script to merge
+    replaced: str = ""                 # a commit on v2-build that wrote this build's spec meanwhile
+    alerted_at: str = ""
+    answers: tuple[dict, ...] = ()
+    notices: frozenset[str] = frozenset()
+
+    @property
+    def item_id(self) -> str:
+        return f"draft:{self.number}:{self.head}:{'reviewed' if self.codex == 'completed' else 'unreviewed'}"
 
 
 @dataclass(frozen=True)
@@ -399,6 +437,49 @@ def spec_letter(s: SpecPull, owner: str) -> tuple[str | None, dict | None]:
                 and s.alerted_at and (c.get("created_at") or "") > s.alerted_at):
             return said, c
     return None, None
+
+
+def draft_letter(p: DraftPull, owner: str) -> tuple[str | None, str, dict | None]:
+    """B04C: the founder's last letter on a draft since its alert: a merge, b back once with a note, c close."""
+    for c in sorted(p.answers, key=lambda c: c.get("created_at") or "", reverse=True):
+        found = DRAFT_LETTER.fullmatch((c.get("body") or "").strip())
+        if not (found and c.get("login") == owner and c.get("association") == "OWNER"
+                and p.alerted_at and (c.get("created_at") or "") > p.alerted_at):
+            continue
+        letter, note = found.group(1).lower(), (found.group(2) or "").strip()
+        if (note and letter != "b") or (letter == "b" and p.sent_back):
+            continue
+        return letter, note, c
+    return None, "", None
+
+
+def draft_step(p: DraftPull, mode: str, now: datetime, owner: str, base_green: bool) -> tuple[str, str]:
+    """B04C: (what a drafted spec's pull request needs now, its detail): replaced, merge, close, note, ask,
+    revise, read (by the director, once per head) or wait. Pure."""
+    if p.replaced:
+        return "replaced", p.replaced
+    letter, note, _ = draft_letter(p, owner)
+    if letter == "c":
+        return "close", ""
+    states = [p.checks.get(name, "pending") for name in REQUIRED_CHECKS]
+    if letter == "a" or (p.cleared and mode == "auto" and set(states) == {"pass"}):
+        if f"spec-merge-refused:{p.head}" in p.notices:
+            return "wait", "GitHub refused the merge; the founder was told"
+        return ("merge", "") if base_green else ("wait", "v2-build's checks are red or not finished")
+    if mode == "off":
+        return "wait", "SPEC_DRAFTING is off"
+    if letter == "b":
+        return "note", note
+    if p.codex == "none" and not p.asked and not (p.revised or p.sent_back):
+        return "ask", ""
+    late = bool(p.created_at) and now - datetime.fromisoformat(p.created_at) >= timedelta(hours=SPEC_REVIEW_HOURS)
+    if p.codex != "completed" and not late:  # one stuck on "running" times out too (Codex P1 on #246)
+        return "wait", "Codex's review"
+    if p.blocking and not p.revised:
+        return "revise", "\n\n".join(p.findings)
+    if "pending" in states:
+        return "wait", "its checks"
+    return ("wait", "the founder's answer, or the merge") if p.read else ("read", "")
 
 
 def _for_spec(s: SpecPull, facts: Facts) -> Step | None:
@@ -1170,6 +1251,39 @@ def spec_pulls(repo: str, open_pulls: list[dict]) -> tuple[SpecPull, ...]:
             number=number, build=ref.group(1).upper(), head=head, url=pr.get("html_url", ""), created_at=pr.get("created_at") or "",
             codex=state, level=level, alerted_at=director_marks(comments, head)[1], answers=replies(comments),
             notices=notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR])))
+    return tuple(out)
+
+
+def draft_pulls(repo: str, repo_dir: Path, open_pulls: list[dict], log: list[dict]) -> tuple[DraftPull, ...]:
+    """B04C: this repository's open drafted specs. What was done to one before is read from the decision log."""
+    out = []
+    for pr in open_pulls:
+        ref = DRAFT_REF.fullmatch(pr["head"].get("ref") or "")
+        if not ref or (pr["head"].get("repo") or {}).get("full_name") != repo:
+            continue
+        number, head, build = pr["number"], pr["head"]["sha"], ref.group(1).upper()
+        mine = [e for e in log if e.get("actor") == "drafter" and e.get("action") == "draft" and e.get("pr") == number]
+        comments = _items(repo, f"issues/{number}/comments?per_page=100")
+        state, review = spec_review(repo, number, mine[0]["head"] if mine else head, comments)
+        threads = [t["comments"]["nodes"][0] for t in review_threads(repo, number)
+                   if not t.get("isResolved") and _severe(((t.get("comments") or {}).get("nodes") or [{}])[0]) == "Codex"]
+        runs = json.loads(_gh("api", f"repos/{repo}/commits/{head}/check-runs?per_page=100"))["check_runs"]
+        spec = f"docs/v2/build/specs/{build}-*.md"
+        start = facts_mod._git(repo_dir, "merge-base", "origin/v2-build", f"origin/{pr['head']['ref']}")
+        if not start:
+            raise ChainError(f"#{number}'s branch can't be compared with v2-build")
+        p = DraftPull(
+            number=number, build=build, head=head, ref=pr["head"]["ref"], url=pr.get("html_url", ""), created_at=pr.get("created_at") or "",
+            asked=any(c["body"].strip() == "@codex review" for c in comments), codex=state, review=review,
+            blocking=len(threads), findings=tuple(t["body"] for t in threads), checks=check_states(runs),
+            files=changed_files(repo, number), revised=any(e.get("kind") == "revise" for e in mine),
+            sent_back=any(e.get("kind") == "note" for e in mine), alerted_at=director_marks(comments, head)[1],
+            replaced=facts_mod._git(repo_dir, "log", "-1", "--format=%H", f"{start}..origin/v2-build", "--", spec),
+            answers=tuple({"login": c["user"]["login"], "association": c.get("author_association"), "body": c["body"],
+                           "created_at": c["created_at"], "url": c.get("html_url")} for c in comments),
+            notices=notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR]))
+        reads = [e["action"] for e in log if e.get("actor") == "director" and e.get("item") == p.item_id and e.get("action") != "refused"]
+        out.append(dataclasses.replace(p, read=bool(reads), cleared="draft-cleared" in reads))
     return tuple(out)
 
 

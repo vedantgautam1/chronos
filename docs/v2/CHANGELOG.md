@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B04C: spec drafting, behind the `SPEC_DRAFTING` switch; off
+
+Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report: `docs/v2/build/reports/B04C.md`.
+
+- **The loop can write a spec from a card**, so each builder has three finished specs ahead of it: Opus drafts, a script checks, Codex reviews once, and the founder approves by one letter (`review`) or the script merges what isn't level 3 (`auto`). Never past the next gate, never over the founder's own spec, never in `LADDER.yaml`.
+- **Off:** neither `SPEC_DRAFTING` nor `DIRECTOR` is set. While drafting is off, the director sends one alert naming the cards that need a spec.
+- **A card counts as specced once its one spec file exists**, with the ladder unchanged. Two files are an error.
+- **One real draft, of B23,** on `claude-opus-5-6`: every check passed at the first attempt. It is in the report as a sample; #244's specs stand.
+- **Still needed from the founder before it can be used:** the GitHub App, one check that Codex answers it, and, for `auto`, the CODEOWNERS change B04B proposed.
+- **Round 2, on Codex's review:** three P1s fixed. A Codex review that never finishes now reaches the founder after an hour. A redraft must rewrite the spec file the ladder names. The founder's waiting answer to a halt wins over a merged redraft.
+
 ## 30 Dec 2026 — B43A: the screener's test gaps closed; a repeated grid value no longer crashes run_grid
 
 Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `docs/v2/build/reports/B43A.md`.
