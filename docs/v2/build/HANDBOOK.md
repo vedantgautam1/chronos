@@ -409,7 +409,8 @@ Whatever wakes v2-loop, it makes the same plan: every ready step, at most one v2
 | `RECORD_DAYS = 7`, `CODEX_LIMIT_SECONDS`, the sandbox's 60 s, jobs' `timeout-minutes` | stay | bounds, not waits |
 | One build in flight per builder; the `touches` overlap | stay | a parked build (waiting on you with green checks, or passed) no longer counts as in flight, but still holds its paths for its own builder |
 | Notices once per head; alerts once a day per text | stay | no repeats |
-| A Claude usage limit (B04B) | **new**: Claude waits | no Claude run is dispatched and the director decides nothing until the reset time Claude gives (five hours if none). Codex carries on. Never paid credits |
+| A Claude usage limit (B04B, B04I) | **new**: Claude waits | no Claude run is dispatched and the director decides nothing until the reset time Claude gives (five hours if none). A build run the limit stopped is run again after the reset; it isn't called a failure, and you get no notice. Codex carries on. Never paid credits |
+| Codex's review limit (B04I) | **new**: the build is held | one comment on the held pull request; other builds go on. Codex gives no reset time, so the loop asks again an hour after each refusal, every three hours once refused for six, one pull request at a time. Nothing is merged without the review |
 | A failed `v2-agent-build`, `v2-record-merge`, `v2-loop` or `v2-director` run (B04B) | **new**: re-run once | then you're told once, with the step, the error and the link |
 | `v2` on v2-build failed on a known transient error (B04B) | **new**: re-run once per head | before any "v2-build is red" notice |
 | An idle builder (B04B, director on) | 30 minutes | the director finds the cause or tells you |
@@ -448,6 +449,8 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 | **An idle Codex** | after 30 minutes, once a day | check the server: only it can start a Codex round |
 | **A result that bears on a decision or the plan** | at once | "Nothing has stopped." |
 | **A workflow that failed twice** (it is retried once by itself) | at once, on the `chronos-loop` issue | the step that failed, its last error and the link |
+| **A Codex review that failed twice**, and not for its limit | an hour after the second failure, once | post `@codex review` on that pull request |
+| *Not you:* Codex or Claude at its usage limit | — | the loop waits and carries on by itself; a held build's pull request says so without naming you |
 | **The daily summary**, on the `chronos-loop` issue | 13:17 UTC, only if there is something to say | what it decided and why, what merged, what was set aside |
 
 **The gate list.** Every decision it makes on statistics, costs, validation, risk or architecture is added to `GATE_LIST.md` on the `chronos-log` branch: what, why, the alternatives, and how to undo it. Read it at each gate. To undo one sooner, say "undo the director's decision on B17".

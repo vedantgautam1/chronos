@@ -93,6 +93,12 @@ A drafted spec (B04C). ``draft_pulls`` reads the open ``spec/<id>-draft`` pull r
 ``draft_step`` says what one needs next: one review request ever, one revision of a P0/P1, one
 reading by the director, then the merge or the founder's letter. drafter.py carries it out in the
 director's lane, the only place that knows SPEC_DRAFTING; v2-loop never acts on a draft.
+
+Codex's review limit (B04I). Codex refuses a review with a plain comment and marks it "failed";
+no reset time is given. A build that needs its review then is HELD: parked, so other builds go
+on, with one comment on it. An hour after the newest refusal (every three hours once refused
+for six) one held build is asked about again. It stays held until its head is merged or
+replaced, and is merged only on a completed review, as ever.
 """
 
 from __future__ import annotations
@@ -117,6 +123,7 @@ import ladder as ladder_mod
 import levels
 import next_action
 import review_post
+from usage_limit import limit_until
 
 # The guards' CODEOWNERS evaluator (last match wins, an ownerless line removes
 # ownership), loaded from its file: tools/guards is not on this script's path.
@@ -133,7 +140,7 @@ REQUIRED_CHECKS = (
 )
 CODEX = ("chatgpt-codex-connector", "chatgpt-codex-connector[bot]")
 NOTICE_AUTHOR = "github-actions[bot]"
-STEP_KINDS = ("NONE", "SPEC_MERGE", "SPEC_CLOSE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "MERGE", "CLEAR", "RECORD",
+STEP_KINDS = ("NONE", "SPEC_MERGE", "SPEC_CLOSE", "DISPATCH", "LABEL", "NOTIFY", "REQUEST_REVIEW", "HOLD", "MERGE", "CLEAR", "RECORD",
               "RESOLVE", "RERUN", "WAKE")  # B04A: resolve settled threads; re-run a flaky check once per
 # head; WAKE: run v2 on v2-build when its head has no v2 run (a merge made with GITHUB_TOKEN starts none)
 MERGEABLE_SIZES = ("S", "M")
@@ -174,8 +181,15 @@ RERUN_WORKFLOWS = ("v2-agent-build.yml", "v2-record-merge.yml", "v2-director.yml
 RERUN_HOURS = 24                   # a failed run older than this is history
 CHECKS_STEP = "Review request"     # v2-agent-build fails here when the pull request's checks are red: a fix round's work
 MODEL_STEPS = ("Build", "Decide")  # the steps that run Claude: the only ones whose log is read for a usage limit
-LIMIT_WAIT_HOURS = 5               # a usage limit that prints no reset time
-LIMIT = re.compile(r"(?:usage|session|weekly) limit", re.IGNORECASE)
+# B04I: usage_limit.py's one line in a failed Build's log. The log also holds the workflow's own text: a real time only.
+MODEL_LIMIT = re.compile(r"chronos-usage-limit until=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00)")
+MODEL_ERROR = re.compile(r"chronos-model-error status=(?:\d+|none) reason=[a-z_-]+")
+CODEX_REFUSED = re.compile(r"usage limits for code reviews", re.IGNORECASE)  # B04I: as posted on #246, #251, #263
+CODEX_LIMIT_DAYS = 8               # how far back a refusal is read: longer than a weekly limit
+REVIEW_WAIT_HOURS = 1              # Codex gives no reset time: ask again this long after a refusal
+REVIEW_LONG_AFTER_HOURS, REVIEW_LONG_WAIT_HOURS = 6, 3  # refused for six hours: every three
+HOLD_TEXT = ("Codex is at its review limit. This build waits for its review; other builds go on. "
+             "The loop asks again by itself. Nothing for you to do.")
 LANE_WAIT = "CHANGELOG sync waits; another Claude build holds the one Claude lane"
 SPEC_CHANGE = branch_ops.SPEC_CHANGE
 REVIEW = branch_ops.REVIEW  # B05W
@@ -197,7 +211,7 @@ class Pull:
     ticks: int
     ticks_allowed: int
     checks: Mapping[str, str]          # check name -> pass | fail | pending
-    codex: str                         # none | running | completed, for the head
+    codex: str                         # none | running | failed (B04I) | completed, for the head
     blocking: int                      # unresolved Codex P0/P1 threads
     asked_since_head: bool             # "@codex review" posted after the head commit
     notices: frozenset[str]            # "kind:head" already sent
@@ -225,6 +239,7 @@ class Pull:
     halt_level: int = 3                # B04B: the halt's level from what its options change; unjudged is the founder's
     director_answers: tuple[dict, ...] = ()  # B04B: the director's markers: letter, head
     alerted_at: str = ""               # B04B: when the founder was alerted about this head
+    asks: tuple[str, ...] = ()         # B04I: when "@codex review" was posted since the head, oldest first
 
 
 @dataclass(frozen=True)
@@ -311,6 +326,8 @@ class Facts:
     failed_runs: tuple[dict, ...] = ()  # B04B: automation runs whose newest run failed (failed_runs())
     specs: tuple[SpecPull, ...] = ()   # B04B: open spec changes that answer a halt
     base_rerun: str | None = None      # B04B: v2's failed run on v2-build's head, if a transient line explains it
+    codex_refusals: tuple[str, ...] = ()  # B04I: Codex's refusals since its last completed review; any: at its limit
+    codex_refused_at: str | None = None   # B04I: its newest refusal, the limit over or not
 
 
 @dataclass(frozen=True)
@@ -330,6 +347,7 @@ class Step:
     review: bool = False               # B05W: a CLEAR on a "Review:" answer
     threads: tuple[str, ...] = ()      # B04A: RESOLVE's thread ids
     run: str | None = None             # B04A: RERUN's workflow run id
+    attempt: int | None = None         # B04I: the failed attempt of that run, for the log's "<run id>.<attempt>"
     level: int | None = None           # B04A: the level script's level for this step
     minor: tuple[str, ...] = ()        # B04A: P2/P3 findings logged before a MERGE
     by: str | None = None              # B04B: who answered a halt: founder | director
@@ -738,10 +756,8 @@ def _for_pull(p: Pull, facts: Facts) -> tuple[Step | None, bool]:
         if p.blocking:
             return _fix(p, "fix-review", f"{p.blocking} open Codex P0/P1 finding(s)"), False
         return _ready(p, facts), False
-    if p.codex == "none" and not p.asked_since_head:
-        return Step("REQUEST_REVIEW", build=p.build, pr=p.number, head=p.head,
-                    reason="checks green; Codex not asked about this head"), False
-    return None, True
+    step = _unreviewed(p, facts)
+    return step, step is None
 
 
 def _why_waiting(p: Pull, facts: Facts) -> str:
@@ -769,6 +785,11 @@ def _why_waiting(p: Pull, facts: Facts) -> str:
     if any(p.checks.get(n) == "fail" for n in REQUIRED_CHECKS):
         return "checks failed and all its ticks are used; its notice is sent"
     if p.codex != "completed":
+        due = next_ask(facts)
+        if due is not None and held(p, facts):
+            return f"held: Codex is at its review limit; the loop asks again from {due:%H:%M} UTC"
+        if p.codex == "failed":
+            return f"Codex's review of {p.head[:7]} failed; the loop asks once more, then tells the founder"
         return f"Codex reviewing {p.head[:7]}"
     if f"ready-to-merge:{p.head}" in p.notices:
         return "parked: ready to merge, waiting on the founder"
@@ -777,6 +798,81 @@ def _why_waiting(p: Pull, facts: Facts) -> str:
     if p.blocking:
         return f"{p.blocking} open Codex P0/P1 finding(s) and all its ticks are used; its notice is sent"
     return f"waiting (status {p.state})"
+
+
+def next_ask(facts: Facts) -> datetime | None:
+    """B04I: when Codex may be asked again while at its limit; None: it isn't."""
+    if not facts.codex_refusals:
+        return None
+    first, last = (datetime.fromisoformat(facts.codex_refusals[i]) for i in (0, -1))
+    long = last - first >= timedelta(hours=REVIEW_LONG_AFTER_HOURS)
+    return last + timedelta(hours=REVIEW_LONG_WAIT_HOURS if long else REVIEW_WAIT_HOURS)
+
+
+def _tries(p: Pull, facts: Facts) -> list[str]:
+    """B04I: the requests about this head that Codex didn't refuse for its limit."""
+    return [at for at in p.asks if at > (facts.codex_refused_at or "")]
+
+
+def _asked_lately(p: Pull, facts: Facts) -> bool:
+    """B04I: asked within the hour and not refused: the answer is still to come."""
+    tries = _tries(p, facts)
+    return bool(tries) and (facts.now is None or facts.now - datetime.fromisoformat(tries[-1]) < timedelta(hours=REVIEW_WAIT_HOURS))
+
+
+def _wants_review(p: Pull) -> bool:
+    """A Claude-built head whose checks passed and that Codex isn't reviewing and hasn't reviewed."""
+    return (p.builder == "claude" and p.state in REVIEW_READY and p.conflict not in CONFLICTS
+            and all(p.checks.get(n) == "pass" for n in REQUIRED_CHECKS) and p.codex in ("none", "failed"))
+
+
+def held(p: Pull, facts: Facts) -> bool:
+    """B04I: Codex was at its limit when this head needed its review. It is parked from that moment and
+    stays so until the head is merged or replaced: another Claude build may be running by the time the
+    review comes, and two unparked ones stop next_action with an error. Nothing here says it is reviewed."""
+    if p.builder != "claude" or p.state not in REVIEW_READY:
+        return False
+    if f"review-held:{p.head}" in p.notices:
+        return True
+    due = next_ask(facts)
+    return (due is not None and facts.now is not None and facts.now < due
+            and _wants_review(p) and not _asked_lately(p, facts))
+
+
+def _ask_again(facts: Facts) -> Step | None:
+    """B04I: at its limit, Codex is asked about one build at a time, the oldest, once it is due."""
+    due = next_ask(facts)
+    if due is None or facts.now is None or facts.now < due or any(_asked_lately(p, facts) for p in facts.pulls):
+        return None
+    waiting = [p for p in facts.pulls if _wants_review(p)]
+    if not waiting:
+        return None
+    p = min(waiting, key=lambda p: p.number)
+    return Step("REQUEST_REVIEW", build=p.build, pr=p.number, head=p.head,
+                reason=f"Codex refused at {facts.codex_refused_at} for its review limit; asked again")
+
+
+def _unreviewed(p: Pull, facts: Facts) -> Step | None:
+    """The step for a head with green checks that Codex hasn't reviewed (B04I: or refused, or failed on)."""
+    if p.codex not in ("none", "failed"):
+        return None
+    if facts.codex_refusals:  # asking is _ask_again's
+        if not held(p, facts):
+            return None
+        return _notice(p, "review-held", "Codex is at its review limit: held, and other builds go on", "HOLD",
+                       text=HOLD_TEXT, level=1)
+    tries = len(_tries(p, facts)) or int(p.asked_since_head and not p.asks)
+    if not tries:
+        return Step("REQUEST_REVIEW", build=p.build, pr=p.number, head=p.head,
+                    reason="checks green; Codex not asked about this head")
+    if p.codex == "none" or facts.now is None or _asked_lately(p, facts):
+        return None
+    if tries == 1:
+        return Step("REQUEST_REVIEW", build=p.build, pr=p.number, head=p.head,
+                    reason="Codex's review failed for no reason it gave; asked once more")
+    return _notice(p, "review-failed", "Codex's review failed twice",
+                   text=f"Codex's review of #{p.number} ({p.build}) failed twice, and not for its usage limit. "
+                        "The build waits. Comment \"@codex review\" there to try again.")
 
 
 def parked(p: Pull, facts: Facts) -> bool:
@@ -790,7 +886,7 @@ def parked(p: Pull, facts: Facts) -> bool:
                 return True  # B04B: it waits on the director, and holds no other build
             return any(f"{k}:{p.head}" in p.notices for k in ("halted", "halt-malformed")) and _auto_tick(p) != "due"
         return p.spec_pr_state == "open" or _waits_for_ladder(p, facts)
-    return p.state in REVIEW_READY and f"ready-to-merge:{p.head}" in p.notices
+    return held(p, facts) or (p.state in REVIEW_READY and f"ready-to-merge:{p.head}" in p.notices)
 
 
 def sync_waits(p: Pull, pulls, facts: Facts) -> bool:
@@ -878,7 +974,8 @@ def failed_run_text(run: Mapping, owner: str) -> str:
 def _failed_run(run: Mapping, facts: Facts) -> Step | None:
     """B04B: a failed automation run is re-run once, then the founder is told, once per run id."""
     head = hashlib.sha1(f"run|{run['id']}".encode()).hexdigest()
-    if run["attempt"] > 1 or run["refused"]:
+    # B04I: an attempt that ended at Claude's usage limit is no failure: it neither uses up the one retry nor is told.
+    if run.get("failures", run["attempt"]) > 1 or run["refused"]:
         if f"run-failed:{head}" in facts.loop_notices:
             return None
         return Step("NOTIFY", mode=run["workflow"], head=head, notice="run-failed", level=2,
@@ -887,6 +984,7 @@ def _failed_run(run: Mapping, facts: Facts) -> Step | None:
     if run["rerun"]:
         return None  # asked for already; GitHub hasn't finished it
     return Step("RERUN", mode=run["workflow"], head=head, notice="run-rerun", run=run["id"], level=1,
+                attempt=run["attempt"],
                 reason=f"{run['title'] or run['workflow']} failed ({run.get('step') or 'unknown step'}); re-run once")
 
 
@@ -955,6 +1053,9 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
             steps.append(step)
         else:
             waits.append(f"#{p.number} {p.build}: {_why_waiting(p, facts)}")
+    again = _ask_again(facts)
+    if again is not None:
+        steps.append(again)
     pulled = {p.build for p in facts.pulls}
     if facts.next_kind in ("START_BUILD", "RESUME_BUILD") and facts.next_id and facts.next_id not in pulled:
         if claude_in_flight:
@@ -963,6 +1064,9 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
             steps.append(Step("DISPATCH", build=facts.next_id, mode="build", reason=facts.next_reason))
     elif facts.next_kind and facts.next_kind not in ("START_BUILD", "RESUME_BUILD"):
         waits.append(f"the ladder: next_action {facts.next_kind} {facts.next_id or ''} {facts.next_reason}".rstrip())
+    # B04I: the late review of a held build came with a P0/P1: its fix goes before any other Claude build.
+    late = [s for s in steps if s.kind == "DISPATCH" and s.pr in by_pr and held(by_pr[s.pr], facts)]
+    steps = late + [s for s in steps if s not in late]
     out: list[Step] = []
     dispatched = merged = False
     # One Claude build building at a time: a CLEAR or a new start takes the lane (Codex P2 on #217).
@@ -973,18 +1077,18 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
         claude_pull = s.pr in by_pr and by_pr[s.pr].builder == "claude"
         who = f"#{s.pr} {s.build}" if s.pr is not None else f"{s.build or s.mode}"
         agent_run = s.kind == "DISPATCH" or (s.kind == "RERUN" and s.mode == "v2-agent-build")
-        if agent_run and _limited(facts):
+        if (agent_run or (s.kind == "RERUN" and s.mode == "v2-director")) and _limited(facts):
             waits.append(f"{who}: waits, Claude is at its usage limit until {facts.claude_until}")
             continue
         if facts.agent_build_active and (agent_run or (s.kind == "CLEAR" and claude_pull)):
             waits.append(f"{who}: {s.kind.lower()} {s.mode or ''} waits on the v2-agent-build run in "
                          "progress or queued".replace("  ", " "))
             continue
-        takes_lane = (s.kind == "CLEAR" and claude_pull) or (
+        takes_lane = (s.kind == "CLEAR" and claude_pull) or s in late or (
             s.kind == "DISPATCH" and s.mode == "build" and s.pr is None and s.build == facts.next_id)
         if takes_lane:
             if lane:
-                waits.append(f"{who}: {s.kind.lower()} waits; another Claude build holds the one Claude lane")
+                waits.append(f"{who}: {s.mode if s in late else s.kind.lower()} waits; another Claude build holds the one Claude lane")
                 continue
             lane = True
         if s.kind == "CLEAR" and s.pr in by_pr and not claude_pull:
@@ -1047,8 +1151,21 @@ def codex_state(bodies: list[str], head: str) -> str:
         review = json.loads(found.group(1)).get("code_review") or {}
         if review.get("commit_sha") != head:
             return "none"
-        return "completed" if review.get("status") == "completed" else "running"
+        # B04I: "failed" was read as running, so B46 waited a night for a review Codex had refused.
+        # Only "completed" is a review: a refused request says has_any_findings without having looked (#251).
+        return {"completed": "completed", "failed": "failed"}.get(review.get("status"), "running")
     return "none"
+
+
+def codex_limit(comments: list[dict]) -> tuple[tuple[str, ...], str | None]:
+    """B04I: (Codex's refusals newer than every review it completed, its newest refusal), from the
+    repository's comments. The limit is the account's, so a refusal on any pull request counts."""
+    mine = [c for c in comments if (c.get("user") or {}).get("login") in CODEX]
+    refused = sorted(c["created_at"] for c in mine
+                     if CODEX_REFUSED.search(c.get("body") or "") and not STATE.search(c.get("body") or ""))
+    done = max((c.get("updated_at") or c["created_at"] for c in mine if (found := STATE.search(c.get("body") or ""))
+                and (json.loads(found.group(1)).get("code_review") or {}).get("status") == "completed"), default="")
+    return tuple(at for at in refused if at > done), refused[-1] if refused else None
 
 
 def check_states(runs: list[dict]) -> dict[str, str]:
@@ -1299,30 +1416,6 @@ def codex_easier(reviews: list[str], comments: list[str], head: str) -> str | No
     return answer
 
 
-def limit_until(text: str | None, now: datetime) -> datetime | None:
-    """B04B: when a vendor's usage limit resets, from its message; LIMIT_WAIT_HOURS from now if
-    it prints no time; None if the text is no usage limit message."""
-    found = LIMIT.search(text or "")
-    if not found:
-        return None
-    text = text[found.start():]
-    epoch = re.match(r"[^\n|]{0,60}\|(\d{10})\b", text)
-    if epoch:
-        return datetime.fromtimestamp(int(epoch.group(1)), UTC)
-    wait = re.search(r"(?:try again|resets?)\D{0,20}in\s+(\d+)\s*(minute|hour|min|h)", text, re.IGNORECASE)
-    if wait:
-        hours = wait.group(2).lower().startswith("h")
-        return now + (timedelta(hours=int(wait.group(1))) if hours else timedelta(minutes=int(wait.group(1))))
-    at = re.search(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*\(?UTC", text, re.IGNORECASE)
-    if at and int(at.group(1)) < 24:
-        hour = int(at.group(1))
-        if at.group(3):
-            hour = hour % 12 + (12 if at.group(3).lower() == "pm" else 0)
-        when = now.astimezone(UTC).replace(hour=hour, minute=int(at.group(2) or 0), second=0, microsecond=0)
-        return when if when > now else when + timedelta(days=1)
-    return now + timedelta(hours=LIMIT_WAIT_HOURS)
-
-
 def vendor_until(log: list[dict], vendor: str) -> str | None:
     """B04B: the newest logged reset time for ``vendor``, or None."""
     return next((e.get("until") for e in reversed(log)
@@ -1331,6 +1424,23 @@ def vendor_until(log: list[dict], vendor: str) -> str | None:
 
 def _rerun_ids(log: list[dict], action: str) -> set[str]:
     return {i for e in log if e.get("action") == action for i in str(e.get("made") or "").split(",")}
+
+
+def model_limit(step: str, text: str, ended: datetime) -> str | None:
+    """B04I: when Claude's usage limit resets, if that is what stopped this attempt: usage_limit.py's
+    line, else (a run from before it, or the director's) the log's own words."""
+    if step not in MODEL_STEPS:
+        return None
+    if marked := MODEL_LIMIT.findall(text):
+        return marked[-1]
+    until = None if MODEL_ERROR.search(text) else limit_until(text, ended)
+    return until.isoformat() if until else None
+
+
+def _failures(repo: str, run: int, attempt: int, ended: datetime, limited: bool) -> int:
+    """B04I: how many of a run's attempts failed for a reason other than Claude's usage limit."""
+    earlier = [run_failure(repo, f"{run}/attempts/{n}") for n in range(1, attempt)]
+    return attempt - limited - sum(bool(model_limit(step, text, ended)) for step, _, text in earlier)
 
 
 def run_failure(repo: str, run: int | str) -> tuple[str, str, str]:
@@ -1354,6 +1464,8 @@ def failed_runs(repo: str, now: datetime, log: list[dict], workflows=RERUN_WORKF
     """B04B: the newest run of each title (workflow, mode and build) in ``workflows`` that ended in
     failure or timed out in the last RERUN_HOURS, and what was already done about it."""
     asked, refused = _rerun_ids(log, "rerun"), _rerun_ids(log, "rerun-refused")
+    waited = vendor_until(log, "claude")
+    reset = datetime.fromisoformat(waited) if waited else None
     out = []
     for workflow in workflows:
         try:
@@ -1369,16 +1481,27 @@ def failed_runs(repo: str, now: datetime, log: list[dict], workflows=RERUN_WORKF
                 continue
             seen.add(title)
             ended = datetime.fromisoformat(r["updated_at"])
-            if r.get("conclusion") not in ("failure", "timed_out") or now - ended > timedelta(hours=RERUN_HOURS):
+            old = now - ended > timedelta(hours=RERUN_HOURS)
+            # B04I: a weekly limit can outlast a day: a run it stopped is remembered until a day after the reset.
+            if r.get("conclusion") not in ("failure", "timed_out") or (
+                    old and not (reset and ended < reset and now - reset < timedelta(hours=RERUN_HOURS))):
                 continue
             step, error, text = run_failure(repo, r["id"])
             if step == CHECKS_STEP:
                 continue
-            until = limit_until(text, ended) if step in MODEL_STEPS else None
+            until, attempt = model_limit(step, text, ended), int(r.get("run_attempt") or 1)
+            if old and not until:
+                continue
+            failures = _failures(repo, r["id"], attempt, ended, bool(until)) if attempt > 1 else int(not until)
+            told = MODEL_ERROR.search(text) if step in MODEL_STEPS else None
+
+            def done(ids: set[str], run=str(r["id"]), n=attempt, again=failures > 1) -> bool:
+                # a line from before B04I has no attempt: it was the first one's
+                return f"{run}.{n}" in ids or (run in ids and (n == 1 or again))
             out.append({"id": str(r["id"]), "workflow": workflow.removesuffix(".yml"), "title": title,
-                        "attempt": int(r.get("run_attempt") or 1), "url": r.get("html_url") or "",
-                        "rerun": str(r["id"]) in asked, "refused": str(r["id"]) in refused,
-                        "step": step, "error": error, "until": until.isoformat() if until else None})
+                        "attempt": attempt, "failures": failures, "url": r.get("html_url") or "",
+                        "rerun": done(asked), "refused": done(refused),
+                        "step": step, "error": told.group(0) if told else error, "until": until})
     return tuple(out)
 
 
@@ -1506,14 +1629,14 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
                if (r.get("user") or {}).get("login") in CODEX and r.get("commit_id") == head] if (
         auto_merge and builder == "claude") else [c["body"] for c in by[(NOTICE_AUTHOR,)]
                                                   if f'"head": "{head}"' in (c.get("body") or "")]
+    asks = tuple(sorted(c["created_at"] for c in comments if c["body"].strip() == "@codex review" and c["created_at"] >= when))
     pull = Pull(
         number=number, build=entry.id, head=head, state=status.get("state"),
         ticks=int(status.get("ticks") or 0), ticks_allowed=_allowed(entry),
         checks=states,
         codex=codex,
         blocking=blocking_threads(counted),
-        asked_since_head=any(c["body"].strip() == "@codex review" and c["created_at"] >= when
-                             for c in comments),
+        asked_since_head=bool(asks), asks=asks,
         notices=notices_in([c["body"] for c in by[(NOTICE_AUTHOR,)]]),
         size=entry.size or "",
         codex_comments=codex_comments_on(inline, head),
@@ -1695,12 +1818,15 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
     who = Facts(halt_open=False, agent_build_active=False, pulls=(), owner=owner, now=now, director=director)
     if for_runner:
         return dataclasses.replace(who, pulls=tuple(pulls))
-    held = frozenset(p.build for p in pulls if parked(p, who))  # B04A: waiting only on a person
-    own = [p for p in pulls if p.builder == "claude" and p.build not in held]  # B05L: Claude's start
+    since = f"{now - timedelta(days=CODEX_LIMIT_DAYS):%Y-%m-%dT%H:%M:%SZ}"
+    refusals, refused_at = codex_limit(_items(repo, f"issues/comments?since={since}&per_page=100"))
+    who = dataclasses.replace(who, codex_refusals=refusals, codex_refused_at=refused_at)  # B04I: parked() reads them
+    waiting = frozenset(p.build for p in pulls if parked(p, who))  # B04A: waiting only on a person, or (B04I) Codex's limit
+    own = [p for p in pulls if p.builder == "claude" and p.build not in waiting]  # B05L: Claude's start
     if not own or any(p.state not in (*REVIEW_READY, "halted") for p in own):
         loop = facts_mod.gather(ladder, repo_dir, repo, owner)
         by_director = mark_directors_clears(loop, repo_dir)
-        nxt = whose_clear(next_action.decide(ladder, loop, datetime.now(UTC), parked=held).as_dict(), by_director)
+        nxt = whose_clear(next_action.decide(ladder, loop, datetime.now(UTC), parked=waiting).as_dict(), by_director)
     owners = Path(repo_dir) / ".github/CODEOWNERS"
     green, base_head, base_run, base_red = base_state(repo)
     log = recent_log(repo, now)
@@ -1712,9 +1838,19 @@ def gather(ladder, repo_dir: Path, repo: str, owner: str, ignore_run: str = "", 
                  auto_merge=auto_merge, codeowners=owners.read_text() if owners.is_file() else None,
                  merged=merged, record_run_active=record_active, now=now,
                  base_green=green, base_head=base_head, base_run=base_run, base_red=base_red, loop_notices=loop_issue_notices(repo),
-                 alerts=_alerts_in(log, now), parked_next=tuple(sorted(held)),
+                 alerts=_alerts_in(log, now), parked_next=tuple(sorted(waiting)),
                  director=director, specs=spec_pulls(repo, open_pulls), claude_until=until, failed_runs=failed,
-                 base_rerun=base_transient(repo, base_head, log) if base_red else None)
+                 base_rerun=base_transient(repo, base_head, log) if base_red else None,
+                 codex_refusals=refusals, codex_refused_at=refused_at)
+
+
+def vendor_waits(facts: Facts) -> list[dict]:
+    """The usage-limit waits to log, once each. B04I: "codex-review" is Codex's GitHub reviews; "codex" is its runner."""
+    out = [{"vendor": "claude", "until": r["until"]} for r in facts.failed_runs if r["until"]]
+    due = next_ask(facts)
+    if due is not None and any(held(p, facts) and p.codex != "completed" for p in facts.pulls):
+        out.append({"vendor": "codex-review", "until": due.isoformat()})
+    return out
 
 
 def mark_directors_clears(loop, repo_dir: Path) -> set[str]:
@@ -1763,7 +1899,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.plan:  # B04A: every ready step, for v2-loop to carry out in order
         print(json.dumps({"steps": [s.as_dict() for s in steps], "none": decide(facts).reason if not steps else "",
                           "answers": founder_answers(facts),
-                          "waits": [{"vendor": "claude", "until": r["until"]} for r in facts.failed_runs if r["until"]]},
+                          "waits": vendor_waits(facts)},
                          indent=2))
         return 0
     print(json.dumps(decide(facts).as_dict(), indent=2))

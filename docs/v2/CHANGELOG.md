@@ -15,6 +15,14 @@ Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report:
 - **Still needed from the founder before it can be used:** the GitHub App, one check that Codex answers it, and, for `auto`, the CODEOWNERS change B04B proposed.
 - **Round 2, on Codex's review:** three P1s fixed. A Codex review that never finishes now reaches the founder after an hour. A redraft must rewrite the spec file the ladder names. The founder's waiting answer to a halt wins over a merged redraft.
 
+## 30 Dec 2026 — B04I: runs that stopped for nothing no longer do
+
+Built by hand (`who: founder`), branch `claude/b04i`, pull request #275. Report: `docs/v2/build/reports/B04I.md`.
+
+- **Codex at its review limit holds one build, not all of them.** On 30 Dec, B46 waited a night for a review Codex had refused, and no other Claude build could go on. Now that build is held with one comment, others go on, and the loop asks again every hour. Nothing is merged without the review.
+- **Claude's usage limit is a wait, not a failure.** The run is started again after the reset. No notice, and it doesn't use up the one retry.
+- **Import order can no longer halt a review-only round.** A script fixes the order alone, in one commit, or changes nothing. B50 halted over this.
+
 ## 30 Dec 2026 — B43A: the screener's test gaps closed; a repeated grid value no longer crashes run_grid
 
 Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `docs/v2/build/reports/B43A.md`.

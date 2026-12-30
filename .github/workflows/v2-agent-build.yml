@@ -548,6 +548,27 @@ jobs:
             [ -z "$review" ] || echo "$BUILD: a review-only round, on the $by's answer ($review)."
           fi
 
+      # B04I: a plain step, not Claude, no token, on a review-only round only. Such a round
+      # may change nothing but the status and the report, so lint that is red only over the
+      # order of imports halted B50 twice. The script commits the order alone, or nothing;
+      # the halt check below then counts from that commit. The session's first push carries it.
+      - name: "Review-only round: put imports in order"
+        id: imports
+        if: steps.sync.outputs.review != ''
+        env:
+          BUILD: ${{ steps.gate.outputs.build }}
+        run: |
+          set -euo pipefail
+          lib=$(mktemp -d "$RUNNER_TEMP/import-order.XXXXXX")
+          for f in branch_ops.py lock.py; do git show "$GITHUB_SHA:v2/tools/loop/$f" > "$lib/$f"; done
+          before=$(python3 -I "$lib/branch_ops.py" import-order --repo . --build "$BUILD" | tail -n 1)
+          if [ -n "$before" ]; then
+            echo "before=$before" >> "$GITHUB_OUTPUT"
+            echo "Imports put in order by script, in commit ${before:0:7}."
+          else
+            echo "No import order to fix by script."
+          fi
+
       # B05U: a plain step, not Claude. Installs a commit-msg hook for the session
       # (core.hooksPath, this checkout only) that keeps a Chronos-Role line the
       # session wrote in the commit's final trailer block. On #146, halt commit
@@ -651,6 +672,8 @@ jobs:
               ${{ steps.sync.outputs.review_by }}'s answer (<letter>)" to the report, commit and push. No code, test
               or other file changes, and no tick is used; a plain step fails the run if
               anything else changed. If anything else needs doing, halt instead.
+              A script has already put the import order right if that was all lint found
+              (its commit, empty: none: ${{ steps.imports.outputs.before }}); your first push carries it.
 
             If the mode is fix-review:
             - The pull request from that branch exists. Check out the existing
@@ -772,7 +795,7 @@ jobs:
           BUILD: ${{ steps.gate.outputs.build }}
           BRANCH: ${{ steps.gate.outputs.branch }}
           REVIEW: ${{ steps.sync.outputs.review }}
-          BEFORE: ${{ steps.sync.outputs.before }}
+          BEFORE: ${{ steps.imports.outputs.before || steps.sync.outputs.before }}
         run: |
           set -euo pipefail
           case "$MODE" in amend-spec | review) echo "No build status written in $MODE mode."; exit 0 ;; esac
@@ -791,6 +814,20 @@ jobs:
             python3 -I "$lib/branch_ops.py" review-round --repo . --build "$BUILD" \
               --before "$BEFORE" --after "origin/$BRANCH"
           fi
+
+      # B04I: a plain step, not Claude, no token. The action keeps the session's words in a
+      # file and prints only "is_error: true", so chain.py couldn't tell a plan limit from a
+      # failure (B22B, 30 Dec). One marker line, never the file's text. The script is read from
+      # the commit this workflow runs at, not from the build branch.
+      - name: Say why Build failed
+        if: always() && steps.build.outcome == 'failure'
+        env:
+          EXECUTION_FILE: ${{ steps.build.outputs.execution_file }}
+        run: |
+          set -euo pipefail
+          lib=$(mktemp -d "$RUNNER_TEMP/why-failed.XXXXXX")
+          git show "$GITHUB_SHA:v2/tools/loop/usage_limit.py" > "$lib/usage_limit.py"
+          python3 -I "$lib/usage_limit.py" "${EXECUTION_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
 
       # Plain shell, not Claude. The only step with the trigger token: it marks
       # the pull request ready and asks Codex, and only after every check passed.
