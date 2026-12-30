@@ -680,6 +680,7 @@ def test_an_answer_that_lands_while_the_option_is_added_is_never_replaced(clone,
     went, hands = resumed(clone, halt)
     assert went is False and not any("chronos-director:answer" in body for _, body in hands.comments)
     assert len(hands.comments) == 1 and "/answer a" in hands.comments[0][1] and f"@{OWNER}" in hands.comments[0][1], "asked to send it again"
+    assert f"halted:{tip_of(clone)}" in chain.notices_in([hands.comments[0][1]]), "the founder's from here: the director's lane skips it"
 
 
 # --- opening it -----------------------------------------------------------------------------------------------------------------

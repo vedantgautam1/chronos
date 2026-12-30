@@ -438,9 +438,20 @@ def founders_spec(repo: Path, build: str) -> bool:
     return any(a and not a.endswith("[bot]") for a in out)
 
 
-def resume(repo: Path, build: str, halt: str, spec_pr: int, hands, *, session: str, remote: str) -> bool:
+def _founders_letter(repo: Path, build: str, head: str, comments: list[dict], owner: str) -> str | None:
+    """The founder's answer to the halt at ``head`` by the chain's own rule, whether or not v2-loop has applied it yet."""
+    status = json.loads(director._show(repo, f"{head}:{BUILD_DOCS}/status/{build}.json") or "{}")
+    when = datetime.fromtimestamp(int(branch_ops._git(repo, "show", "-s", "--format=%ct", head).stdout), UTC)
+    return chain._founder_answer(chain.Pull(
+        number=0, build=build, head=head, state=status.get("state"), ticks=0, ticks_allowed=0, checks={}, codex="none", blocking=0,
+        asked_since_head=False, notices=frozenset(), options=tuple(status.get("halt_options") or ()), answers=chain.replies(comments),
+        head_date=when.strftime("%Y-%m-%dT%H:%M:%SZ"), alerted_at=chain.director_marks(comments, head)[1]), owner)[1]
+
+
+def resume(repo: Path, build: str, halt: str, spec_pr: int, hands, *, session: str, remote: str, owner: str = director.FOUNDER) -> bool:
     """A redraft merged: answer its build's halt as the director, so v2-loop clears it by its own rules (one build in
-    flight per builder). False when the halt moved on: someone else answered it."""
+    flight per builder). False when the halt moved on, or the founder answered it: then nothing is written, and theirs
+    stands (Codex P1 on #246)."""
     branch = f"claude/{build.lower()}"
     levels._git(repo, "fetch", "-q", "origin", f"+refs/heads/{branch}:refs/remotes/origin/{branch}")
     tip = levels._git(repo, "rev-parse", f"origin/{branch}").stdout.strip()
@@ -448,11 +459,24 @@ def resume(repo: Path, build: str, halt: str, spec_pr: int, hands, *, session: s
     options = branch_ops.lettered(status.get("halt_options"))
     if status.get("state") != "halted" or (CARRY_ON not in options and tip != halt):
         return False
+    pulls = json.loads(chain._gh("api", f"repos/{hands.repo}/pulls?state=open&head={hands.repo.split('/')[0]}:{branch}"))
+    if not pulls:
+        return False
+    number = pulls[0]["number"]
+
+    def answered(head: str) -> str | None:
+        return _founders_letter(repo, build, head, chain._items(hands.repo, f"issues/{number}/comments?per_page=100"), owner)
+    if answered(tip):
+        return False
     at = options.index(CARRY_ON) if CARRY_ON in options else min(len(options), director.MAX_OPTIONS - 1)
     letter = chr(ord("a") + at)
     if CARRY_ON not in options:
         tip = director.rewrite_option(repo, build, head=tip, letter=letter, option=CARRY_ON, session=session, push_remote=remote)
-    number = json.loads(chain._gh("api", f"repos/{hands.repo}/pulls?state=open&head={hands.repo.split('/')[0]}:{branch}"))[0]["number"]
+    late = answered(tip) or answered(halt)
+    if late:  # it landed while the option was added, and the new head makes it too old for v2-loop
+        hands.comment(number, f"@{owner} Your answer ({late}) for {build} came while an option was being added, so the loop can't use it. "
+                      f"It hasn't been replaced. Please send it again: /answer {late}\n\n{chain.marker('halted', tip)}")  # the director leaves it
+        return False
     hands.comment(number, f"The director answered ({letter}): its instructions were rewritten in #{spec_pr}, which is merged.\n\n"
                   f"A level 2 decision (V2-D57), not the founder's.\n\n<!-- chronos-director:answer:{letter}:{tip} -->")
     hands.run_workflow("v2-loop.yml")
@@ -559,10 +583,10 @@ def plan(args, hands) -> dict | None:
             continue
         if not json.loads(chain._gh("api", f"repos/{args.github_repo}/pulls/{e['pr']}")).get("merged_at"):
             continue
-        went = resume(repo, e["build"], e["halt"], e["pr"], hands, session=args.session, remote=args.remote)
+        went = resume(repo, e["build"], e["halt"], e["pr"], hands, session=args.session, remote=args.remote, owner=args.owner)
         hands.log({"actor": "drafter", "action": "redraft-answered", "item": f"{e['build']} #{e['pr']}", "build": e["build"], "level": 2,
                    "made": e["pr"], "undo": "set the status back to halted",
-                   "reasons": ["the halt is answered with the rewritten spec" if went else "the halt had already moved on"]})
+                   "reasons": ["the halt is answered with the rewritten spec" if went else "the founder answered the halt, or it had moved on: left alone"]})
     if faults:
         raise director.DirectorError("not carried out: " + "; ".join(faults))
     statuses = read_statuses(ladder, repo, args.github_repo, log)
