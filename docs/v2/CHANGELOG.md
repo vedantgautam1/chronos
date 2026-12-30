@@ -4,6 +4,14 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B04I: runs that stopped for nothing no longer do
+
+Built by hand (`who: founder`), branch `claude/b04i`, pull request #275. Report: `docs/v2/build/reports/B04I.md`.
+
+- **Codex at its review limit holds one build, not all of them.** On 30 Dec, B46 waited a night for a review Codex had refused, and no other Claude build could go on. Now that build is held with one comment, others go on, and the loop asks again every hour. Nothing is merged without the review.
+- **Claude's usage limit is a wait, not a failure.** The run is started again after the reset. No notice, and it doesn't use up the one retry.
+- **Import order can no longer halt a review-only round.** A script fixes the order alone, in one commit, or changes nothing. B50 halted over this.
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
