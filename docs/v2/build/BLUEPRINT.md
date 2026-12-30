@@ -652,6 +652,7 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 | B34 | Collector frame: schedule, raw files and hashes, gap rows, alerts | M | Sonnet | loop | B32 |
 | B35 | Kraken trade recorder (V2-D26) | M | Sonnet | loop | B34 |
 | B36 | Kraken bulk trade files; side check against the recorder | M | Sonnet | you+ (one real file from you) | B35 |
+| B37A | Headline recorder on the VPS: a short list of RSS feeds, each headline stored with the time we first saw it, its own user, no GitHub token (V2-D61) | M | Opus | you+ (by hand, on the VPS; before phase 3, V2-D61; added 30 Dec) | B04C |
 | B37 | News catalog import (AGPL licence), headline recorder | M | Sonnet | loop | B34 |
 | B38 | GDELT collector | S | Haiku | loop | B34 |
 | B39 | Grok/X collector, both scorers logged | M | Sonnet | you+ (API keys) | B33, B37 |
