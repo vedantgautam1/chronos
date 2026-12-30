@@ -186,6 +186,7 @@ MODEL_LIMIT = re.compile(r"chronos-usage-limit until=(\d{4}-\d\d-\d\dT\d\d:\d\d:
 MODEL_ERROR = re.compile(r"chronos-model-error status=(?:\d+|none) reason=[a-z_-]+")
 CODEX_REFUSED = re.compile(r"usage limits for code reviews", re.IGNORECASE)  # B04I: as posted on #246, #251, #263
 CODEX_LIMIT_DAYS = 8               # how far back a refusal is read: longer than a weekly limit
+LOG_DAYS = 10                      # a wait is read from the log until a day after its reset (Codex P1 on #275)
 REVIEW_WAIT_HOURS = 1              # Codex gives no reset time: ask again this long after a refusal
 REVIEW_LONG_AFTER_HOURS, REVIEW_LONG_WAIT_HOURS = 6, 3  # refused for six hours: every three
 HOLD_TEXT = ("Codex is at its review limit. This build waits for its review; other builds go on. "
@@ -1762,7 +1763,7 @@ def loop_issue_notices(repo: str) -> frozenset[str]:
     return notices_in([c["body"] for c in comments if c["user"]["login"] == NOTICE_AUTHOR])
 
 
-def recent_log(repo: str, now: datetime, hours: int = 48) -> list[dict]:
+def recent_log(repo: str, now: datetime, hours: int = LOG_DAYS * 24) -> list[dict]:
     """The decision log on ``chronos-log`` (this month's file, and last month's when ``hours``
     reaches into it), oldest first. No branch or no file yet: none."""
     months = {f"{now:%Y-%m}", f"{now - timedelta(hours=hours):%Y-%m}"}
