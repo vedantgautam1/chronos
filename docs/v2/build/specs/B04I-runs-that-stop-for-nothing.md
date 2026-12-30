@@ -44,6 +44,11 @@ adds_dependencies: []
 - The action does save the full output, also when the session fails, to `$RUNNER_TEMP/claude-execution-output.json`, and sets `execution_file` [Certain — read, claude-code-action `v1`, 30 Dec].
 - Even when a limit is recognised, a second attempt that hits it is reported as failed: `_failed_run` looks only at the attempt number.
 
+**Two builds counted as in flight stopped every run of the loop** [Certain — the runs and B50's commits, 30 Dec; added the same day on the founder's instruction].
+- From about 18:45 UTC every `v2-loop` run failed in "Decide": "one active loop build at a time, and B46, B50 are all active".
+- B50 (#252) was parked as `ready-to-merge`. The Codex runner's CHANGELOG sync gave it a new head, 5b16b42. The marker names the exact head, so B50 was no longer parked. About then B46's halt was cleared to `building`.
+- After #252 merged at 19:20 the runs still failed: a merged build counts as in flight until its record lands.
+
 ## Read first
 
 - `branch_ops.py`: `review_resume`, `review_round_problems`, the sync's own commit. `v2-agent-build.yml`: "Bring the branch up to date" (`before`), "Build", "Check the halt's options".
@@ -82,13 +87,20 @@ adds_dependencies: []
    - `failed_runs` reads the marker first. A limited run holds every Claude dispatch until the reset, as B04B does for a limit it can see. It is then run again. It sends no `run-failed` notice, and its attempt doesn't count as the one retry.
    - `RERUN` logs `<run id>.<attempt>`, so each limited attempt can be re-run once. Old log lines with a plain id still count.
    - The director and the drafter already read the session's own error text, and don't change.
+4. **Two builds in flight never stop the loop.** All in `chain.py`. `next_action.py` still refuses two in flight, as its tests say; `chain.py` stops handing it that state.
+   - **A finished build that is only synced stays parked.** Its earlier heads count for the `ready-to-merge` and `review-held` markers if every step since was a merge of a commit on `v2-build` that differs from git's own merge in nothing but the CHANGELOG. Any other commit is new work, and it isn't parked.
+   - The new head still needs green checks, Codex's review of that head, and everything else a merge needs today. If a check turns red or the review has an open P0 or P1, the fix takes the Claude lane, so it waits for a build in progress.
+   - **A merged build waiting for its record is not in flight,** and not done for the builds that need it.
+   - **Two in flight all the same:** the loop goes on with one, a build in progress before a finished one, then the ladder's order. The others get no Claude run, no halted build is cleared and no new build starts. The founder is told once for each pair, on the `chronos-loop` issue: which goes on, which waits and why.
+   - Never two Claude builds started at once.
 
 ## Steps
 
 1. `test_codex_limit.py` (red), Deliver 1 → green.
 2. `test_usage_limit.py` (red), Deliver 3 → green.
 3. `test_import_order_round.py` (red), Deliver 2 → green.
-4. HANDBOOK, the whole of `v2/tests/tools/`, report, CHANGELOG, status `needs_review`.
+4. `test_codex_limit.py` (red), Deliver 4 → green.
+5. HANDBOOK, the whole of `v2/tests/tools/`, report, CHANGELOG, status `needs_review`.
 
 ## Known answers and checks
 
@@ -101,9 +113,14 @@ adds_dependencies: []
 - **B22B replayed:** three limited runs, one on its second attempt, give no notice and no dispatch before the reset, then one `RERUN` for the newest. A run that fails for another reason after a limited attempt still gets its one retry, then its notice.
 - The output file's text never reaches the log: a made-up secret in it isn't in the step's output.
 - **B50 replayed:** two test files with imports out of order: one commit, lint green, and `review_round_problems` from the new `before` is empty. No commit for each of: a second lint error; a file the branch didn't touch; an existing test file not in `may_modify_tests`; a sort that changes code other than imports.
+- **30 Dec, 18:45 replayed** through `gather`: B46 `building`, B50 synced from c6ce2da to 5b16b42: no error, B46 goes on, B50's new head is sent for review. B50 merged with no record: no error, B46 goes on. With no other build in flight, the next one starts while the record is on its way.
+- **Two really in flight,** with an answered halt beside them: one dispatch, for the right one; no `CLEAR`, no start; one notice, and none on the next run. The waiting one's red check gets no fix run, whichever pull request is older.
+- **What is a sync,** in a real git repository: a merge of `v2-build` that settles only the CHANGELOG is. The same merge with a code change in it, a plain commit, and a merge of a branch `v2-build` doesn't have are not.
 - The two changed workflows run through `actionlint` and `shellcheck`, as B05F did.
 
 **Existing tests this breaks: none expected.** With `codex_state` returning `failed` and the new read in `gather` tried on a copy, all 1,063 of the loop's tests passed [Certain — run, 30 Dec]; the rest is read, not run [Likely]. The nearest are `test_director.py` (the re-run tests and `RERUN_WORKFLOWS`), `test_halt_answers.py` (`test_the_workflow_hands_the_session_the_signal_and_enforces_it` needs `steps.sync.outputs.before` to stay in the halt check step), `test_facts_automation_checks.py` (job names), and `test_nothing_waits.py` (parking and the lane). The first step runs them all before any code is written.
+
+**Size.** Deliver 4 takes the build past size M's line caps: about 402 lines of code (cap 400) and 667 of tests (cap 600). It stays in this build because the loop was down. It adds no file.
 
 ## Not in this build
 
@@ -111,7 +128,7 @@ Items 1 and 2 (B04H and B04L). Item 4, the stale merge record (B04J). Reading th
 
 ## Halt if
 
-- An existing test would have to change.
+- An existing test would have to change, `next_action.py`'s refusal of two in flight included.
 - Codex's refusal can't be told from a review by its account and text.
 - A held build would have to be merged, or called reviewed, to get out of a wait.
 - `execution_file` is empty or missing on a real failed run. Report what the step sees.
