@@ -12,12 +12,13 @@ touches:
   - v2/src/chronos2/core/protected.py
   - v2/config/protected/edge_check.yaml
   - v2/tests/moirai/edge/**
-  - v2/tests/core/test_protected_edge.py
-  - v2/tests/mnemosyne/test_looks_with_configs.py
   - docs/v2/COMPONENTS.md
   - v2/src/chronos2/costs/stress.py                     # V2-D58: the adverse run charges max(observed, adverse)
-  - v2/tests/costs/test_stress_floor.py                 # new: V2-D58's known answers
-may_modify_tests: []
+  - v2/tests/mnemosyne/test_looks.py                    # B46's; only as "Existing tests this build edits" says
+  - v2/tests/oceanus/test_sealed_look_door.py           # B46's; the same
+may_modify_tests:
+  - v2/tests/mnemosyne/test_looks.py
+  - v2/tests/oceanus/test_sealed_look_door.py
 ```
 
 # B47 — Edge check I: the decision core
@@ -29,6 +30,14 @@ may_modify_tests: []
 - *C6's bar: p ≤ 0.5/H_k at the k-th sealed look.*
 
 *Four keys are added to the protected file. C4 and C6's rules, the outcome record, the decision table (baseline and rows 9b–9e, 10, 11, 11b–11d, 20b–20d) and the known answers for the bar change with them. Source: `docs/v2/research/pass-marks/O28-options.md`, with the simulation that chose it on fake data, under criteria fixed before the run.*
+
+*Amended 30 Dec 2026, after reading this spec against the real code (B43 merged; B46 and B45 on their branches). No pass mark, known answer or verdict changes. Four things would have halted the builder:*
+- *B46's tests take looks under made-up config hashes, which this build's foreign key refuses. Two test files are now editable, narrowly.*
+- *The file list came to at least 17 against M's cap of 14. It is now exactly 14 ("Files").*
+- *Several choices were open: where the run gets its connection and strategy, what the config holds, how a stored trade is stressed. They are fixed in "Fixed against the code".*
+- *The old size halt is replaced by the file cap (V2-D54).*
+
+*The P-28 halt below is unchanged, and it applies today: the rerun was made on 30 Dec and option B failed its criteria (`docs/v2/research/pass-marks/timing-rerun-results.md`). This build halts until the founder decides.*
 
 ## Why
 The edge check is the centre of Chronos: the one place that says "this strategy has shown an edge" or "it hasn't". Three things make such a verdict worth something, and this build is those three. **The rules are frozen before the result is seen** (choosing the test after the result raised false passes of a useless idea from 0.24% to 12.6%, BUILD_NOTES §2). **The decision is a plain table that code applies**, never a judgement (hard rule 1). **Every number the table needs is gathered by code that can be checked on its own.** This build writes the whole decision table, for all six criteria, and gathers the evidence for the first three. B48 gathers the other three.
@@ -76,7 +85,7 @@ The edge check is the centre of Chronos: the one place that says "this strategy 
 
 **The idea's bar (V2-D64).** Each idea (hypothesis) has a place `t` and `R`, the number of earlier ideas that had passed when it entered (B43's `idea_sequence`, fixed before any result). Its bar is **reshaped LOND** (Zrnic, Ramdas and Jordan 2021, Theorem 4b, which holds under any dependence between ideas):
 - `bar_t = lond.alpha × γ_t × max(R, 1) / H_t`, with `H_t = 1 + 1/2 + … + 1/t` and γ as in the protected file's note.
-- `idea_bar(t, R, edge)` in `moirai/edge/lond.py` computes it, pure, with γ normalised by `math.fsum` over the first `lond.gamma_terms` terms.
+- `idea_bar(t, R, edge)` in `moirai/edge/decide.py` computes it, pure, with γ normalised by `math.fsum` over the first `lond.gamma_terms` terms.
 - The idea's p-value is `p_idea = min(1, N × null_p)`, where `N` = `search_n(hypothesis)` after the neighbourhood is complete (B48): the idea's **actual** number of variants, every SEARCH trial counted. This is Bonferroni inside the idea, because the best variant is picked after seeing all of them.
 - **The null's draw cap** for the idea: `cap = max(null_min_draws, ceil(null_stop_hits × N / bar_t))`. A run is complete when it stopped on its hits (B45) or made `cap` draws. An early stop always gives `p_idea > bar_t`: then (1 + 10)/(1 + B) with B ≤ cap exceeds `bar_t / N`.
 
@@ -112,21 +121,69 @@ An idea that never gets a verdict with C4 judged never counts as passed (p = 1),
 
 Warnings (subperiods, trade count, capacity, fragmentation) are carried in the verdict record and can never change it.
 
-**Frozen configuration.** An `EdgeConfig` holds: hypothesis id, candidate trial id, the research window (**equal to the candidate trial's window**: nothing else is accepted), `target_sharpe_annual` (from `hypothesis_target`), the venue, the null's draw count, the null's seed (**derived** from the hash of all the other fields, never chosen), `look_end` (the end of the sealed look this candidate would get; at most the moment of freezing and after the seal date), the code coordinate, and the content hash of both protected files. `freeze()` stores it in an append-only table and returns its hash.
+**Frozen configuration.** An `EdgeConfig` holds: hypothesis id, candidate trial id, the research window (**equal to the candidate trial's window**: nothing else is accepted), `target_sharpe_annual` (from `hypothesis_target`), the venue and the candidate's other run inputs, the null's seed (**derived** from the hash of all the other fields, never chosen), `look_end` (the end of the sealed look this candidate would get; at most the moment of freezing and after the seal date), the code coordinate, and the content hash of both protected files. `freeze()` stores it in an append-only table and returns its hash.
 - **One config per candidate:** a unique constraint on (hypothesis id, candidate trial id) refuses a second freeze for the same candidate (red team F9: otherwise seeds, windows and targets could be shopped).
+- **The null's draw count isn't a field.** Its cap depends on N, which can still rise after freezing (B48). What is frozen is the rule: `null_min_draws` and `null_stop_hits`, through the protected file's hash.
 - `run_edge_check(config_hash)` is the only way to run, and it takes nothing but the hash. A verdict row has a foreign key to its config row. If the protected files' hash at run time differs from the frozen one, the run is refused.
 - **The look belongs to the config:** this build's migration adds the foreign key from B46's `sealed_look.edge_config_hash` to `edge_config`, and a trigger that refuses a look unless that config has a `pre_look` verdict of `PENDING_SEALED_LOOK` (red team F5).
+
+## Fixed against the code (30 Dec 2026)
+
+**Where a run gets its connection, data and strategy.** `EdgeSession(conn, root, strategies)` is a frozen dataclass with exactly those three fields: a `chronos_app` connection, the bar store's folder, and a mapping from strategy name to `ScreeningStrategy`. `run_edge_check(config_hash)` is its method. No threshold, seed, window or cost can be passed in.
+- `run_edge_check` loads both protected files itself and calls the private `_run(config_hash, edge, validation)`. Tests that need an active neighbourhood rule call `_run` with `dataclasses.replace(load_edge(), neighbourhood_rule="test_rule")`. A test scans `v2/src/`: nothing but `run_edge_check` calls `_run`.
+- `load_edge()` refuses `test_rule` in a file. Each verdict's evidence names the rule used.
+
+**What `freeze` takes and checks.** `freeze(conn, candidate_trial_id, inputs, look_end, *, edge, validation, code_coordinate=None)`. `inputs` is `RunInputs(series, venue, cost_inputs, capital, notional)`: the candidate's own run inputs, because a trial stores only their hashes. The hypothesis and the window come from the trial. It refuses, storing nothing, unless:
+- the candidate is a **completed SEARCH** trial with a stored, non-partial result;
+- `cost_inputs.stress` is `"x1"`, and the hash of venue, costs, notional and capital, computed as `screen/run.py`'s `_prepare` does, equals the trial's `cost_config_hash`;
+- the hash of the series and the footprint's snapshots, computed the same way, equals the trial's `dataset_hash`;
+- `look_end` is a whole number of bars after the seal date, and not later than now.
+
+`asset` is `seal_asset(series.instrument_id)`. The look's `series_key` is `None` in this build: only looks at an asset's own prices. The payload keeps every input as text, so `load_frozen` rebuilds them exactly. The seed is `int(h[:15], 16)`, where `h` is the content hash of all the other fields.
+
+**Stressing a stored trade.** B16's `stress` needs a `CostBreakdown`; a stored `Trade` has the seven costs but not the exposure the adverse run needs. `gather.py` rebuilds it: the seven costs, plus exposure = `contracts × notional × hours`. `notional` is the config's (a screening unit is the fixed notional, B43). `hours` is the number of hour marks in `[entry_at, exit_at)`, counted as `screen/reprice.py`'s `funding_path` does.
+- **Known answer:** for a trade priced by `price_screen_trade` with funding, stressing the rebuilt breakdown in each of the three modes gives the same costs as `price_screen_trade` run with that `stress`, to 1e-9.
+
+**The 2× return series**, used by B48's sealed p-value and B49: `x2_bar_returns(result, capital, validation)` in `gather.py`. It takes the stored 1× per-bar returns and subtracts each trade's extra friction, `(multiplier − 1) × its five frictions`, divided by capital.
+- The entry side (`entry_side_costs`, B43) goes on the bar holding `entry_at`. The rest goes on the bar holding `exit_at`, or on the last bar if `exit_at` is the calendar's end. A stop filled inside a bar is stored with that bar's end as its exit time, so its exit cost lands one bar late; the total is unaffected.
+- **Known answer:** `sum(x2) × capital` equals the sum of `net_x2` over the trades, relative 1e-9.
+
+**Values that aren't numbers.** A NaN never passes: it fails its criterion. With `N > 1`, a V of zero or NaN is **unavailable**. `sealed_p` is 1 when the block has fewer than two bars or `sd` is 0. A candidate with no trades has nets of 0, so C3 fails.
+
+**The protected-file reader.** `neighbourhood_rule: null` needs a value today's reader refuses. Only `load_edge` accepts `null`, and only for that key. Test: a `null` anywhere in `validation.yaml` still raises, including inside `adverse_funding_hourly_rate`.
+
+**The outcome.** `store_verdict(conn, config_hash, stage, verdict, evidence)` writes the verdict and, when due, the idea's outcome, in one transaction. "Already decided" means the idea has an outcome whose `config_hash` isn't this config's, so an idea that was closed (`NULL`) counts too. In this build C4 is never judged in a real run, so the outcome's known answers call `store_verdict` with a hand-made verdict and evidence.
+
+**The look trigger.** B46's row 0 expects `23502` for a look with no config hash. A `BEFORE` trigger runs before the `NOT NULL` check, so the new trigger lets a `NULL` hash through and the column refuses it.
+
+**The look-ahead report.** Use B44's `has_passing_report` as merged. Tests store a passing report through B44's own storing function, never by patching.
+
+**Files, exactly 14:**
+- code: `0006_edge_check.sql`, `core/protected.py`, `edge_check.yaml`, `costs/stress.py`, and in `moirai/edge/`: `config.py`, `decide.py`, `gather.py`, `run.py`;
+- `COMPONENTS.md`;
+- tests, in `v2/tests/moirai/edge/`: `conftest.py` (the database fixtures, loaded as `tests/screen/conftest.py` does), `test_edge_rules.py` (pure: the table, the bar, C1–C3, V2-D58's floor, the loader) and `test_edge_run.py` (the store);
+- the two B46 test files.
+
+`decide.py` holds `Evidence`, the six criterion functions, `idea_bar`, the cap and `decide`. All are pure. As in B45's `moirai/null/`, no `__init__.py` is needed.
+
+**Existing tests this build edits.** In `test_looks.py` and `test_sealed_look_door.py`, only the setup may change:
+- **The config.** Each look goes through a stored `edge_config` row with a stored `PENDING_SEALED_LOOK` verdict. The rows are written by this build's private storing function, not `freeze`, because some of these looks end in 2027. Each config gets its own candidate trial (a new `seed`), because a candidate may have only one config.
+- **The candidates.** A candidate that was a VERIFICATION trial becomes a SEARCH one. Every VERIFICATION trial gets a SEARCH trial of the same hypothesis, strategy and parameters filed first, and the hypotheses with no grid get one no other hypothesis shares: B48 will refuse a VERIFICATION trial without its SEARCH trial.
+- **What may not change:** a test's name, an asserted value, an expected error code, or the number of tests. Rows 7 and 8 also assert the message, so they still prove B46's own rule refused and not the new trigger.
+- New tests may be added at the end of `test_looks.py`.
+
+**B48 rewrites the run,** and can't edit this build's tests. So a test here that calls `run_edge_check` uses a candidate that stops at C1, or one with no trades, and asserts the verdict and C1–C3 only, never that C4–C6 are empty.
 
 ## Deliver
 1. `v2/config/protected/edge_check.yaml` with exactly the keys in the table, and `load_edge()` in `core/protected.py` (frozen object + content hash; an unknown key raises).
 2. `0006_edge_check.sql`: `mnemosyne.hypothesis_target`; `mnemosyne.edge_config` (`config_hash` primary key, `hypothesis_id`, `candidate_trial_id` unique together, `payload jsonb`, `created_at`) and `mnemosyne.edge_verdict` (`config_hash` foreign key, `stage` in `pre_look|final`, `verdict`, `criteria jsonb`, `evidence jsonb`, `warnings jsonb`, `created_at`); both append-only, hashed and journaled with B09's machinery.
-3. `moirai/edge/config.py` (`EdgeConfig`, `freeze`, `load_frozen`), `evidence.py` (`Evidence`: a frozen record of plain numbers, one group per criterion, each group optional), `criteria.py` (one pure function per criterion returning `pass | fail | unavailable` and a one-line reason), `decide.py` (`decide(evidence, edge, validation) -> Verdict`, pure, no I/O).
-4. `moirai/edge/gather.py`: `gather_c1`, `gather_c2`, `gather_c3` from the store and the cost model. `moirai/edge/run.py`: `run_edge_check(config_hash)`, which gathers C1–C3, leaves C4–C6 empty (so every real run ends `INCOMPLETE` until B48), decides, and stores the verdict.
-5. **V2-D58 in `costs/stress.py`:** in mode `adverse_funding`, a trade's funding becomes `max(observed funding, adverse charge)`, where the adverse charge is computed as now (never below zero, charged whatever the side). No funding (MBT): unchanged, the 1× breakdown. `FundingLevelNotSet`: unchanged. `test_costs.py`'s `test_adverse` keeps passing unmodified: its trades' observed funding (+0.15 long, −0.15 short) is below the 0.60 adverse charge. New tests in `v2/tests/costs/test_stress_floor.py`.
+3. `moirai/edge/config.py` (`RunInputs`, `EdgeConfig`, `freeze`, `load_frozen`). `moirai/edge/decide.py`, pure, no I/O: `Evidence` (a frozen record of plain numbers, one group per criterion, each group optional), one function per criterion returning `pass | fail | unavailable` and a one-line reason, `idea_bar`, the cap, and `decide(evidence, edge, validation) -> Verdict`.
+4. `moirai/edge/gather.py`: `gather_c1`, `gather_c2`, `gather_c3` from the store and the cost model, the rebuilt breakdown and `x2_bar_returns`. `moirai/edge/run.py`: `EdgeSession`, `store_verdict` and `run_edge_check(config_hash)`, which gathers C1–C3, leaves C4–C6 empty (so every real run ends `INCOMPLETE` until B48), decides, and stores the verdict.
+5. **V2-D58 in `costs/stress.py`:** in mode `adverse_funding`, a trade's funding becomes `max(observed funding, adverse charge)`, where the adverse charge is computed as now (never below zero, charged whatever the side). No funding (MBT): unchanged, the 1× breakdown. `FundingLevelNotSet`: unchanged. `test_costs.py`'s `test_adverse` keeps passing unmodified: its trades' observed funding (+0.15 long, −0.15 short) is below the 0.60 adverse charge. New tests in `test_edge_rules.py`.
 6. Tests.
 
 ## Steps
-1. The decision table and the known answers below, as tests (red). 2. Protected file and loader. 3. Migration; `config.py`. 4. `criteria.py`, `decide.py` → the table is green. 5. `gather.py`, `run.py`. 6. Report.
+1. The decision table and the known answers below, as tests (red). 2. Protected file and loader. 3. Migration; `config.py`; the two B46 test files' setup → B46's tests green again. 4. `decide.py` → the table is green. 5. `gather.py`, `run.py`. 6. Report.
 
 ## Known answers and checks
 
@@ -183,8 +240,8 @@ Rows 4, 6, 7, 9, 9b, 12, 20, 20b and 21 are the "one fixture that only this crit
 
 **C2 numbers** [Certain — run on v1's functions and v1's committed fixture, 16 Nov]. With `sr_hat = 0.0024061391952578497`, `T = 4344`, `skew = 0.7203182819604969`, `kurt = 16.842229132109118`, `V = 8.659587301602424e-05`: `dsr` at `N = 280` is `0.05423064441493044`; at `N = 1` it is `0.563048882547666`; both to 1e-12. Both are below 0.95: the laundering pair fails either way, and the honest count is what makes it fail badly.
 - **N = 1:** with N = 1, `dsr(...)` gives `0.563048882547666` (PSR against zero) whatever positive V is passed; the code never passes V = 0. A test asserts that calling B06's `dsr` with V = 0 and N = 1 gives NaN, so nobody "simplifies" back to it.
-- **`V` from the store:** a hypothesis with five trials: three SEARCH with complete returns, one SEARCH stored as partial, one VERIFICATION. `N == 4`, and only 3 of 4 have returns (75% < 90%) → C2 **unavailable**. Add a fourth complete SEARCH trial (N = 5, 4 of 5 = 80%) → still unavailable. With 9 of 10 complete → available, and `V` equals `numpy.var` (`ddof=1`) of the nine complete SEARCH trials' Sharpes; the test also asserts it differs from the `ddof=0` value and from the value with the VERIFICATION trial included.
-- **Honest N end to end, the laundering pair** [Certain — run, 17 Nov]. A hypothesis with a 280-point grid. The candidate is T-e's returns (B20). The other 279 trials are built so their Sharpes are known exactly: `u` = 279 standard normals from `numpy.random.default_rng(47001)`; trial i's Sharpe is `a × u_i` with `a = 0.00993506709770173` (the positive root that makes the variance of all 280 Sharpes equal T-e's V); its returns are `a × u_i + z`, where `z` is 4,344 standard normals from `default_rng(47002)` rescaled to mean 0 and standard deviation 1 (`ddof=1`), so its `per_bar_sharpe` is `a × u_i` to 1e-15. Then: `N == 280`, `V == 8.659587301602424e-05` (relative 1e-12), C2's DSR `== 0.05423064441493044` (1e-12), C2 **fails**, and the stored verdict (C4–C6 still empty in this build) is `FAIL`.
+- **`V` from the store:** a hypothesis with five trials: three SEARCH with complete returns, one SEARCH stored as partial, one VERIFICATION (a re-run of one of the SEARCH points). `N == 4`, and only 3 of 4 have returns (75% < 90%) → C2 **unavailable**. Add a fourth complete SEARCH trial (N = 5, 4 of 5 = 80%) → still unavailable. With 9 of 10 complete → available, and `V` equals `numpy.var` (`ddof=1`) of the nine complete SEARCH trials' Sharpes; the test also asserts it differs from the `ddof=0` value and from the value with the VERIFICATION trial included.
+- **Honest N end to end, the laundering pair** [Certain — run, 17 Nov]. A hypothesis with a 280-point grid. The candidate is T-e's returns (B20). The other 279 trials are built so their Sharpes are known exactly: `u` = 279 standard normals from `numpy.random.default_rng(47001)`; trial i's Sharpe is `a × u_i` with `a = 0.00993506709770173` (the positive root that makes the variance of all 280 Sharpes equal T-e's V); its returns are `a × u_i + z`, where `z` is 4,344 standard normals from `default_rng(47002)` rescaled to mean 0 and standard deviation 1 (`ddof=1`), so its `per_bar_sharpe` is `a × u_i` to 1e-15. All 280 trials share one **daily** calendar, `[2014-05-10, 2026-04-01)` UTC (4,344 days, 11.89 years), so C1 passes at a target of 1.0. T-e's own hourly calendar is 0.50 years, which would end `INSUFFICIENT_DATA` before C2 was judged. No trades are stored, so C3 fails too. Then: `N == 280`, `V == 8.659587301602424e-05` (relative 1e-12), C2's DSR `== 0.05423064441493044` (1e-12), C2 **fails**, and the stored verdict (C4–C6 still empty in this build) is `FAIL`.
 
 **C3 numbers**, by hand:
 - Trade A: gross `+10`; commission 2, exchange fee 1, regulatory fee 0, spread 3, slippage 2; funding `−5` (income); basis 0. `net_x1 = +7`. `net_x2 = 10 − 16 + 5 = −1`. Doubling everything would give `10 − 16 + 10 = +4`: the test asserts the result is `−1` **and is not** `+4` (the V2-D35 fixture).
@@ -192,13 +249,14 @@ Rows 4, 6, 7, 9, 9b, 12, 20, 20b and 21 are the "one fixture that only this crit
 
 **Frozen configuration.**
 - Inserting a verdict whose `config_hash` isn't in `edge_config` is refused by the database (`23503`).
-- `run_edge_check` has exactly one parameter. A test inspects its signature.
-- Freeze a config, change one value in a copy of the protected file, run → refused (`ProtectedChanged`); nothing is stored.
+- `run_edge_check` has exactly one parameter besides `self`, and `EdgeSession` exactly its three fields. A test inspects both.
+- A candidate that is a VERIFICATION trial, is partial or errored, or whose costs, capital, notional or series don't hash to the trial's → refused by `freeze`, one test each; nothing is stored.
+- Freeze with `load_edge()` of a copy of the protected file that has one value changed, then run (which reads the real file) → refused (`ProtectedChanged`); nothing is stored.
 - The same config frozen twice gives the same hash and one row. A **different** config for the same candidate (another window, another `look_end`) → refused (`23505`). A config whose window differs from the candidate trial's → refused before storing. The seed in two configs that differ only in `look_end` differs, and nobody passes a seed (no such parameter).
 - `hypothesis_target` for a hypothesis that already has a trial → refused (`P0001`); a second target for the same hypothesis → refused.
 - A second `run_edge_check` on a config with a final verdict writes nothing and returns the stored verdict. Inserting a second `final` row directly → refused (`23505`).
-- **Looks need a pending verdict** (in `test_looks_with_configs.py`): B46's rows 1–4 re-run through real configs; a look for a config whose `pre_look` verdict is `FAIL` → refused (`P0001`); a look for a config with no verdict → refused.
-- The 8 attacks (B09) are refused on both tables with B09's error codes.
+- **Looks need a pending verdict** (in `test_looks.py`): B46's rows 1–4 run through real configs; a look for a config whose `pre_look` verdict is `FAIL` → refused (`P0001`); a look for a config with no verdict → refused.
+- The 8 attacks (B09) are refused on all three tables, `hypothesis_target` included, with B09's error codes.
 - `decide` imports nothing that does I/O (same test as B03's).
 - **No look-ahead report, no run:** a candidate whose strategy has no passing B44 report for its code coordinate is refused by `run_edge_check` before anything is read or stored.
 
@@ -209,7 +267,8 @@ Evidence for C4–C6, the warnings, end-to-end worlds (B48) · the basis check (
 - **The founder hasn't yet seen the P-28 rerun** (V2-D64, 27 Dec): the comparison rerun on fake data with planted timing edges and a real random-entry null built as B45 specifies, its win/lose criteria pushed before the run (`docs/v2/research/pass-marks/O28-options.md` §7). Before writing any code, look for that result under `docs/v2/research/pass-marks/` and the founder's recorded acknowledgement of it in `CHRONOS_V2.md` §12 (P-28's row). If either is missing, halt. If B failed its criteria there, halt too: the choice is the founder's, and any change can only be stricter.
 - The protected file would need a key not in the table above.
 - B46's `sealed_look` table can't take the foreign key and trigger without changing B46's migration (then the design needs the founder).
-- The size budget won't hold (propose: `gather.py` and `run.py` move to a follow-up build).
+- The build needs a 15th file (M's file cap). Going over a line cap is recorded in the report, not a halt (V2-D54).
+- A test in the two B46 files can only be kept green by changing what it asserts.
 
 ## For the gate
-`COMPONENTS.md` §2 (this build edits it): new row "Edge check — decision core built in B47". Status board: Moirai edge check → in progress. For the founder: the three pass marks above are now in a protected file.
+`COMPONENTS.md` §2 (this build edits it): new row "Edge check — decision core built in B47". Status board: Moirai edge check → in progress. For the founder: the pass marks above are now in a protected file.
