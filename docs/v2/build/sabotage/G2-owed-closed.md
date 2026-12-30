@@ -4,7 +4,7 @@
 
 ## The count
 
-| Where | Owed | Caught by a new test | Equivalent (no test) | Open (needs patching) |
+| Where | Owed | Caught by a new test | Equivalent (no test) | Open |
 |---|---:|---:|---:|---:|
 | `core` | 10 | 10 | 0 | 0 |
 | `costs` | 41 | 41 | 0 | 0 |
@@ -14,12 +14,12 @@
 | `oceanus` | 39 | 35 | 4 | 0 |
 | `mnemosyne` | 27 | 26 | 1 | 0 |
 | `fixtures` | 21 | 20 | 1 | 0 |
-| `research` | 11 | 7 | 0 | 4 |
+| `research` | 11 | 11 | 0 | 0 |
 | `v2/tools/guards` | 7 | 6 | 1 | 0 |
 | `v2/tools/loop` | 11 | 11 | 0 | 0 |
-| **All** | **201** | **189** | **8** | **4** |
+| **All** | **201** | **193** | **8** | **0** |
 
-Caught plus equivalent is **197**, not 183 + 18 = 201: the **4 open rows** are `research/bitstamp_input.py` lines 24, 25, 27 and 28 (below), which no test can reach without patching the module. That is a halt condition in the spec; the build report puts it to the founder.
+Caught plus equivalent is **201** = 183 + 18. No row is left open. The four `research/bitstamp_input.py` rows (lines 24, 25, 27 and 28) were open when the build first halted; the founder's answer to that halt, option (c), amended the spec (#254) to let their tests point the module's inbox and store at temporary folders, and they are now caught (see "The Bitstamp rows" below).
 
 ## How the run was made
 
@@ -31,12 +31,12 @@ Caught plus equivalent is **197**, not 183 + 18 = 201: the **4 open rows** are `
 **Outputs** (the last lines, as printed):
 
 ```text
-product: 183 owed rows re-applied: 172 caught, 7 equivalent (survive, as expected), 4 open (need patching; survive, as expected), 0 other; 120 s
+183 owed rows re-applied: 176 caught, 7 equivalent (survive, as expected), 0 other; 128 s
 7 rows re-applied: 6 caught, 1 equivalent (survive, as expected), 0 other
 12 changes re-applied (11 rows): 12 caught, 0 not caught
 ```
 
-The whole run took about two and a half minutes on the runner, well inside the spec's 30.
+Re-run on 30 Dec after the Bitstamp tests, on commit `e496c69`, with the driver as it stands in the appendix (its set of rows expected to stay open is removed). The whole run took about two and a half minutes on the runner, well inside the spec's 30.
 
 ## `core` — 10 rows, tests in `v2/tests/core/test_g2_owed_core.py`
 
@@ -254,10 +254,10 @@ The whole run took about two and a half minutes on the runner, well inside the s
 
 | File, line (audited → now:col) | Change | Before → after | Outcome | Caught by |
 |---|---|---|---|---|
-| `bitstamp_input.py:24` (:11) | comparison 1 | `sha256(path.read_bytes()).hexdigest() != expected` → `sha256(path.read_bytes()).hexdigest() =…` | **open** | — |
-| `bitstamp_input.py:25` (:12) | remove raise | `raise ValueError(f"Bitstamp SHA-256 mismatch for {year}")` → `pass` | **open** | — |
-| `bitstamp_input.py:27` (:11) | comparison 1 | `loaded.sha256 != expected` → `loaded.sha256 == expected` | **open** | — |
-| `bitstamp_input.py:28` (:12) | remove raise | `raise ValueError(f"Bitstamp file changed during load for {y…` → `pass` | **open** | — |
+| `bitstamp_input.py:24` (:11) | comparison 1 | `sha256(path.read_bytes()).hexdigest() != expected` → `sha256(path.read_bytes()).hexdigest() =…` | caught | `test_a_file_matching_its_pin_is_loaded` |
+| `bitstamp_input.py:25` (:12) | remove raise | `raise ValueError(f"Bitstamp SHA-256 mismatch for {year}")` → `pass` | caught | `test_a_file_not_matching_its_pin_is_refused_before_loading` |
+| `bitstamp_input.py:27` (:11) | comparison 1 | `loaded.sha256 != expected` → `loaded.sha256 == expected` | caught | `test_a_file_matching_its_pin_is_loaded` (first to fail under `-x`; `test_a_load_reporting_the_pin_finishes` is written for it) |
+| `bitstamp_input.py:28` (:12) | remove raise | `raise ValueError(f"Bitstamp file changed during load for {y…` → `pass` | caught | `test_a_load_reporting_another_fingerprint_is_refused` |
 | `bitstamp_results.py:35` (:11) | Or | `fp.partial or len(frame) != (end - start).days * 1440` → `fp.partial and len(frame) != (end - sta…` | caught | `test_a_full_count_that_is_still_partial_is_refused` |
 | `bitstamp_results.py:35` (:25) | comparison 1 | `len(frame) != (end - start).days * 1440` → `len(frame) == (end - start).days * 1440` | caught | `test_a_complete_year_passes_the_grid_check` |
 | `bitstamp_results.py:35` (:39) | Mult | `(end - start).days * 1440` → `(end - start).days / 1440` | caught | `test_a_complete_year_passes_the_grid_check` |
@@ -308,9 +308,15 @@ Each was run all the same, and survives as expected. None of the auditor's answe
 - **`fixtures/generator.py:173`, negate.** `max(1.0, x)` -> `max(-1.0, x)` with x = half_life_days x bars per day, which is above 0 for every half-life the function accepts. For x >= 1 both give x; for 0 < x < 1 the switch probability 1/x is above 1, and `rng.random(n) < p` is true on every bar for p = 1 and for p > 1 alike, so the regime path is the same.
 - **`guards/checks.py:699` (now 702), increment.** `path.rsplit("/", 1)[-1]` -> `path.rsplit("/", 2)[-1]`: the last piece of a split from the right is the file name whatever the limit (1 or more).
 
-## The open rows: no test without patching
+## The Bitstamp rows: closed under the spec's one patching exception
 
-`research/bitstamp_input.py`, lines 24, 25, 27 and 28 (the two checks on the downloaded Bitstamp files, and their refusals). `stage()` reads only `INBOX`, a fixed folder outside the repository (`/var/lib/chronos-codex/inbox/bitstamp-812b245`), and the pinned fingerprints. A test can reach those lines only by patching the module's `INBOX` or `PINS` (README builder rule 5 forbids it), by writing into that system folder, or by running an edited copy of the module. Lines 27 and 28 are reachable at all only if the file changes between the check and the load. The spec says to halt here; the build report does, with options.
+`research/bitstamp_input.py`, lines 24, 25, 27 and 28 (the two checks on the downloaded Bitstamp files, and their refusals). `stage()` reads only `INBOX`, a fixed folder outside the repository (`/var/lib/chronos-codex/inbox/bitstamp-812b245`), and the pinned fingerprints, so the build first halted on them. The founder answered with option (c), and the spec (amended 30 Dec, #254, Deliver 5) now allows, in `test_g2_owed_research.py` only, patching four names of that module with `monkeypatch`: `INBOX`, `PINS`, `ROOT` and `load_bitstamp_minute`.
+
+The four tests use exactly that. `INBOX` and `ROOT` are temporary folders; the inbox holds a five-minute Bitstamp-layout file for 2020; `PINS` holds only 2020. `stage()` is called as delivered.
+- Line 24: the pin is the file's own fingerprint, and the **real** loader stores the five bars in the temporary store (the test crosses into the loader rather than stopping at the check).
+- Line 25: the pin is wrong; `ValueError` "Bitstamp SHA-256 mismatch for 2020", and a stand-in loader records that it was never called.
+- Line 27: a stand-in loader reports the pinned fingerprint; `stage()` finishes. Each of the line 24 and line 27 tests catches both of those rows on its own (checked one test at a time on a changed copy, 30 Dec).
+- Line 28: a stand-in loader reports another fingerprint, as if the file changed between the check and the load; `ValueError` "Bitstamp file changed during load for 2020", and nothing printed.
 
 ## Two judgement calls the reviewer should look at
 
@@ -540,10 +546,6 @@ EQUIVALENT = {
         "p = 1 and for p > 1 alike, so the regime path is the same",
 }
 
-# Rows no test can reach without patching the module (the halt in the report): run all the
-# same, and expected to survive.
-OPEN = {("research", "bitstamp_input.py", line) for line in (24, 25, 27, 28)}
-
 IGNORE = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache", ".ruff_cache")
 
 
@@ -596,8 +598,6 @@ def main():
             outcome = "caught" if code in (1, 2) else ("SURVIVED" if code == 0 else "error")
             if (r["section"], r["file"], r["line"], r["mutation"]) in EQUIVALENT:
                 outcome = "equivalent" if code == 0 else f"equivalent row {outcome}"
-            if (r["section"], r["file"], r["line"]) in OPEN:
-                outcome = "open" if code == 0 else f"open row {outcome}"
             out.append({"folder": r["section"], "file": r["file"], "audited_line": r["line"],
                         "line": r["now"]["line"], "column": r["now"]["column"],
                         "mutation": r["mutation"], "before": r["now"]["before"],
@@ -614,13 +614,11 @@ def main():
     args.out.write_text(json.dumps(results, indent=1) + "\n")
     caught = sum(x["outcome"] == "caught" for x in results)
     same = sum(x["outcome"] == "equivalent" for x in results)
-    still = sum(x["outcome"] == "open" for x in results)
     for x in results:
-        if x["outcome"] not in ("caught", "equivalent", "open"):
+        if x["outcome"] not in ("caught", "equivalent"):
             print("NOT CAUGHT:", x)
     print(f"{len(results)} owed rows re-applied: {caught} caught, {same} equivalent (survive, as "
-          f"expected), {still} open (need patching; survive, as expected), "
-          f"{len(results) - caught - same - still} other; {time.monotonic() - start:.0f} s")
+          f"expected), {len(results) - caught - same} other; {time.monotonic() - start:.0f} s")
 
 
 if __name__ == "__main__":
