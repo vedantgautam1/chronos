@@ -7,6 +7,7 @@ the founder it had failed. The messages are the ones on code.claude.com/docs/en/
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -94,7 +95,7 @@ def test_the_step_runs_only_when_build_failed_and_holds_no_token():
     assert names.index(_step()["name"]) == names.index("Build") + 1
     assert "always()" in _step()["if"] and "steps.build.outcome == 'failure'" in _step()["if"]
     assert not [v for v in _step().get("env", {}).values() if "token" in str(v).lower() or "secrets" in str(v).lower()]
-    assert not chain.LIMIT.search(json.dumps(_step())), "GitHub prints the step's text into the log chain.py reads"
+    assert not usage_limit.LIMIT.search(json.dumps(_step())), "GitHub prints the step's text into the log chain.py reads"
 
 
 @pytest.mark.parametrize("named", [True, False])
@@ -198,11 +199,19 @@ def test_a_weekly_limit_outlasts_the_day_a_failed_run_is_remembered(monkeypatch)
     assert steps(week + timedelta(minutes=5), log) == [], "any other failure is history after a day"
 
 
+def test_a_limited_director_run_waits_for_the_reset_too():
+    run = {"id": "9", "workflow": "v2-director", "title": "v2-director", "attempt": 1, "failures": 0, "url": "", "rerun": False,
+           "refused": False, "step": "Decide", "error": "", "until": RESET.isoformat()}
+    f = Facts(halt_open=False, agent_build_active=False, pulls=(), now=NOW, failed_runs=(run,), claude_until=RESET.isoformat())
+    assert chain.plan(f) == (), "or it would be re-run into the same limit every ten minutes"
+    assert [s.kind for s in chain.plan(dataclasses.replace(f, now=RESET))] == ["RERUN"]
+
+
 def test_the_loop_logs_the_attempt_and_reruns_the_run(tmp_path):
     run = next(s["run"] for s in yaml.safe_load((ROOT / ".github/workflows/v2-loop.yml").read_text())["jobs"]["chain"]["steps"]
                if "RERUN)" in s.get("run", ""))
     part = run[run.index("RERUN)") + len("RERUN)"):]
-    part = part[part.index('if [ -z "$pr" ]'):part.index("\n                fi\n") + len("\n                fi\n")]
+    part = part[part.index('if [ -z "$pr" ]'):part.index("did=")]
     for attempt, made in ((2, "3.2"), ("", "3")):
         out = tmp_path / f"out{attempt}"
         script = (f'set -euo pipefail\nfield() {{ case "$1" in run) echo 3 ;; attempt) echo "{attempt}" ;; esac; }}\n'

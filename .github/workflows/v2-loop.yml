@@ -340,8 +340,10 @@ jobs:
               RERUN)
                 if [ -z "$pr" ]; then
                   # B04B: a workflow run, not a pull request's check: the log line is what makes it once.
-                  if gh run rerun "$(field run)" --repo "$R" --failed; then log_step rerun "$(field run)" "none needed"
-                  else log_step rerun-refused "$(field run)" "none needed"; fi
+                  # B04I: with its attempt, so a run stopped by a vendor's limit twice can be re-run twice.
+                  run=$(field run) attempt=$(field attempt)
+                  if gh run rerun "$run" --repo "$R" --failed; then log_step rerun "$run${attempt:+.$attempt}" "none needed"
+                  else log_step rerun-refused "$run${attempt:+.$attempt}" "none needed"; fi
                   echo "::endgroup::"; continue
                 fi
                 # B04B: a refusal is marked as the one re-run too, so a fix round follows; it must not stop the plan.

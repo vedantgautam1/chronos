@@ -118,6 +118,7 @@ import ladder as ladder_mod
 import levels
 import next_action
 import review_post
+from usage_limit import limit_until
 
 # The guards' CODEOWNERS evaluator (last match wins, an ownerless line removes
 # ownership), loaded from its file: tools/guards is not on this script's path.
@@ -172,8 +173,9 @@ RERUN_WORKFLOWS = ("v2-agent-build.yml", "v2-record-merge.yml", "v2-director.yml
 RERUN_HOURS = 24                   # a failed run older than this is history
 CHECKS_STEP = "Review request"     # v2-agent-build fails here when the pull request's checks are red: a fix round's work
 MODEL_STEPS = ("Build", "Decide")  # the steps that run Claude: the only ones whose log is read for a usage limit
-LIMIT_WAIT_HOURS = 5               # a usage limit that prints no reset time
-LIMIT = re.compile(r"(?:usage|session|weekly) limit", re.IGNORECASE)
+# B04I: usage_limit.py's one line in a failed Build's log. The log also holds the workflow's own text: a real time only.
+MODEL_LIMIT = re.compile(r"chronos-usage-limit until=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00)")
+MODEL_ERROR = re.compile(r"chronos-model-error status=(?:\d+|none) reason=[a-z_-]+")
 CODEX_REFUSED = re.compile(r"usage limits for code reviews", re.IGNORECASE)  # B04I: as posted on #246, #251, #263
 CODEX_LIMIT_DAYS = 8               # how far back a refusal is read: longer than a weekly limit
 REVIEW_WAIT_HOURS = 1              # Codex gives no reset time: ask again this long after a refusal
@@ -307,6 +309,7 @@ class Step:
     review: bool = False               # B05W: a CLEAR on a "Review:" answer
     threads: tuple[str, ...] = ()      # B04A: RESOLVE's thread ids
     run: str | None = None             # B04A: RERUN's workflow run id
+    attempt: int | None = None         # B04I: the failed attempt of that run, for the log's "<run id>.<attempt>"
     level: int | None = None           # B04A: the level script's level for this step
     minor: tuple[str, ...] = ()        # B04A: P2/P3 findings logged before a MERGE
     by: str | None = None              # B04B: who answered a halt: founder | director
@@ -890,7 +893,8 @@ def failed_run_text(run: Mapping, owner: str) -> str:
 def _failed_run(run: Mapping, facts: Facts) -> Step | None:
     """B04B: a failed automation run is re-run once, then the founder is told, once per run id."""
     head = hashlib.sha1(f"run|{run['id']}".encode()).hexdigest()
-    if run["attempt"] > 1 or run["refused"]:
+    # B04I: an attempt that ended at Claude's usage limit is no failure: it neither uses up the one retry nor is told.
+    if run.get("failures", run["attempt"]) > 1 or run["refused"]:
         if f"run-failed:{head}" in facts.loop_notices:
             return None
         return Step("NOTIFY", mode=run["workflow"], head=head, notice="run-failed", level=2,
@@ -899,6 +903,7 @@ def _failed_run(run: Mapping, facts: Facts) -> Step | None:
     if run["rerun"]:
         return None  # asked for already; GitHub hasn't finished it
     return Step("RERUN", mode=run["workflow"], head=head, notice="run-rerun", run=run["id"], level=1,
+                attempt=run["attempt"],
                 reason=f"{run['title'] or run['workflow']} failed ({run.get('step') or 'unknown step'}); re-run once")
 
 
@@ -991,7 +996,7 @@ def _plan(facts: Facts) -> tuple[list[Step], list[str]]:
         claude_pull = s.pr in by_pr and by_pr[s.pr].builder == "claude"
         who = f"#{s.pr} {s.build}" if s.pr is not None else f"{s.build or s.mode}"
         agent_run = s.kind == "DISPATCH" or (s.kind == "RERUN" and s.mode == "v2-agent-build")
-        if agent_run and _limited(facts):
+        if (agent_run or (s.kind == "RERUN" and s.mode == "v2-director")) and _limited(facts):
             waits.append(f"{who}: waits, Claude is at its usage limit until {facts.claude_until}")
             continue
         if facts.agent_build_active and (agent_run or (s.kind == "CLEAR" and claude_pull)):
@@ -1297,30 +1302,6 @@ def codex_easier(reviews: list[str], comments: list[str], head: str) -> str | No
     return answer
 
 
-def limit_until(text: str | None, now: datetime) -> datetime | None:
-    """B04B: when a vendor's usage limit resets, from its message; LIMIT_WAIT_HOURS from now if
-    it prints no time; None if the text is no usage limit message."""
-    found = LIMIT.search(text or "")
-    if not found:
-        return None
-    text = text[found.start():]
-    epoch = re.match(r"[^\n|]{0,60}\|(\d{10})\b", text)
-    if epoch:
-        return datetime.fromtimestamp(int(epoch.group(1)), UTC)
-    wait = re.search(r"(?:try again|resets?)\D{0,20}in\s+(\d+)\s*(minute|hour|min|h)", text, re.IGNORECASE)
-    if wait:
-        hours = wait.group(2).lower().startswith("h")
-        return now + (timedelta(hours=int(wait.group(1))) if hours else timedelta(minutes=int(wait.group(1))))
-    at = re.search(r"resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*\(?UTC", text, re.IGNORECASE)
-    if at and int(at.group(1)) < 24:
-        hour = int(at.group(1))
-        if at.group(3):
-            hour = hour % 12 + (12 if at.group(3).lower() == "pm" else 0)
-        when = now.astimezone(UTC).replace(hour=hour, minute=int(at.group(2) or 0), second=0, microsecond=0)
-        return when if when > now else when + timedelta(days=1)
-    return now + timedelta(hours=LIMIT_WAIT_HOURS)
-
-
 def vendor_until(log: list[dict], vendor: str) -> str | None:
     """B04B: the newest logged reset time for ``vendor``, or None."""
     return next((e.get("until") for e in reversed(log)
@@ -1329,6 +1310,23 @@ def vendor_until(log: list[dict], vendor: str) -> str | None:
 
 def _rerun_ids(log: list[dict], action: str) -> set[str]:
     return {i for e in log if e.get("action") == action for i in str(e.get("made") or "").split(",")}
+
+
+def model_limit(step: str, text: str, ended: datetime) -> str | None:
+    """B04I: when Claude's usage limit resets, if that is what stopped this attempt: usage_limit.py's
+    line, else (a run from before it, or the director's) the log's own words."""
+    if step not in MODEL_STEPS:
+        return None
+    if marked := MODEL_LIMIT.findall(text):
+        return marked[-1]
+    until = None if MODEL_ERROR.search(text) else limit_until(text, ended)
+    return until.isoformat() if until else None
+
+
+def _failures(repo: str, run: int, attempt: int, ended: datetime, limited: bool) -> int:
+    """B04I: how many of a run's attempts failed for a reason other than Claude's usage limit."""
+    earlier = [run_failure(repo, f"{run}/attempts/{n}") for n in range(1, attempt)]
+    return attempt - limited - sum(bool(model_limit(step, text, ended)) for step, _, text in earlier)
 
 
 def run_failure(repo: str, run: int | str) -> tuple[str, str, str]:
@@ -1352,6 +1350,8 @@ def failed_runs(repo: str, now: datetime, log: list[dict], workflows=RERUN_WORKF
     """B04B: the newest run of each title (workflow, mode and build) in ``workflows`` that ended in
     failure or timed out in the last RERUN_HOURS, and what was already done about it."""
     asked, refused = _rerun_ids(log, "rerun"), _rerun_ids(log, "rerun-refused")
+    waited = vendor_until(log, "claude")
+    reset = datetime.fromisoformat(waited) if waited else None
     out = []
     for workflow in workflows:
         try:
@@ -1367,16 +1367,27 @@ def failed_runs(repo: str, now: datetime, log: list[dict], workflows=RERUN_WORKF
                 continue
             seen.add(title)
             ended = datetime.fromisoformat(r["updated_at"])
-            if r.get("conclusion") not in ("failure", "timed_out") or now - ended > timedelta(hours=RERUN_HOURS):
+            old = now - ended > timedelta(hours=RERUN_HOURS)
+            # B04I: a weekly limit can outlast a day: a run it stopped is remembered until a day after the reset.
+            if r.get("conclusion") not in ("failure", "timed_out") or (
+                    old and not (reset and ended < reset and now - reset < timedelta(hours=RERUN_HOURS))):
                 continue
             step, error, text = run_failure(repo, r["id"])
             if step == CHECKS_STEP:
                 continue
-            until = limit_until(text, ended) if step in MODEL_STEPS else None
+            until, attempt = model_limit(step, text, ended), int(r.get("run_attempt") or 1)
+            if old and not until:
+                continue
+            failures = _failures(repo, r["id"], attempt, ended, bool(until)) if attempt > 1 else int(not until)
+            told = MODEL_ERROR.search(text) if step in MODEL_STEPS else None
+
+            def done(ids: set[str], run=str(r["id"]), n=attempt, again=failures > 1) -> bool:
+                # a line from before B04I has no attempt: it was the first one's
+                return f"{run}.{n}" in ids or (run in ids and (n == 1 or again))
             out.append({"id": str(r["id"]), "workflow": workflow.removesuffix(".yml"), "title": title,
-                        "attempt": int(r.get("run_attempt") or 1), "url": r.get("html_url") or "",
-                        "rerun": str(r["id"]) in asked, "refused": str(r["id"]) in refused,
-                        "step": step, "error": error, "until": until.isoformat() if until else None})
+                        "attempt": attempt, "failures": failures, "url": r.get("html_url") or "",
+                        "rerun": done(asked), "refused": done(refused),
+                        "step": step, "error": told.group(0) if told else error, "until": until})
     return tuple(out)
 
 
