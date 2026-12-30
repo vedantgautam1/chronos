@@ -1,11 +1,10 @@
 {
   "build": "B04F",
-  "state": "halted",
+  "state": "needs_review",
   "ticks": 1,
   "head": null,
-  "halt_reason": "The build is done and its tests pass, but the scope guard fails: the spec lists the new test file with one space before its comment, so the guards read the comment as part of the path. Fix the spec line?",
+  "halt_reason": null,
   "halt_options": [
-    "Spec change: put two spaces before the comment on the new test's touches line, then merge v2-build into this branch.",
-    "Review: accept the scope finding for this merge, recorded, since the file is the spec's own new test."
+    "RECORD of the halt the founder cleared on 30 Dec: the scope guard failed because the spec's touches line had one space before its comment. The founder chose (a), the spec change (#270, merged 17:16 UTC), and v2-build was merged into this branch."
   ]
 }

@@ -4,14 +4,18 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
-## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists; halted on the scope guard
+## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists
 
 Built by hand on Opus (`who: founder`), branch `claude/b04f`, pull request #258. Report: `docs/v2/build/reports/B04F.md`.
 
 - **The rename rule** (`earlier_tests.py`): a missing or unexpected case is accepted as a rename only in a file the base spec lists in `may_modify_tests`, with the same file and test function, and as many cases lost as gained per function. Anything else fails with today's message; renamed cases must still run and pass; a gate move has no spec, so no rename.
 - **Every rename printed** (`run_all.py`) before the verdict, which says "R renamed (listed above)". With no renames the output is unchanged.
 - 12 new tests in `test_earlier_tests_renames.py`; full suite 2,061 passed, 15 Mac-only skips; ruff clean.
-- **Halted:** the `scope` guard fails because the spec lists the new test with one space before `# new`, and the guards' spec reader only strips a comment after two. A one-space spec fix clears it (report, "Halted").
+- **Halted, then cleared:** the `scope` guard failed because the spec listed the new test with one space before `# new`, and the guards' spec reader only strips a comment after two. The founder chose option (a): the one-space spec fix (#270, merged 17:16 UTC), then `v2-build` merged into this branch. Status `needs_review` (report, "Halted").
+
+## 30 Dec 2026 — B45 compares trading times with random entries
+
+The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
 
 ## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
 
