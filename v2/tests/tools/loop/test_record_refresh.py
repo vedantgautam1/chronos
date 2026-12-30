@@ -251,9 +251,9 @@ def actions(tmp_path, origin):
            "GITHUB_SERVER_URL": "https://github.com", "GITHUB_RUN_ID": "1", "GH_TOKEN": "t",
            "TRIGGER_TOKEN": "tt", "PUSH_URL": str(bare), "WAIT_SECONDS": "60", "POLL_SECONDS": "0",
            "SETTLE_SECONDS": "0", "BUILD": "B05O", "BRANCH": "doc/b05o-merged", "PR_NUMBER": "247",
-           "MERGE_SHA": merge, "MERGED_AT": "2026-12-30T04:48:28Z", "GIT_CONFIG_COUNT": "2",
-           "GIT_CONFIG_KEY_0": "user.name", "GIT_CONFIG_VALUE_0": "t",
-           "GIT_CONFIG_KEY_1": "user.email", "GIT_CONFIG_VALUE_1": "t@t"}
+           "MERGE_SHA": merge, "MERGED_AT": "2026-12-30T04:48:28Z",
+           # the git user by its own variables: GIT_CONFIG_* carries safe.bareRepository (tests/tools/conftest.py)
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
     def run(moves=0, stale=True, reopen_fails=False, guards_fail=False, setup=None, value=None):
         out_file = tmp_path / "out.txt"
