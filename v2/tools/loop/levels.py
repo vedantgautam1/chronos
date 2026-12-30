@@ -41,6 +41,11 @@ import yaml
 
 LIST_FILE = Path(__file__).resolve().parent / "level3.yaml"
 LOG_BRANCH = "chronos-log"
+FOUNDERS = {"a": "it is about money, accounts, keys or live trading", "b": "it could open sealed data",  # V2-D69
+            "c": "it could make a test, a cost or a pass mark easier",
+            "d": "it changes the director's own rules, the checks, the workflows or who can merge", "e": "it is about a gate or main"}
+LADDER, BLUEPRINT = "docs/v2/build/LADDER.yaml", "docs/v2/build/BLUEPRINT.md"
+PARTLY = (LADDER, BLUEPRINT)           # B04H: only what founder_parts finds in them is the founder's
 KINDS = ("pull", "halt", "finding", "spec")
 EASIER = re.compile(r"^\W*easier\s+to\s+pass\s*:\s*(no|yes|unsure)\b", re.IGNORECASE | re.MULTILINE)
 PUSH_TRIES = 4
@@ -88,6 +93,73 @@ def hard_matches(paths, list_file: str | Path = LIST_FILE) -> tuple[str, ...]:
                 out.append(f"{reason}: {p} ({why})")
                 break
     return tuple(out)
+
+
+def letter_of(path: str, list_file: str | Path = LIST_FILE) -> str | None:
+    """B04H: the founder's letter, a to e, for a path on the list; None: it isn't on it."""
+    rules(str(list_file))
+    for rule in yaml.safe_load(Path(list_file).read_text())["hard_paths"]:
+        if _glob(rule["path"]).fullmatch(path):
+            return str(rule.get("letter") or "d")
+    return None
+
+
+def _ladder(text: str) -> tuple[str, dict, dict[str, dict]]:
+    """(the text above the rows, every setting, the rows by id), through ladder.py's own checks."""
+    import ladder  # here, not above: v2-loop runs this file alone to write the log
+
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "LADDER.yaml").write_text(text)
+        ladder.load(Path(tmp) / "LADDER.yaml")
+    raw = yaml.safe_load(text)
+    return text[:text.index("\nladder:")], {k: v for k, v in raw.items() if k != "ladder"}, {str(r["id"]): r for r in raw["ladder"]}
+
+
+def _gates(rows: dict[str, dict], entry: str) -> set[str]:
+    """Every gate a build waits for, directly or through another build."""
+    found, queue = set(), [str(n) for n in rows[entry].get("needs") or ()]
+    while queue:
+        need = queue.pop()
+        if rows[need].get("gate"):
+            found.add(need)
+        queue += [str(n) for n in rows[need].get("needs") or ()]
+    return found
+
+
+def _ladder_parts(old: str, new: str) -> list[str]:
+    (head, settings, was), (head2, settings2, now) = _ladder(old), _ladder(new)
+    out = ["d: the ladder's settings changed"] if (head, settings) != (head2, settings2) else []
+    out += [f"e: gate {i}'s row changed" for i in sorted(was.keys() | now.keys())
+            if any(r.get("gate") for r in (was.get(i, {}), now.get(i, {}))) and was.get(i) != now.get(i)]
+    for i in (i for i in was if i in now and not was[i].get("gate") and not now[i].get("gate")):
+        if (was[i].get("who"), now[i].get("who")) == ("founder", "loop"):
+            out.append(f"d: {i} is no longer built by hand")
+        if lost := sorted(_gates(was, i) - _gates(now, i)):
+            out.append(f"e: {i} no longer waits for {', '.join(lost)}")
+    return out
+
+
+def _blueprint_rest(text: str) -> str:
+    """The blueprint without the build rows of Part 5's tables."""
+    part = re.search(r"^## Part 5 .*?(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not part:
+        raise ValueError("no Part 5")
+    return text[:part.start()] + re.sub(r"^\| B\d+[A-Z]* \|.*\n", "", part.group(0), flags=re.MULTILINE) + text[part.end():]
+
+
+def founder_parts(path: str, old: str | None, new: str | None) -> tuple[str, ...]:
+    """B04H: what in a change to the ladder or the blueprint is the founder's, each as "<letter>: <what>".
+    A file that can't be read is theirs. Every other path: the list decides, not this."""
+    if path not in PARTLY:
+        return ()
+    try:
+        if not old or not new:
+            raise ValueError("nothing to compare")
+        if path == LADDER:
+            return tuple(_ladder_parts(old, new))
+        return () if _blueprint_rest(old) == _blueprint_rest(new) else ("d: the blueprint changed outside its build rows",)
+    except (ValueError, KeyError, TypeError, AttributeError, yaml.YAMLError) as exc:
+        return (f"d: {path.rsplit('/', 1)[-1]} can't be read ({type(exc).__name__})",)
 
 
 def easier_to_pass(review_text: str | None) -> str | None:

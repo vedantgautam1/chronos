@@ -22,40 +22,49 @@
 # 1. Everything is the founder's.
 *                                       @vedantgautam1
 
-# 2. Except the folders builds work in. No owner: anyone with write access may
-#    approve, so a build does not sit waiting on the founder for its own work.
+# 2. Except the folders builds and documents work in. No owner: the loop's script merges
+#    them once they are reviewed and green (V2-D69). Specs, the ladder, the blueprint and the
+#    cards are here too; levels.founder_parts reads what changed in the ladder and the
+#    blueprint, because GitHub can't own part of a file.
 /v2/src/chronos2/
 /v2/tests/
 /v2/migrations/
 /v2/tools/v1_oracle/
 /v2/tools/sabotage/
-/v2/config/venues/
-/docs/v2/build/reports/
-/docs/v2/build/reviews/
-/docs/v2/build/status/
-/docs/v2/build/sabotage/
-/docs/v2/build/LEDGER.md
-/docs/v2/CHANGELOG.md
-/docs/v2/COMPONENTS.md
-/docs/v2/BUILD_NOTES.md
-/docs/v2/CODEBASE.md
-/docs/v2/research/
+/v2/README.md
+/docs/v2/
 /docs/drafts/
 /scratch/
 
-# 3. Except, inside those, the things that are the founder's wherever they are.
+# 3. Except, inside those, the founder's five things: exactly the paths in
+#    v2/tools/loop/level3.yaml. test_founder_list.py fails if the two differ.
 #    An instruction file planted in a source folder would be read by every
 #    later session working there, so it is owned at any depth.
-CLAUDE.md                               @vedantgautam1
-CLAUDE.local.md                         @vedantgautam1
-AGENTS.md                               @vedantgautam1
-.claude/                                @vedantgautam1
+
+# b. opening sealed data
+/v2/src/chronos2/oceanus/door.py         @vedantgautam1
+/v2/src/chronos2/oceanus/instruments.py  @vedantgautam1
+# c. making a test, a cost or a pass mark easier (the last four: V2-D68, until the acceptance test passes)
+/v2/src/chronos2/core/protected.py       @vedantgautam1
 /v2/src/chronos2/fixtures/touchstones/   @vedantgautam1
+/v2/config/venues/                       @vedantgautam1
+/v2/src/chronos2/stats/                  @vedantgautam1
+/v2/src/chronos2/costs/                  @vedantgautam1
+/v2/src/chronos2/mnemosyne/              @vedantgautam1
+# d. the director's own rules, the checks, the workflows, who can merge
+/v2/tests/tools/                         @vedantgautam1
+/docs/v2/CHRONOS_V2.md                   @vedantgautam1
+/docs/v2/build/HANDBOOK.md               @vedantgautam1
+/docs/v2/build/specs/README.md           @vedantgautam1
+CLAUDE.md                                @vedantgautam1
+CLAUDE.local.md                          @vedantgautam1
+AGENTS.md                                @vedantgautam1
+.claude/                                 @vedantgautam1
+# e. gates and main
+/docs/v2/build/gates/                    @vedantgautam1
 
 # Everything else is therefore the founder's, by rule 1 and without being
-# listed: .github/ (these owners, the workflows), the root CLAUDE.md and
-# .claude/, the master doc, the specs, the ladder, the blueprint, the cards,
-# the handbook and gates/, v2/tools/guards/, v2/tools/loop/,
-# v2/config/protected/, v2/pyproject.toml, v2/uv.lock, and anything directly
-# under v2/ or v2/src/ beside the package -- a conftest.py or a
-# sitecustomize.py put there included.
+# listed: .github/ (these owners, the workflows), v2/tools/guards/,
+# v2/tools/loop/, v2/config/protected/, v2/pyproject.toml, v2/uv.lock, all of
+# v1, the root files, and anything directly under v2/ or v2/src/ beside the
+# package -- a conftest.py or a sitecustomize.py put there included.

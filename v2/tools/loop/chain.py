@@ -684,12 +684,12 @@ def merge_blocker(p: Pull, facts: Facts) -> str | None:
     if p.files is None or facts.codeowners is None:
         return "the changed files or CODEOWNERS could not be read, so a founder-owned path counts as touched"
     rules = codeowners.CodeOwners(facts.codeowners)
-    owned = [f for f in p.files if rules.owners_of(f)]
-    if owned:
-        return f"it touches founder-owned paths: {', '.join(owned[:5])}"
-    hard = levels.hard_matches(p.files)
-    if hard:
-        return f"it touches a level 3 path ({hard[0]})"
+    owned, hard = [f for f in p.files if rules.owners_of(f)], levels.hard_matches(p.files)
+    if owned or hard:  # B04H: both, where both hold
+        return " and ".join(([f"it touches founder-owned paths: {', '.join(owned[:5])}"] if owned else [])
+                            + ([f"it touches a level 3 path ({hard[0]})"] if hard else []))
+    if part := [f for f in p.files if f in levels.PARTLY]:
+        return f"a build doesn't change {part[0]}: part of it is the founder's"
     if p.modified_tests and p.easier != "no":
         return (f"it changes existing tests ({', '.join(p.modified_tests[:3])}) and the review's "
                 f"'Easier to pass' answer is {p.easier or 'missing'}, not no")

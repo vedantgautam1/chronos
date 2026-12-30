@@ -33,12 +33,12 @@ OWNED = [
     "v2/tools/loop/next_action.py",
     "v2/src/sitecustomize.py",
     "v2/src/chronos2/stats/CLAUDE.md",
-    "docs/v2/build/specs/B06-stats-core.md",
+    "docs/v2/build/specs/README.md",
     "v2/config/protected/validation.yaml",
 ]
 
 NOT_OWNED = [
-    "v2/src/chronos2/stats/dsr.py",
+    "v2/src/chronos2/screen/run.py",
     "v2/tests/stats/test_dsr.py",
     "docs/v2/build/reports/b06.md",
     "docs/v2/CHANGELOG.md",
