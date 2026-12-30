@@ -37,6 +37,21 @@ import numpy as np
 import pandas as pd
 import psycopg
 import vectorbt as vbt
+from numba import njit
+from vectorbt.portfolio.enums import (
+    AccumulationMode,
+    ConflictMode,
+    Direction,
+    DirectionConflictMode,
+    OppositeEntryMode,
+    SizeType,
+)
+from vectorbt.portfolio.nb import (
+    resolve_dir_conflict_nb,
+    resolve_opposite_entry_nb,
+    resolve_signal_conflict_nb,
+    signals_to_size_nb,
+)
 
 from chronos2.core.canonical import canonical_json, content_hash
 from chronos2.costs.venue import Venue
@@ -208,20 +223,82 @@ def _orders(run: _Run, strategy: ScreeningStrategy, params: Mapping):
     return le, lx, se, sx, (np.nan if stop is None else float(stop))
 
 
+# How VectorBT resolves a bar's signals, passed to it explicitly (never left to
+# its settings) and to ``_hold_stop_for_scheduled_exit``, which must resolve
+# them the same way: conflicts ignored, an opposite entry reverses.
+_MODES = (
+    ConflictMode.Ignore, ConflictMode.Ignore, DirectionConflictMode.Ignore,
+    OppositeEntryMode.ReverseReduce,
+)
+
+
+@njit
+def _closes_at_open(position, le, lx, se, sx, long_conflict, short_conflict, dir_conflict, opposite):
+    """True when this bar's signals, resolved exactly as VectorBT resolves
+    them (its own functions), close or reverse ``position`` at the open."""
+    if le or se:
+        le, lx = resolve_signal_conflict_nb(position, le, lx, Direction.LongOnly, long_conflict)
+        se, sx = resolve_signal_conflict_nb(position, se, sx, Direction.ShortOnly, short_conflict)
+        le, se = resolve_dir_conflict_nb(position, le, se, dir_conflict)
+        le, lx, se, sx, acc = resolve_opposite_entry_nb(
+            position, le, lx, se, sx, opposite, AccumulationMode.Disabled)
+    else:
+        acc = AccumulationMode.Disabled
+    size, _, _ = signals_to_size_nb(position, le, lx, se, sx, 1.0, SizeType.Amount, acc, 1.0)
+    return size != 0.0 and np.sign(size) != np.sign(position)
+
+
+@njit
+def _hold_stop_for_scheduled_exit(c, le, lx, se, sx, stops, long_conflict, short_conflict,
+                                  dir_conflict, opposite):
+    """VectorBT checks a bar's stop before its signals. With every order at
+    the open, an exit scheduled for this bar (a signal, a reversal, the forced
+    close on the last bar) has already happened when the price moves within
+    the bar, so the stop is held back on that bar; on any other bar of an open
+    position the column's stop applies."""
+    if c.position_now == 0:
+        return c.curr_stop, c.curr_trail
+    i, col = c.i, c.col
+    if _closes_at_open(c.position_now, le[i, col], lx[i, col], se[i, col], sx[i, col],
+                       long_conflict, short_conflict, dir_conflict, opposite):
+        return np.nan, False
+    if np.isnan(c.curr_stop):
+        return stops[col], False
+    return c.curr_stop, c.curr_trail
+
+
 def _portfolio(run: _Run, orders: list) -> vbt.Portfolio:
-    """VectorBT on the window's bars, one column per point, at zero cost."""
+    """VectorBT on the window's bars, one column per point, at zero cost.
+
+    Every order fills at the open. A stop is anchored to that fill, not to
+    the entry bar's close (unknown at entry), and an exit scheduled for a
+    bar's open goes before that bar's stop. Cash never binds (``init_cash=
+    "auto"`` simulates with unlimited cash, no partial fills), so every trade
+    is the full fixed notional; ``_booked`` refuses a record that is not.
+    ``run.capital`` is the returns' denominator only (``returns.py``)."""
     w = run.bars.iloc[run.first:]
     index = pd.DatetimeIndex(w["open_time"])
 
     def frame(k):
         return pd.DataFrame(np.column_stack([o[k] for o in orders]), index=index)
 
+    def arr(k):
+        return np.ascontiguousarray(np.column_stack([o[k] for o in orders]), dtype=np.bool_)
+
+    stops = np.array([o[4] for o in orders], dtype=np.float64)
     price = {c: pd.Series(w[c].to_numpy(), index=index) for c in ("open", "high", "low", "close")}
+    long_conflict, short_conflict, dir_conflict, opposite = _MODES
     return vbt.Portfolio.from_signals(
         price["close"], entries=frame(0), exits=frame(1), short_entries=frame(2),
         short_exits=frame(3), price=price["open"], open=price["open"], high=price["high"],
-        low=price["low"], sl_stop=np.array([o[4] for o in orders]), stop_exit_price="stopmarket",
-        size=float(run.notional), size_type="value", init_cash=float(run.capital),
+        low=price["low"], sl_stop=stops, stop_exit_price="stopmarket",
+        stop_entry_price="fillprice",
+        adjust_sl_func_nb=_hold_stop_for_scheduled_exit,
+        adjust_sl_args=(arr(0), arr(1), arr(2), arr(3), stops, *_MODES),
+        upon_long_conflict=long_conflict, upon_short_conflict=short_conflict,
+        upon_dir_conflict=dir_conflict, upon_opposite_entry=opposite,
+        accumulate=False, allow_partial=False, raise_reject=True,
+        size=float(run.notional), size_type="value", init_cash="auto",
         fees=0.0, slippage=0.0, freq=run.freq,
     )
 
@@ -241,6 +318,12 @@ def _booked(run: _Run, records) -> list[Booked]:
         if r["status"] != 1:
             raise ValueError("a position was left open at the window's end")
         e, x = int(r["entry_idx"]), int(r["exit_idx"])
+        booked_value = float(r["size"]) * float(opens[e])
+        if abs(booked_value - float(run.notional)) > 1e-9 * float(run.notional):
+            raise ValueError(
+                f"VectorBT booked {booked_value!r} of notional, not the configured"
+                f" {run.notional}: a trade that is not the fixed notional is refused"
+            )
         side = "long" if r["direction"] == 0 else "short"
         fill = exit_fill(side, float(r["exit_price"]), float(opens[x]))
         at_open = abs(fill - opens[x]) <= 1e-12 * abs(opens[x])
