@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pandas as pd
 import pytest
-from chronos2.lookahead.slice import INDICATOR_TOLERANCE, slice_test
 from fixtures import START, STEP, Clean, ExitPeek, Peek, WholeMean, frame
+
+from chronos2.lookahead.slice import INDICATOR_TOLERANCE, slice_test
 
 SIGNALS = {"long_entries", "long_exits", "short_entries", "short_exits", "stop"}
 

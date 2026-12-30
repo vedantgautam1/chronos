@@ -21,7 +21,6 @@ from chronos2.lookahead.check import (
     has_passing_report,
     store_report,
 )
-from chronos2.lookahead.frame import Frame
 from fixtures import (
     NUDGE_SEED,
     SNAPSHOT,
@@ -35,6 +34,7 @@ from fixtures import (
     frame,
 )
 
+from chronos2.lookahead.frame import Frame
 from chronos2.mnemosyne.audit import audit
 
 WINDOW = (START, START + 3000 * STEP)

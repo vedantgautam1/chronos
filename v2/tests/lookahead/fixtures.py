@@ -22,8 +22,8 @@ from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
-from chronos2.lookahead.frame import Frame
 
+from chronos2.lookahead.frame import Frame
 from chronos2.screen.strategy import ScreeningStrategy, Signals
 
 BARS_SEED = 44001
