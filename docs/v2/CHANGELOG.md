@@ -19,6 +19,13 @@ Built by hand on Opus (`who: founder`), branch `claude/b04j`, pull request #281.
   - The helper comes from v2-build's tip, so a retry for an older build works.
 - **Tests:** 20 in `test_record_refresh.py`. They run the workflow's real steps with a stand-in `gh` and a throwaway repository. One of them pins that the exact-record check still runs after a rebuild. actionlint and shellcheck are clean.
 
+## 30 Dec 2026 — B04G: the level 3 list adds the fee files and the statistics, cost and trial-store code (V2-D68)
+
+Built by hand on Opus (`who: founder`), branch `claude/b04g`, pull request #260 (built stacked on `claude/b04f`; retargeted to `v2-build` after B04F merged as #258). Report: `docs/v2/build/reports/B04G.md`.
+
+- **`level3.yaml`:** `v2/config/venues/**`, `stats/**`, `costs/**` and `mnemosyne/**` are level 3 (3c) until the acceptance test passes; then the founder revisits the list.
+- **The rows that pinned the old list:** two known answers in `test_levels.py` now 3; `costs/model.py` and `mnemosyne/lineage.py` replaced by `research/x.py` and `moirai/x.py` (renamed, not removed); the halt case on a loader; `test_chain_merge.py`'s `stats/core.py` row now blocked. New `test_levels_wider.py` (16 cases): the four paths at 3, their neighbours at 2, and a loader still merges without the founder.
+- `v2/tests/tools/`: 1,257 passed as CI runs it and with git strict. The real `earlier-tests` run, against B04F's guard code, printed exactly the spec's five renames (2,076 of 2,076 names; 2,061 passed, 15 Mac-only skips).
 ## 30 Dec 2026 — B04I: runs that stopped for nothing no longer do
 
 Built by hand (`who: founder`), branch `claude/b04i`, pull request #275. Report: `docs/v2/build/reports/B04I.md`.
