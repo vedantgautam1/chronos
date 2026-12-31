@@ -19,9 +19,10 @@ Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `doc
 
 - **New tests** (`v2/tests/screen/test_screen_gaps_b43a.py`, 13 cases) for the costs booked on a trade's entry bar, the fees of a fractional contract, the funding path and basis lookups, and the refusal of signals with missing values. All 22 sabotage changes from #269 in those groups now turn a test red.
 - **Fix (Codex's P2 on #243):** `run_grid` runs a repeated grid point once instead of crashing with `UniqueViolation`; it still counts as one trial (`v2/src/chronos2/screen/run.py`).
-## 30 Dec 2026 — B44 builds the look-ahead test kit; halted on one figure in the spec
 
-Three tests now catch a strategy that reads the future. One re-runs it with the history cut just after each signal. One checks its indicators don't depend on how much history was loaded, and says how much they need. One nudges the bar after a sample of its entries. A quick reading of the code refuses the commonest peeks. Reports are stored for good and count only for their own window and data, with at least 30 entries. Every known answer in the spec reproduces, except one figure: a 500-bar frame gives the clean fixture 26 entries, not 12. The outcome is the same (inconclusive), but the build is halted for a decision. [Build report](build/reports/B44.md).
+## 31 Dec 2026 — B44 builds the look-ahead test kit; sent to review
+
+Three tests now catch a strategy that reads the future. One re-runs it with the history cut just after each signal. One checks its indicators don't depend on how much history was loaded, and says how much they need. One nudges the bar after a sample of its entries. A quick reading of the code refuses the commonest peeks. Reports are stored for good and count only for their own window and data, with at least 30 entries. Every known answer in the spec reproduces. The build halted on 30 Dec over one figure (the spec said a 500-bar frame gives the clean fixture 12 entries; its own bars give 26). The director chose option (b): the spec now says 26 (#288), and the test asserts exactly 26. Status `needs_review`, tick 2 of 3. [Build report](build/reports/B44.md).
 
 ## 30 Dec 2026 — B45 compares trading times with random entries
 

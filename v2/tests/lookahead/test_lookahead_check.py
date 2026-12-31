@@ -14,13 +14,6 @@ from datetime import timedelta
 
 import psycopg
 import pytest
-from chronos2.lookahead.check import (
-    MIN_ENTRIES,
-    check_strategy,
-    code_key,
-    has_passing_report,
-    store_report,
-)
 from fixtures import (
     NUDGE_SEED,
     SNAPSHOT,
@@ -34,6 +27,13 @@ from fixtures import (
     frame,
 )
 
+from chronos2.lookahead.check import (
+    MIN_ENTRIES,
+    check_strategy,
+    code_key,
+    has_passing_report,
+    store_report,
+)
 from chronos2.lookahead.frame import Frame
 from chronos2.mnemosyne.audit import audit
 
