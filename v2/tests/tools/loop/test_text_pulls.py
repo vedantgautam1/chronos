@@ -6,9 +6,11 @@ The director's review holds no token and only writes an answer; a plain script p
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import re
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -188,6 +190,44 @@ def test_text_branches_of_this_repository_only(ref, repo, read, monkeypatch):
         assert got[0].mine == ("d: CLAUDE.md",) and got[0].reviewed_at == ago(minutes=9)
 
 
+def test_a_picture_in_a_doc_is_the_founders_and_stops_no_other_review(tmp_path, monkeypatch):
+    """Codex P1 on #296: reading a PNG as text raised, so no text was reviewed again while that pull request was open."""
+    def git(*args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@x.invalid", "-c", "commit.gpgsign=false", *args], cwd=tmp_path,
+                              check=True, capture_output=True, text=True).stdout.strip()
+    files = {"docs/chart.png": b"\x89PNG\r\n\x1a\n\x00\xff", "docs/latin.md": b"caf\xe9\n", "docs/plain.md": "café\n".encode()}
+    git("init", "-q", "-b", "v2-build")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/gone.md").write_text("x\n")
+    git("add", "-A")
+    git("commit", "-qm", "start")
+    git("update-ref", "refs/remotes/origin/v2-build", "HEAD")
+    (tmp_path / "docs/gone.md").unlink()
+    for name, body in files.items():
+        (tmp_path / name).write_bytes(body)
+    git("add", "-A")
+    git("commit", "-qm", "a chart")
+    head = git("rev-parse", "HEAD")
+    assert [chain.file_at(tmp_path, head, f) for f in ("docs/chart.png", "docs/latin.md", "docs/plain.md", "docs/gone.md")] == [None, None, "café\n", None]
+    changed = {300: ("docs/chart.png", "docs/plain.md"), 301: ("docs/plain.md", "docs/gone.md"), 302: ("docs/latin.md",)}
+    pulls = [{"number": n, "title": "t", "head": {"ref": f"doc/x{n}", "sha": head, "repo": {"full_name": "o/r"}}} for n in changed]
+    checks = [{"id": i, "name": n, "status": "completed", "conclusion": "success"} for i, n in enumerate(chain.REQUIRED_CHECKS)]
+    old = (datetime.now(UTC) - timedelta(hours=1)).isoformat()
+    monkeypatch.setattr(chain, "_items", lambda repo, path: pulls if "pulls?state=open" in path else [])
+    monkeypatch.setattr(chain, "_gh", lambda *a: json.dumps({"check_runs": checks, "commit": {"committer": {"date": old}}}))
+    monkeypatch.setattr(chain, "changed_files", lambda repo, n: changed[n])
+    monkeypatch.setattr(chain, "conflict_with_base", lambda *a: "none")
+    monkeypatch.setattr(d, "read_all_log", lambda *a: [])
+    args = argparse.Namespace(repo=str(tmp_path), github_repo="o/r", owner=OWNER, auto_merge="on")
+    assert [i["number"] for i in d.review_items(args)] == [301], "the one that can be read is reviewed"
+    got = chain.text_pulls("o/r", tmp_path, pulls, "")
+    assert [t.unread for t in got] == [("docs/chart.png",), (), ("docs/latin.md",)]
+    [step] = chain.plan(facts(got[0], now=datetime.now(UTC)))
+    assert (step.kind, step.notice) == ("NOTIFY", "text-founder") and "chart.png isn't text" in step.text
+    merged = dataclasses.replace(got[0], review=review(), reviewed_at=ago(minutes=5))
+    assert [s.kind for s in chain.plan(facts(merged, now=datetime.now(UTC)))] == ["NOTIFY"], "whatever a review says of the rest"
+
+
 def test_two_markers_in_one_comment_are_no_review():
     """Only the script writes a marker, and one a comment: anything else is a text that slipped one in."""
     two = d.review_marker({"verdict": "merge", "easier": "no"}, HEAD) * 2
@@ -220,7 +260,8 @@ def test_the_fixed_form_is_accepted(good):
     None, [], "merge", {}, answer(verdict="approve"), answer(verdict="founder"), answer(verdict="founder", letter="f"), answer(easier="maybe"),
     answer(easier=None), answer(reasons=" "), answer(reasons=["x"]), answer(verdict="fix"), answer(verdict="fix", problems=[{"file": SPEC}]),
     answer(verdict="fix", problems=[{"file": "docs/other.md", "problem": "x"}]), answer(merge_now=True), answer(problems="none"),
-    answer(problems=FIX)])
+    answer(problems=FIX), answer(verdict="fix", problems=[{"file": [SPEC], "problem": "x"}]), answer(verdict="fix", problems=[{"file": {}, "problem": "x"}]),
+    answer(verdict=["fix"]), answer(easier={}), answer(verdict="founder", letter=["a"]), answer(problems={"file": SPEC})])
 def test_anything_else_is_unreadable(bad):
     assert d.review_problem(item(), bad)
 
@@ -259,6 +300,40 @@ def test_an_unreadable_answer_is_asked_for_once_more_then_the_founders():
 def test_at_the_usage_limit_nothing_is_posted_and_the_reset_is_kept():
     done, meta, given = reviewed(None, until="2026-12-30T15:00:00+00:00")
     assert done == [] and len(given) == 1 and meta["until"].startswith("2026-12-30T15")
+
+
+def test_a_batch_ends_in_time_to_be_posted():
+    """Codex P1 on #296: four reviews that each time out twice need two hours, and the job has 90 minutes: nothing was posted."""
+    clock, asked = [0.0], []
+
+    def slow(it):
+        asked.append(it["id"])
+        clock[0] += d.MODEL_SECONDS
+        return None, {"model": None, "error": "no answer in 15 minutes", "until": None}
+    items = [item(id=str(n)) for n in range(4)]
+    done, meta = d.review(items, slow, by=80 * 60, clock=lambda: clock[0])
+    assert [x["id"] for x in done] == ["0", "1"] and asked == ["0", "0", "1", "1", "2"] and clock[0] <= 80 * 60
+    assert not meta["until"], "the third has had one try of its two: it isn't called unreadable, and the next run takes it"
+    assert d.review(items, slow, by=clock[0] + d.MODEL_SECONDS - 1, clock=lambda: clock[0])[0] == [], "none is started that can't end in time"
+
+
+def test_the_reviews_know_when_the_job_began_and_leave_time_to_post(monkeypatch, tmp_path):
+    job = yaml.safe_load((ROOT / ".github/workflows/v2-director.yml").read_text())["jobs"]["direct"]
+    gate = next(s for s in job["steps"] if s.get("id") == "gate")
+    [ran] = [s["run"] for s in job["steps"] if "director.py review " in s.get("run", "")]
+    assert 'echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"' in gate["run"] and '--started "${{ steps.gate.outputs.started }}"' in ran
+    assert job["steps"].index(gate) == 0 and d.REVIEWS_END + 5 * 60 <= job["timeout-minutes"] * 60
+    assert 2 * d.MODEL_SECONDS < d.REVIEWS_END, "one text always fits in a run with nothing else to do"
+    seen = []
+    monkeypatch.setattr(d, "review", lambda items, run, by: seen.append(by) or ([], {}))
+    (tmp_path / "in.json").write_text('{"items": []}')
+    d.main(["review", "--director", "on", "--items", str(tmp_path / "in.json"), "--out", str(tmp_path / "out.json"), "--started", "1000"])
+    assert seen == [1000 + d.REVIEWS_END]
+
+
+def test_the_daily_summary_names_the_texts_merged():
+    entry = {"at": ago(hours=1), "actor": "script", "action": "text-merge", "item": "#300 spec/b60", "reasons": ["reviewed"]}
+    assert "Merged by the script" in d.summary([entry], NOW) and "#300" in d.summary([entry], NOW)
 
 
 def test_the_director_is_not_told_that_it_chose_the_change_itself():
