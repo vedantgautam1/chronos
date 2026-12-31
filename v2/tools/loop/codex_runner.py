@@ -262,6 +262,9 @@ def plan_steps(data: object, changed: list[str]) -> list[dict]:
             raise RunnerError(f"step {i} has no subject")
         if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
             raise RunnerError(f"step {i} lists no paths")
+        fixes = step.get("fixes", [])  # B04L: the findings this step fixes, by thread id
+        if not isinstance(fixes, list) or not all(isinstance(f, str) and f.strip() for f in fixes):
+            raise RunnerError(f"step {i}'s fixes is not a list of finding ids")
         for path in paths:
             if path in seen:
                 raise RunnerError(f"{path!r} is in two steps ({seen[path]} and {i})")
@@ -469,7 +472,8 @@ def prompt_for(work: Work, spec_text: str, answer: str = "") -> str:
     task = {
         "build": "Build this spec, step by step, from where its branch stands.",
         "fix-checks": f"Fix only the failing required checks: {work.details or 'see the pull request'}.",
-        "fix-review": "Fix only the Claude review's P0/P1 findings below. Nothing else.",
+        "fix-review": ("Fix only the Claude review's P0/P1 findings below. Nothing else. In the step that fixes a finding, "
+                       'list its id under "fixes" (for example "fixes": ["PRRT_x"]): the runner names it in the commit.'),
     }[work.mode or "build"]
     return (f"You are the builder for {work.build}, in a {work.mode} round. Act under AGENTS.md at the "
             f"repository root. {task}\n\n{answer + chr(10) * 2 if answer else ''}Never run git. When done, write {STEPS_FILE} as AGENTS.md says.\n"
@@ -526,10 +530,13 @@ def _step_one_result(repo: Path, tests: list[str], sh) -> str:
     return _counts(out)
 
 
-def commit_steps(repo: Path, steps: list[dict], build_round: bool, sh) -> None:
+def commit_steps(repo: Path, steps: list[dict], build_round: bool, sh, findings: frozenset[str] = frozenset()) -> None:
+    """Each step one commit. B04L: a step's ``fixes`` that are among this round's ``findings`` go into its trailer
+    block as ``Fixes-finding: <thread id>``, which is how the loop knows the finding is settled."""
     for i, step in enumerate(steps, 1):
         _git(repo, "add", "-A", "--", *step["paths"])
-        _git(repo, "commit", "-q", "-m", f"{step['subject'].strip()}\n\n{TRAILER}")
+        named = "".join(f"Fixes-finding: {f}\n" for f in dict.fromkeys(step.get("fixes") or ()) if f in findings)
+        _git(repo, "commit", "-q", "-m", f"{step['subject'].strip()}\n\n{named}{TRAILER}")
         tests = [p for p in step["paths"] if p.startswith("v2/tests/") and p.endswith(".py")]
         if i == 1 and build_round and tests:
             result = _step_one_result(repo, tests, sh)
@@ -617,7 +624,7 @@ def run_round(repo: Path, work: Work, *, session: str, spec: str, codex_cmd: lis
                   "is left.", build=build, kind="round-refused", remote=remote)
             return False
         steps_file.unlink()
-        commit_steps(repo, steps, work.mode == "build", sh)
+        commit_steps(repo, steps, work.mode == "build", sh, finding_ids(work.details) if work.mode == "fix-review" else frozenset())
         for name in ("ruff", "suite"):  # B05T: as chronos-tester, on an archive of the head
             code, out = run_tester(repo, "HEAD", [name], sh)
             print(f"{build}: {name} {'green' if code == 0 else 'red'}: {out.strip().splitlines()[-1:]}")
@@ -835,14 +842,21 @@ def review_round(repo: Path, work: Work, *, session: str, remote: str = "origin"
             lock.release()
 
 
+FINDING = re.compile(r"^Finding (\S+)$", re.MULTILINE)
+
+
 def review_findings(github_repo: str, pr: int, head: str) -> str:
-    """The bot's [P0]/[P1] review comments on the head, as plain text for the prompt."""
-    comments = json.loads(_gh("api", "--paginate", "--slurp", f"repos/{github_repo}/pulls/{pr}/comments"))
-    flat = [c for page in comments for c in page]
+    """The Claude review's open [P0]/[P1] threads still on the head's lines, as plain text for the prompt, each with
+    its thread id (B04L: the id the fix names in ``Fixes-finding``)."""
     return "\n\n".join(
-        f"{c.get('path')}:{c.get('line')}\n{c.get('body', '').strip()}" for c in flat
-        if (c.get("user") or {}).get("login") == "github-actions[bot]" and c.get("commit_id") == head
-        and c.get("body", "").lstrip().startswith(("**[P0]", "**[P1]")))
+        f"Finding {t['id']}\n{t.get('path')}:{t.get('line')}\n{(chain._first(t).get('body') or '').strip()}"
+        for t in chain.review_threads(github_repo, pr)
+        if t.get("id") and not t.get("isResolved") and not t.get("isOutdated") and chain._severe(chain._first(t)) == "Claude")
+
+
+def finding_ids(details: str) -> frozenset[str]:
+    """B04L: the thread ids ``review_findings`` gave this round."""
+    return frozenset(FINDING.findall(details or ""))
 
 
 def claude_sync_round(repo: Path, work: Work, *, session: str, remote: str = "origin") -> bool:

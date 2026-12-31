@@ -294,7 +294,7 @@ jobs:
           threads=$(gh api graphql -F owner="${R%%/*}" -F name="${R#*/}" -F number="$pr" -f query='
             query($owner: String!, $name: String!, $number: Int!) {
               repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-                reviewThreads(first: 100) { nodes { isResolved path line
+                reviewThreads(first: 100) { nodes { id isResolved path line
                   comments(first: 1) { nodes { author { login } body url } } } } } } }')
           jq '[.data.repository.pullRequest.reviewThreads.nodes[]
                | select(.isResolved == false)
@@ -302,7 +302,7 @@ jobs:
                | select($c.author.login == "chatgpt-codex-connector"
                         or $c.author.login == "chatgpt-codex-connector[bot]")
                | ($c.body | capture("!\\[(?<sev>P[01]) Badge\\]")) as $m
-               | {severity: $m.sev, path: $t.path, line: $t.line, url: $c.url, body: $c.body}]' \
+               | {id: $t.id, severity: $m.sev, path: $t.path, line: $t.line, url: $c.url, body: $c.body}]' \
             <<<"$threads" > "$FINDINGS"
           n=$(jq length "$FINDINGS")
           if [ "$n" = 0 ]; then
@@ -679,7 +679,7 @@ jobs:
             - The pull request from that branch exists. Check out the existing
               branch; don't create a new branch or a new pull request.
             - Codex's open findings are in ${{ runner.temp }}/codex-findings.json
-              (severity, file, line, the comment and its link).
+              (its thread id, severity, file, line, the comment and its link).
               Fix only the listed findings: nothing Codex didn't raise, nothing of
               lower severity.
             - This is a review round, and costs one tick. First compare the ticks
@@ -689,7 +689,11 @@ jobs:
               "ticks exhausted" and the options, push, and stop without fixing
               anything.
             - Otherwise fix each finding with a test or check that is red before and
-              green after. Add a "Review round N" section to the report (for each
+              green after. The commit that fixes a finding names it in its trailer
+              block, one line per finding, above the Chronos-Role line:
+              `Fixes-finding: <id>`, the id from that file. A finding no commit
+              names stays open, so name every one you fixed, and only those.
+              Add a "Review round N" section to the report (for each
               finding: what it said, what changed, the evidence), update the ticks
               and review-round counts, set the status needs_review, and push.
 

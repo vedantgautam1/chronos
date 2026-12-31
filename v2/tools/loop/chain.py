@@ -164,6 +164,7 @@ MINOR_BADGE = re.compile(r"!\[(P[23]) Badge\]")  # B04A: logged, never holds a p
 # B04A: a failed check whose log holds one of these is re-run once per head before any fix round.
 TRANSIENT = ("Data limit exceeded", "toomanyrequests", "TLS handshake timeout", "Could not resolve host")
 ACCEPTED = re.compile(r"^\s*accepted\b", re.IGNORECASE)
+FIXES = re.compile(r"^Fixes-finding:[ \t]*(\S+)[ \t]*$", re.MULTILINE)  # B04L: a fix names the finding it fixes
 AGENT_MODES = ("build", "fix-checks", "fix-review", "review", "amend-spec")  # what v2-agent-build runs
 ANSWER = re.compile(r"/answer\s+([a-z])", re.IGNORECASE)
 # B04B: one option letter alone, with or without brackets or a full stop: an answer after an alert.
@@ -241,6 +242,7 @@ class Pull:
     claude_comments: int = 0           # the bot's inline comments on the head, any severity
     conflict: str = "none"             # B05Z: none | changelog | other | unknown, against v2-build
     settled: tuple[str, ...] = ()      # B04A: ids of unresolved P0/P1 threads already settled (resolved, never counted)
+    fixed_by: tuple[tuple[str, str], ...] = ()  # B04L: (thread id, the commit whose Fixes-finding line settled it)
     minor: tuple[str, ...] = ()        # B04A: unresolved P2/P3 findings, one line each: logged, never blocking
     flaky: tuple[tuple[str, str], ...] = ()  # B04A: (failed check, its workflow run id) whose log is a known transient
     modified_tests: tuple[str, ...] = ()  # B04A: existing test files the pull request changes or removes
@@ -1098,9 +1100,11 @@ def _resolve(p: Pull) -> Step | None:
     """B04A: threads already fixed or accepted, resolved with the loop's token (level 1)."""
     if not p.settled:
         return None
+    named = "; ".join(f"{tid} fixed by {sha[:7]}" for tid, sha in p.fixed_by)
     return Step("RESOLVE", build=p.build, pr=p.number, head=p.head, threads=p.settled, level=1,
                 reason=f"{len(p.settled)} P0/P1 thread(s) already settled: outdated and the reviewer's "
-                       "review of the head has no P0/P1, or accepted by the founder in the thread")
+                       "review of the head has no P0/P1, accepted by the founder in the thread, or named by "
+                       "a later commit's Fixes-finding line" + (f" ({named})" if named else ""))
 
 
 def failed_run_text(run: Mapping, owner: str) -> str:
@@ -1449,6 +1453,56 @@ def settled_threads(nodes: list[dict], vendor: str, owner: str, review_clean: bo
     return tuple(out)
 
 
+def _first(t: dict) -> dict:
+    return ((t.get("comments") or {}).get("nodes") or [{}])[0]
+
+
+def _raised_on(t: dict) -> str:
+    """B04L: the commit a thread's first comment was made on, or "" (then it counts as open)."""
+    return (_first(t).get("originalCommit") or {}).get("oid") or ""
+
+
+def fix_candidates(nodes: list[dict], vendor: str, head: str) -> list[dict]:
+    """B04L: unresolved P0/P1 threads by ``vendor`` first raised on a known commit before the head."""
+    return [t for t in nodes if not t.get("isResolved") and t.get("id") and _severe(_first(t)) == vendor
+            and _raised_on(t) not in ("", head)]
+
+
+def named_fixes(nodes: list[dict], vendor: str, head: str, commits: list[dict], reviewed: bool) -> dict[str, str]:
+    """B04L: {thread id: the fixing commit} for unresolved P0/P1 threads by ``vendor`` settled by a named fix:
+    raised on an earlier commit of this branch, not the head; a later commit on the branch names it in a
+    ``Fixes-finding`` line and changes its file; ``vendor`` completed a review of the head (``reviewed``); and
+    no unresolved P0/P1 by ``vendor`` was raised on the head. ``commits``: the branch's, oldest first, each
+    {sha, fixes, files}. A finding nobody names stays open, whatever the reviewer says now."""
+    order = {c["sha"]: i for i, c in enumerate(commits)}
+    if not reviewed or head not in order or any(
+            not t.get("isResolved") and _severe(_first(t)) == vendor and _raised_on(t) == head for t in nodes):
+        return {}
+    out = {}
+    for t in fix_candidates(nodes, vendor, head):
+        if _raised_on(t) not in order:
+            continue
+        fix = next((c["sha"] for c in commits[order[_raised_on(t)] + 1:]
+                    if t["id"] in c["fixes"] and t.get("path") in c["files"]), None)
+        if fix:
+            out[t["id"]] = fix
+    return out
+
+
+def branch_commits(repo: str, number: int) -> list[dict]:
+    """B04L: the pull request's commits, oldest first: {sha, fixes, files}. Files are read only for a commit that
+    names a finding."""
+    out = []
+    for c in _items(repo, f"pulls/{number}/commits?per_page=100"):
+        fixes = tuple(FIXES.findall((c.get("commit") or {}).get("message") or ""))
+        files: tuple[str, ...] = ()
+        if fixes:
+            records = json.loads(_gh("api", f"repos/{repo}/commits/{c['sha']}")).get("files") or []
+            files = tuple(p for f in records for p in (f.get("filename"), f.get("previous_filename")) if p)
+        out.append({"sha": c["sha"], "fixes": fixes, "files": files})
+    return out
+
+
 def minor_findings(nodes: list[dict]) -> tuple[str, ...]:
     """B04A: unresolved P2/P3 threads, one line each (vendor, severity, file, line, first line), for the log."""
     out = []
@@ -1713,7 +1767,7 @@ THREADS = """query($owner: String!, $name: String!, $number: Int!, $after: Strin
   repository(owner: $owner, name: $name) { pullRequest(number: $number) {
     reviewThreads(first: 100, after: $after) { pageInfo { hasNextPage endCursor }
       nodes { id isResolved isOutdated path line
-              comments(first: 50) { nodes { author { login } body } } } } } } }"""
+              comments(first: 50) { nodes { author { login } body originalCommit { oid } } } } } } } }"""
 
 
 def review_threads(repo: str, number: int) -> list[dict]:
@@ -1793,10 +1847,16 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
     codex = codex_state([c["body"] for c in by[CODEX]], head)
     claude_review = claude_review_state(comments, head) if builder != "claude" else "none"
     vendor = "Codex" if builder == "claude" else "Claude"
-    live = [t for t in nodes if not t.get("isOutdated")]
+    # B04L: a finding a later commit names as fixed, with the vendor's review of the head in and nothing new on it.
+    reviewed = codex == "completed" if vendor == "Codex" else (
+        claude_review == "completed" or claude_review.startswith("blocking="))
+    fixes = (named_fixes(nodes, vendor, head, branch_commits(repo, number), reviewed)
+             if reviewed and fix_candidates(nodes, vendor, head) else {})
+    live = [t for t in nodes if not t.get("isOutdated") and t.get("id") not in fixes]
     clean = (codex == "completed" and not blocking_threads(live) if vendor == "Codex"
-             else claude_review == "completed")
+             else claude_review == "completed" or (bool(fixes) and not claude_blocking_threads(live)))
     settled = settled_threads(nodes, vendor, owner, clean)
+    settled += tuple(tid for tid in fixes if tid not in settled)
     counted = [t for t in nodes if t.get("id") not in settled]
     states = check_states(runs)
     failed = any(states.get(n) == "fail" for n in REQUIRED_CHECKS)
@@ -1830,7 +1890,7 @@ def _pull(repo: str, pr: dict, entry, auto_merge: bool = False, owner: str = "ve
                        and not claude_blocking_threads(counted) else claude_review),
         claude_comments=sum(1 for c in inline if (c.get("user") or {}).get("login") in BOT_LOGINS
                             and c.get("original_commit_id") == head),
-        settled=settled, minor=minor_findings(nodes),
+        settled=settled, fixed_by=tuple(fixes.items()), minor=minor_findings(nodes),
         flaky=flaky_checks(repo, runs) if failed else (),
         modified_tests=modified,
         easier=(codex_easier(reviews, [c["body"] for c in by[CODEX]], head) if vendor == "Codex"
