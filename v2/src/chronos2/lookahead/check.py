@@ -127,6 +127,11 @@ def _failures(static, sl: SliceReport, wu: WarmupReport, nu: NudgeReport) -> lis
     return out
 
 
+def opened_positions(strategy, frame: Frame, full) -> int:
+    inside = frame.in_window()
+    return int(sum(1 for p in full.entries() if inside[p]))
+
+
 def check_strategy(strategy, params: Mapping, frame: Frame, *, seed: int) -> LookaheadReport:
     params = dict(params)
     content_hash(params)  # refuses a point that can't be stored (NaN, sets, ...)
@@ -136,8 +141,7 @@ def check_strategy(strategy, params: Mapping, frame: Frame, *, seed: int) -> Loo
     wu = warmup_test(strategy, params, frame)
     nu = nudge_probe(strategy, params, frame, seed=seed)
     full = evaluate(strategy, frame.bars, params)
-    inside = frame.in_window()
-    entries = int(sum(1 for p in full.entries() if inside[p]))
+    entries = opened_positions(strategy, frame, full)
     failures = tuple(_failures(static, sl, wu, nu))
     if failures:
         result = "failed"
