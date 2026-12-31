@@ -382,3 +382,78 @@ class InfAtTheEnd(ScreeningStrategy):
 def test_the_warmup_test_fails_an_infinite_full_history_value():
     report = warmup_test(InfAtTheEnd(), {}, frame())
     assert report.passed is False
+
+
+# == Review round 2: Codex's P1 on binding the source hash ======================
+# A strategy imported, then its file edited, then checked for the first time:
+# the file on disk is no longer the code that runs, so its hash must not become
+# the running code's key. The check is refused until the edited file is loaded.
+
+HELPER_SOURCE = '''
+from chronos2.screen.strategy import ScreeningStrategy, Signals
+
+WINDOW = 20
+
+
+def _sma(close):
+    return close.rolling(WINDOW).mean()
+
+
+class Moving(ScreeningStrategy):
+    name = "lookahead.review2.moving"
+    floor = 0
+
+    def signals(self, b, params):
+        close = b["close"]
+        sma = _sma(close) + self.floor
+        up = (close > sma) & sma.notna()
+        down = (close < sma) & sma.notna()
+        return Signals(up & ~up.shift(1, fill_value=False), down & ~down.shift(1, fill_value=False),
+                       up & False, up & False)
+
+    def warmup_bars(self, params):
+        return WINDOW
+'''
+
+EDITS = {
+    "a method": ("sma = _sma(close) + self.floor", "sma = _sma(close) * 1.001 + self.floor"),
+    "a module helper": ("return close.rolling(WINDOW).mean()",
+                        "return close.rolling(WINDOW).median()"),
+    "a module constant": ("WINDOW = 20", "WINDOW = 21"),
+    "a class attribute": ("floor = 0", "floor = 1"),
+}
+
+
+@pytest.mark.parametrize("what", list(EDITS))
+def test_code_edited_after_import_but_before_its_first_check_is_refused(app, tmp_path, what):
+    old_text, new_text = EDITS[what]
+    path, name = tmp_path / "moving_review2_b44.py", "moving_review2_b44"
+    path.write_text(HELPER_SOURCE)
+    try:
+        old = _load(path, name).Moving()
+        path.write_text(HELPER_SOURCE.replace(old_text, new_text))  # edited, not reloaded
+        with pytest.raises(ValueError, match="doesn't match its source file"):
+            code_key(old)
+        with pytest.raises(ValueError, match="doesn't match its source file"):
+            check_strategy(old, {}, frame(), seed=NUDGE_SEED)
+        with pytest.raises(ValueError, match="doesn't match its source file"):
+            has_passing_report(app, old, {}, SNAPSHOT, WINDOW)
+
+        new = _load(path, name).Moving()  # the edited code, loaded
+        assert code_key(new)["source_hash"]  # now it can be keyed
+    finally:
+        sys.modules.pop(name, None)
+
+
+def test_a_comment_only_edit_before_the_first_check_still_keys_the_loaded_code(tmp_path):
+    # The code that runs is still exactly the code in the file, so it can be
+    # keyed; the key is the file's hash, as the spec asks.
+    path, name = tmp_path / "moving_review2_comment_b44.py", "moving_review2_comment_b44"
+    path.write_text(HELPER_SOURCE)
+    try:
+        old = _load(path, name).Moving()
+        path.write_text(HELPER_SOURCE + "\n# a comment, no code\n")
+        key = code_key(old)
+        assert key == code_key(_load(path, name).Moving())
+    finally:
+        sys.modules.pop(name, None)

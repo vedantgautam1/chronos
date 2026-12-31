@@ -74,3 +74,28 @@ def test_an_inherited_peek_is_refused():
     assert check_strategy_class(HiddenInParent) == []
     found = check_strategy_class(PeekingParent)
     assert found and all(v.message.startswith("Peek:") for v in found)
+
+
+# == Review round 2: Codex's P1 on slice bounds =================================
+# A slice's upper bound is exclusive: ``c.iloc[:i + 1]`` is rows up to and
+# including ``i``, the current row, so it reads nothing later.
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["c.iloc[:i + 1]", "c.iloc[0:i + 1]", "c.iloc[:1 + i]", "c.iloc[:i + 1, 0]",
+     "c.iloc[i - 20:i + 1]"],
+)
+def test_a_causal_prefix_slice_is_accepted(code):
+    assert check_source(code) == []
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["c.iloc[:i + 2]", "c.iloc[i + 1:]", "c.iloc[:i + 1 + 1]", "c.iloc[i + 1:i + 5]",
+     "c.iloc[:i + 2, 0]", "c.iloc[:i - -1 + 1]"],
+)
+def test_a_slice_reaching_past_the_current_row_is_refused(code):
+    found = check_source(code)
+    assert found, code
+    assert all(v.line == 1 for v in found)
