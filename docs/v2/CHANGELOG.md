@@ -19,6 +19,15 @@ Built by hand on Opus (`who: founder`), branch `claude/b04j`, pull request #281.
   - The helper comes from v2-build's tip, so a retry for an older build works.
 - **Tests:** 20 in `test_record_refresh.py`. They run the workflow's real steps with a stand-in `gh` and a throwaway repository. One of them pins that the exact-record check still runs after a rebuild. actionlint and shellcheck are clean.
 
+## 30 Dec 2026 — B04I: runs that stopped for nothing no longer do
+
+Built by hand (`who: founder`), branch `claude/b04i`, pull request #275. Report: `docs/v2/build/reports/B04I.md`.
+
+- **Codex at its review limit holds one build, not all of them.** On 30 Dec, B46 waited a night for a review Codex had refused, and no other Claude build could go on. Now that build is held with one comment, others go on, and the loop asks again every hour. Nothing is merged without the review.
+- **Claude's usage limit is a wait, not a failure.** The run is started again after the reset. No notice, and it doesn't use up the one retry.
+- **Import order can no longer halt a review-only round.** A script fixes the order alone, in one commit, or changes nothing. B50 halted over this.
+- **Two builds in flight can't stop the whole loop.** On 30 Dec every run failed from about 18:45 UTC, because B50, finished and only synced, counted as in flight beside B46. Now neither a synced build nor a merged one waiting for its record counts. If two really are in flight, one goes on, the other waits, and the founder is told once.
+
 ## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists
 
 Built by hand on Opus (`who: founder`), branch `claude/b04f`, pull request #258. Report: `docs/v2/build/reports/B04F.md`.

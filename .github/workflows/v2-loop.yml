@@ -12,6 +12,7 @@ name: v2-loop
 #                   options, B05M); ticks-exhausted is written as a halt instead;
 #   CLEAR           the founder answered: clear the halt and run again (B05M);
 #   REQUEST_REVIEW  comment "@codex review" with the founder's trigger token;
+#   HOLD            one plain comment: Codex is at its review limit, other builds go on (B04I);
 #   MERGE           squash-merge; then dispatch v2-record-merge, v2 on v2-build
 #                   and v2-loop itself, so a loop merge wakes what the founder's
 #                   merge would (B04A); notify, naming any P2/P3 findings logged;
@@ -264,6 +265,10 @@ jobs:
                   printf '%s:%s\t%s\n' "$notice" "$head" "$(tail -n 1 <<<"$link")" >> "$posted"
                   log_step notify "$notice" "none needed"
                 fi ;;
+              HOLD)
+                # B04I: Codex is at its review limit. No mention: there is nothing for the founder to do.
+                gh pr comment "$pr" --repo "$R" --body "$(printf '%s\n\n<!-- chronos-chain:%s:%s -->' "$text" "$notice" "$head")"
+                log_step hold "#$pr held for Codex's review" "none needed" ;;
               RECORD)
                 gh workflow run v2-record-merge.yml --repo "$R" --ref v2-build -f pr="$pr"
                 gh pr comment "$pr" --repo "$R" --body "$(printf 'The merge record for %s did not happen; v2-loop has run v2-record-merge again (once).\n\nRun: %s\n\n<!-- chronos-chain:%s:%s -->' \
@@ -335,8 +340,10 @@ jobs:
               RERUN)
                 if [ -z "$pr" ]; then
                   # B04B: a workflow run, not a pull request's check: the log line is what makes it once.
-                  if gh run rerun "$(field run)" --repo "$R" --failed; then log_step rerun "$(field run)" "none needed"
-                  else log_step rerun-refused "$(field run)" "none needed"; fi
+                  # B04I: with its attempt, so a run stopped by a vendor's limit twice can be re-run twice.
+                  run=$(field run) attempt=$(field attempt)
+                  if gh run rerun "$run" --repo "$R" --failed; then log_step rerun "$run${attempt:+.$attempt}" "none needed"
+                  else log_step rerun-refused "$run${attempt:+.$attempt}" "none needed"; fi
                   echo "::endgroup::"; continue
                 fi
                 # B04B: a refusal is marked as the one re-run too, so a fix round follows; it must not stop the plan.
