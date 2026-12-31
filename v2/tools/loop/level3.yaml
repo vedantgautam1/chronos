@@ -2,9 +2,17 @@
 #
 # A changed path that matches one of these makes the item level 3: it goes to the
 # founder, whatever the director or a review says. "**" crosses folders; "*" and "?"
-# don't. Each rule names its reason from V2-D57's short list:
+# don't. Each rule names its reason from V2-D57's short list, and its letter from the
+# founder's (V2-D69, B04H):
 #   3b real money or access · 3c making it easier to pass, or opening sealed data
 #   3e the director's own rules, code, workflows and permissions · 3f gates and main
+#   a money, accounts, keys, live trading · b opening sealed data
+#   c making a test, a cost or a pass mark easier · d the director's own rules, the
+#   checks, the workflows, who can merge · e gates and main
+#
+# .github/CODEOWNERS gives an owner to exactly these paths (test_founder_list.py compares
+# the two). LADDER.yaml and BLUEPRINT.md are only partly the founder's, which a path can't
+# say: levels.founder_parts reads what changed in them.
 #
 # There is no word list: the founder tested one (it missed B18's halt and flagged
 # B10's and B11's "limit of 400 lines"). The director (B04B) and the review question
@@ -20,43 +28,45 @@
 
 hard_paths:
   # protected values (3c)
-  - {path: "v2/config/protected/**", reason: "3c", why: "protected values: validation thresholds, risk limits, seal dates"}
-  - {path: "v2/src/chronos2/core/protected.py", reason: "3c", why: "reads the protected values"}
+  - {path: "v2/config/protected/**", letter: c, reason: "3c", why: "protected values: validation thresholds, risk limits, seal dates"}
+  - {path: "v2/src/chronos2/core/protected.py", letter: c, reason: "3c", why: "reads the protected values"}
   # touchstones (3c)
-  - {path: "v2/src/chronos2/fixtures/touchstones/**", reason: "3c", why: "touchstones: the pre-registered fixtures every strategy is checked against"}
-  # seal settings (3c)
-  - {path: "v2/src/chronos2/oceanus/instruments.py", reason: "3c", why: "seal settings: which seal guards which instrument"}
-  - {path: "v2/src/chronos2/oceanus/door.py", reason: "3c", why: "the data door: where the seal is enforced on every read (added by the founder, 26 Dec)"}
+  - {path: "v2/src/chronos2/fixtures/touchstones/**", letter: c, reason: "3c", why: "touchstones: the pre-registered fixtures every strategy is checked against"}
+  # seal settings and the data door (3c)
+  - {path: "v2/src/chronos2/oceanus/instruments.py", letter: b, reason: "3c", why: "seal settings: which seal guards which instrument"}
+  - {path: "v2/src/chronos2/oceanus/door.py", letter: b, reason: "3c", why: "the data door: where the seal is enforced on every read (added by the founder, 26 Dec)"}
   # fees, statistics, costs and the trial store (3c), V2-D68: until the acceptance test passes
-  - {path: "v2/config/venues/**", reason: "3c", why: "venue fee files: a fee cut makes a strategy easier to pass (V2-D68)"}
-  - {path: "v2/src/chronos2/stats/**", reason: "3c", why: "the statistics every pass mark is computed with (V2-D68)"}
-  - {path: "v2/src/chronos2/costs/**", reason: "3c", why: "the cost model: cheaper costs make a strategy easier to pass (V2-D68)"}
-  - {path: "v2/src/chronos2/mnemosyne/**", reason: "3c", why: "the trial store: how many trials were run decides the bar (V2-D68)"}
+  - {path: "v2/config/venues/**", letter: c, reason: "3c", why: "venue fee files: a fee cut makes a strategy easier to pass (V2-D68)"}
+  - {path: "v2/src/chronos2/stats/**", letter: c, reason: "3c", why: "the statistics every pass mark is computed with (V2-D68)"}
+  - {path: "v2/src/chronos2/costs/**", letter: c, reason: "3c", why: "the cost model: cheaper costs make a strategy easier to pass (V2-D68)"}
+  - {path: "v2/src/chronos2/mnemosyne/**", letter: c, reason: "3c", why: "the trial store: how many trials were run decides the bar (V2-D68)"}
   # the loop (3e)
-  - {path: "v2/tools/loop/**", reason: "3e", why: "the loop's own code, this file included"}
-  - {path: "v2/tests/tools/**", reason: "3e", why: "the loop's and the guards' own tests"}
+  - {path: "v2/tools/loop/**", letter: d, reason: "3e", why: "the loop's own code, this file included"}
+  - {path: "v2/tests/tools/**", letter: d, reason: "3e", why: "the loop's and the guards' own tests"}
   # the guards (3e)
-  - {path: "v2/tools/guards/**", reason: "3e", why: "the guards"}
+  - {path: "v2/tools/guards/**", letter: d, reason: "3e", why: "the guards"}
   # workflows and permissions (3e)
-  - {path: ".github/**", reason: "3e", why: "workflows and permissions"}
-  - {path: "CODEOWNERS", reason: "3e", why: "who must approve what"}
+  - {path: ".github/**", letter: d, reason: "3e", why: "workflows and permissions"}
+  - {path: "CODEOWNERS", letter: d, reason: "3e", why: "who must approve what"}
   # rule files (3e)
-  - {path: "CLAUDE.md", reason: "3e", why: "rule file"}
-  - {path: "**/CLAUDE.md", reason: "3e", why: "rule file"}
-  - {path: "AGENTS.md", reason: "3e", why: "rule file"}
-  - {path: "**/AGENTS.md", reason: "3e", why: "rule file"}
-  - {path: ".claude/**", reason: "3e", why: "rule files: agents, skills, settings"}
-  - {path: "docs/v2/CHRONOS_V2.md", reason: "3e", why: "the master doc: decisions"}
-  - {path: "docs/v2/build/BLUEPRINT.md", reason: "3e", why: "rule file"}
-  - {path: "docs/v2/build/HANDBOOK.md", reason: "3e", why: "rule file"}
-  - {path: "docs/v2/build/specs/README.md", reason: "3e", why: "the builders' and reviewers' rules"}
+  - {path: "CLAUDE.md", letter: d, reason: "3e", why: "rule file"}
+  - {path: "**/CLAUDE.md", letter: d, reason: "3e", why: "rule file"}
+  - {path: "AGENTS.md", letter: d, reason: "3e", why: "rule file"}
+  - {path: "**/AGENTS.md", letter: d, reason: "3e", why: "rule file"}
+  - {path: "CLAUDE.local.md", letter: d, reason: "3e", why: "rule file"}
+  - {path: "**/CLAUDE.local.md", letter: d, reason: "3e", why: "rule file"}
+  - {path: ".claude/**", letter: d, reason: "3e", why: "rule files: agents, skills, settings"}
+  - {path: "**/.claude/**", letter: d, reason: "3e", why: "rule files: agents, skills, settings"}
+  - {path: "docs/v2/CHRONOS_V2.md", letter: d, reason: "3e", why: "the master doc: decisions"}
+  - {path: "docs/v2/build/HANDBOOK.md", letter: d, reason: "3e", why: "rule file"}
+  - {path: "docs/v2/build/specs/README.md", letter: d, reason: "3e", why: "the builders' and reviewers' rules"}
   # gates (3f)
-  - {path: "docs/v2/build/gates/**", reason: "3f", why: "gates"}
+  - {path: "docs/v2/build/gates/**", letter: e, reason: "3f", why: "gates"}
   # dependencies (3b): they run code where the tokens are
-  - {path: "v2/pyproject.toml", reason: "3b", why: "dependencies run code where the tokens are"}
-  - {path: "v2/uv.lock", reason: "3b", why: "dependencies run code where the tokens are"}
-  - {path: "pyproject.toml", reason: "3b", why: "dependencies run code where the tokens are"}
-  - {path: "uv.lock", reason: "3b", why: "dependencies run code where the tokens are"}
+  - {path: "v2/pyproject.toml", letter: a, reason: "3b", why: "dependencies run code where the tokens are"}
+  - {path: "v2/uv.lock", letter: a, reason: "3b", why: "dependencies run code where the tokens are"}
+  - {path: "pyproject.toml", letter: a, reason: "3b", why: "dependencies run code where the tokens are"}
+  - {path: "uv.lock", letter: a, reason: "3b", why: "dependencies run code where the tokens are"}
 
 # Level 1: what v2-loop carries out with its own token and no AI (B04A Deliver 7).
 kinds_level1:

@@ -56,7 +56,7 @@ def test_the_known_answers(item, n):
     ("AGENTS.md", "3e"),
     (".claude/agents/chronos-reviewer.md", "3e"),
     ("docs/v2/CHRONOS_V2.md", "3e"),
-    ("docs/v2/build/BLUEPRINT.md", "3e"),
+    (".claude/agents/chronos-builder-opus.md", "3e"),
     ("docs/v2/build/HANDBOOK.md", "3e"),
     ("docs/v2/build/specs/README.md", "3e"),
     ("docs/v2/build/gates/G2.md", "3f"),
