@@ -19,6 +19,11 @@ Built by hand on Opus (`who: founder`), branch `claude/b04j`, pull request #281.
   - The helper comes from v2-build's tip, so a retry for an older build works.
 - **Tests:** 20 in `test_record_refresh.py`. They run the workflow's real steps with a stand-in `gh` and a throwaway repository. One of them pins that the exact-record check still runs after a rebuild. actionlint and shellcheck are clean.
 
+## 30 Dec 2026 — V2-D69: everything merges without the founder except five things
+
+- **V2-D69 added** to the master doc on the founder's instruction, with a pointer in V2-D57. It takes effect only as B04I, B04K, B04H and B04L are built; their specs are in #261.
+- Nothing was switched on or changed in the code.
+
 ## 30 Dec 2026 — B04C: spec drafting, behind the `SPEC_DRAFTING` switch; off
 
 Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report: `docs/v2/build/reports/B04C.md`.
@@ -63,9 +68,26 @@ Built by the loop on Opus, branch `claude/b43a`, pull request #277. Report: `doc
 - **New tests** (`v2/tests/screen/test_screen_gaps_b43a.py`, 13 cases) for the costs booked on a trade's entry bar, the fees of a fractional contract, the funding path and basis lookups, and the refusal of signals with missing values. All 22 sabotage changes from #269 in those groups now turn a test red.
 - **Fix (Codex's P2 on #243):** `run_grid` runs a repeated grid point once instead of crashing with `UniqueViolation`; it still counts as one trial (`v2/src/chronos2/screen/run.py`).
 
+## 31 Dec 2026 — B44 builds the look-ahead test kit; review round 2 fixes Codex's two open findings
+
+Three tests now catch a strategy that reads the future. One re-runs it with the history cut just after each signal. One checks its indicators don't depend on how much history was loaded, and says how much they need. One nudges the bar after a sample of its entries. A quick reading of the code refuses the commonest peeks. Reports are stored for good and count only for their own window and data, with at least 30 entries. Every known answer in the spec reproduces. The build halted on 30 Dec over one figure (the spec said a 500-bar frame gives the clean fixture 12 entries; its own bars give 26). The director chose option (b): the spec now says 26 (#288), and the test asserts exactly 26. Review round 1 (tick 3 of 3) fixed Codex's three P1 findings. Entries are now counted as the positions the screening run would actually open, not the bars where an entry signal is true. A strategy's code key now covers the files it inherits code from. An infinite indicator value that differs from a finite one now fails the check instead of slipping through. Each fix has a test that was red before it. Codex then left five blocking findings open with all 3 ticks used, and the loop's script granted one more tick (option (a), #290). The session given that tick was started as a build round, which isn't handed the findings, and every other way of reading them was refused. It changed no code and halted with two options: send the build to review as it stands, so a fix round gets the findings, or run the round again with them. No tick was counted for it. The director chose (a) and the build went back to review unchanged. Review round 2 (tick 4 of 4) was handed Codex's two open P1 findings and fixed both. First, a strategy whose file is edited after it was loaded, but before its first check, can no longer borrow the edited file's code key: the kit compares the loaded code with the file and refuses until the strategy is reloaded. Second, the quick code reading no longer refuses `c.iloc[:i + 1]`, a slice that ends at the current row; `c.iloc[:i + 2]` and `c.iloc[i + 1:]` are still refused. Each fix has a test that was red before it. Status `needs_review`. [Build report](build/reports/B44.md).
+
 ## 30 Dec 2026 — B45 compares trading times with random entries
 
 The benchmark reprices both sets of trades at bar opens with the same costs. It can stop after enough random results beat the candidate, counting ties as half. In 300 rising markets, the benchmark flagged 6% of evenly timed strategies at the 5% level. A simple test of average trade profit flagged all of them. [Build report](build/reports/B45.md).
+## 30 Dec 2026 — B46 built: the sealed-look ledger (sent to review)
+
+Built by the loop on Opus, branch `claude/b46`, pull request #251, on the founder's answer (a) to the earlier halt (spec #253). Report: `docs/v2/build/reports/B46.md`.
+
+- **Migration `0005_sealed_looks.sql`**: `btree_gist` and six append-only, hashed, journaled tables. An exclusion constraint on member rows refuses a second overlapping look by any hypothesis in a chain (V2-D34, V2-D63). Triggers enforce the anchor, requester, one-reader and candidate rules.
+- **`mnemosyne/looks.py`**: `take_look` writes the look and a member row for the whole chain in one transaction. Also `bind_reader`, `members_for`, `looks_for`, `register_series_window`, and `audit_looks`, which audits what the database can't wall.
+- **The footprint's look id** on both footprints. B11's store keeps it in a side table, so B11's rows and hashes are unchanged. `audit_seal` excuses only a look's bound reader, inside its look.
+- **The door** gains `get_sealed_bars`, for a look's bound reader only. `get_bars` keeps B14's signature and still refuses `sealed_look`. **`oceanus/series_join.py`** joins prices to a post-seal series by event ids, with horizon, window and 25%-coverage refusals.
+- `BUILD_NOTES.md` §2 updated. 73 new tests. Over the line caps (code 1.22× Python, tests 1.40×), recorded in the report (V2-D54). Tick 2 of 3.
+- **Review round 1 (tick 3 of 3), then halted.** Codex raised two P1s. Fixed: the series join could show raw sealed prices in an error message. It now checks only the bars inside its event windows, and its errors give the problem's kind and time but no prices (two new tests, red first). Halted on the other: the spec has `get_bars` take the look and trial ids, but B14's frozen test fixes `get_bars`'s parameters. Three options, the first recommended: accept `get_sealed_bars` in the spec; let B46 edit B14's test; or send the build to review as it stands.
+- **The founder chose (a), and the build went to review (tick 4 of 4).** The spec was amended (#276): the door's sealed read is `get_sealed_bars`, and `get_bars` keeps B14's signature. One extra tick was granted. This session changed no code or test. It checked the code against the amended spec, re-ran the full suite, and set the status to `needs_review`. That session used the extra tick, so a further fix-review round would find no ticks left.
+- **31 Dec: the ticks halt was answered (a), one more tick (#289), and the build went back to review.** Codex left two P0/P1 findings open, and the build had used all 4 ticks. This build session couldn't read the findings, because it has no GitHub access, so it changed no code or test. It re-ran the full suite (2417 passed) and set the status to `needs_review`, so the fix-review round with the findings gets the tick. It didn't count itself as a tick: 4 of 5 used.
+- **31 Dec: review round 2 (tick 5 of 5), back to review.** Codex's two open P1s were round 1's two threads. The sealed-read one is settled by the spec amendment (#276): a new test reads the spec and checks the door's `get_sealed_bars` matches every place the spec names it. It fails on the spec as it was before #276 and passes on the merged spec. The sealed-price one was already fixed in round 1: its two tests fail again on the old `door.py` and pass on the current one. No code changed. Lint and the full suite (2418 passed) green. No ticks are left.
 
 ## 30 Dec 2026 — B43 merged (#243), recorded by hand; one Codex P2 left open
 
@@ -93,6 +115,9 @@ Built by the loop on Opus, branch `claude/b50`, pull request #252. Report: `docs
 - **`v2/config/protected/risk.yaml`** (new, founder-owned): the four risk limits, all `null`; `load_risk` in `core/protected.py`. While any is `null`, sizing refuses.
 - **Halted, then answered:** B06's sampler makes paths only as long as the trade history (a halt the spec names). Sizing refuses a longer horizon; the founder chose (a), accept the refusal. A second halt (two B50 test files with their import lines out of order, so the lint check was red) was answered (a) by the founder: ruff's own import fix, no assertion touched. Lint and the full suite (2,124 tests) green; status `needs_review`.
 - COMPONENTS §2 and BUILD_NOTES §3 updated.
+## 30 Dec 2026 — B46: halted before any code (the footprint's look id needs two files outside `touches`)
+
+Claimed by the loop on Opus, branch `claude/b46`, draft pull request #251. Report: `docs/v2/build/reports/B46.md`. No code or tests written. The spec says the data door's footprint gains the look id. An existing B14 test requires that footprint to match B11's, field for field (adding the field turns it red, which I ran and saw). B11's footprint and its store are outside this build's `touches`. The seal audit in that store would also report the one allowed sealed read as a breach. Halted with two options: add the two files to `touches` (recommended), or keep the look id in the ledger only.
 
 ## 29 Dec 2026 — B04B, round 2: the director passes its exam; still off
 

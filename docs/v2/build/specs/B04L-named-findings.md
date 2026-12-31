@@ -14,14 +14,16 @@ touches:
   - docs/v2/build/HANDBOOK.md                           # who reviews what
   - v2/tests/tools/loop/test_settled_findings.py        # new
   - v2/tests/tools/loop/test_drafter.py                 # may_modify: the tests listed below
+  - v2/tests/tools/loop/test_text_pulls.py              # may_modify: one case, below
 may_modify_tests:
   - v2/tests/tools/loop/test_drafter.py                 # the tests that expect Codex to review a drafted spec
+  - v2/tests/tools/loop/test_text_pulls.py              # its one case for a drafted spec: read, marked as a draft
 adds_dependencies: []
 ```
 
 # B04L — Named findings, and no Codex on specs
 
-*The founder's instructions of 30 Dec: "a fix must name the finding it fixes: yes", and "Codex reviews code; the director reviews specs and plans" (V2-D69). Split from B04H to stay in size. Files touched: 7.*
+*The founder's instructions of 30 Dec: "a fix must name the finding it fixes: yes", and "Codex reviews code; the director reviews specs and plans" (V2-D69). Split from B04H to stay in size. Files touched: 8.*
 
 ## Why
 
@@ -64,7 +66,8 @@ adds_dependencies: []
 
 - **B43 replayed:** four P1 threads as on #243 (two outdated, two not), Codex clean on `3d73759`, and the fixing commits naming all four: 0 blocking, 4 settled, no halt. The same without the `Fixes-finding` lines: 4 blocking, as today.
 - Still blocking, one case each: a finding raised on the head; one named only by a commit older than it; one whose naming commit doesn't change its file; one named by a commit that isn't on the branch; Codex's review running or on an older head; another new P1 open on the head; a thread with no `originalCommit`.
-- A drafted spec never gives an `@codex review` comment, in any mode. `Easier to pass: unsure` from the director's review sends it to the founder, as Codex's did.
+- A drafted spec never gives an `@codex review` comment, in any mode.
+- A drafted spec can never be merged through the text route, whatever its review or the founder's letters say. With `SPEC_DRAFTING` set to `review`, it always waits for the founder. `Easier to pass: unsure` from the director's review sends it to the founder, as Codex's did.
 
 **Existing tests this breaks** [Likely — read, on #246's branch; B04C isn't merged yet]. All are in `test_drafter.py`, and each expects Codex on a draft:
 - `test_one_review_request_per_spec_pull_request`
@@ -73,6 +76,8 @@ adds_dependencies: []
 - `test_serious_findings_are_revised_once_then_the_founders`
 - `test_with_the_app_the_draft_is_a_pull_request_and_codex_is_asked_once`
 - `test_a_rewrite_goes_on_the_same_branch_and_codex_is_not_asked_again`
+
+And one outside it [Certain — run, 31 Dec]: `test_text_pulls.py`'s case for `spec/b60-draft` in `test_text_branches_of_this_repository_only`. B04H's review reads only what `text_pulls` returns, so a drafted spec is now read there, marked as a draft. The case expects exactly that, and the test still checks that only this repository's text branches are read.
 
 The first step runs the file with `ask` removed and lists the exact ones. Each keeps its point, with the director as the reviewer, and none is dropped. Names with "codex" in them change one for one (B04F).
 
