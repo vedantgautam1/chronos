@@ -143,11 +143,13 @@ def test_editing_an_inherited_implementation_changes_the_code_key(tmp_path):
     try:
         _load(parent, parent_name)
         old = _load(child, child_name).Child()
+        old_key = code_key(old)  # read when its report is stored
         parent.write_text(PARENT + "\n# the parent's implementation changed\n")
         _load(parent, parent_name)
         new = _load(child, child_name).Child()
         assert child.read_text() == CHILD.format(parent=parent_name)  # child untouched
-        assert code_key(new)["source_hash"] != code_key(old)["source_hash"]
+        assert code_key(new)["source_hash"] != old_key["source_hash"]
+        assert code_key(old) == old_key  # the old object keeps its own code's key
     finally:
         sys.modules.pop(parent_name, None)
         sys.modules.pop(child_name, None)

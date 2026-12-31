@@ -6,8 +6,9 @@ every failure. The result is:
 
 * ``failed`` if any of them failed;
 * otherwise ``inconclusive`` if the strategy made fewer than 30 entries inside
-  the frame's window (a frame with no trades would pass vacuously, red team
-  F4);
+  the frame's window -- positions the screening run would open, not bars
+  where an entry signal is true (``opened_positions``) -- because a frame with
+  no trades would pass vacuously (red team F4);
 * otherwise ``passed``.
 
 Reports are stored in ``mnemosyne.lookahead_report`` (migration ``0004``),
@@ -33,14 +34,23 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from weakref import WeakKeyDictionary
 
+import numpy as np
 import psycopg
 from psycopg.types.json import Jsonb
+from vectorbt.portfolio.enums import AccumulationMode, Direction, SizeType
+from vectorbt.portfolio.nb import (
+    resolve_dir_conflict_nb,
+    resolve_opposite_entry_nb,
+    resolve_signal_conflict_nb,
+    signals_to_size_nb,
+)
 
 from chronos2.core.canonical import canonical_json, content_hash
 from chronos2.lookahead.frame import Frame, check_window, evaluate, plain
@@ -50,6 +60,7 @@ from chronos2.lookahead.static import Violation, check_strategy_class
 from chronos2.lookahead.warmup import WarmupReport, warmup_test
 from chronos2.mnemosyne.db import insert_journal
 from chronos2.mnemosyne.ids import V2_DIR
+from chronos2.screen.run import _MODES as SCREEN_MODES  # the run's own modes, never a copy
 
 MIN_ENTRIES = 30
 RESULTS = ("passed", "failed", "inconclusive")
@@ -92,21 +103,44 @@ def _sha256(path: Path) -> str:
 _SOURCE_HASHES: WeakKeyDictionary[type, str] = WeakKeyDictionary()
 
 
+def _source_files(cls: type) -> list[Path]:
+    """Every source file the class takes code from: its own and those of every
+    class it inherits from, standard-library classes (``object``, ``abc.ABC``)
+    aside, in method-resolution order, each once. A strategy that inherits
+    ``signals`` or ``indicators`` runs its parent's code, so the parent's file
+    is part of its coordinate (Codex P1, review round 1)."""
+    files: list[Path] = []
+    for klass in cls.__mro__:
+        if klass.__module__.partition(".")[0] in _STDLIB:
+            continue
+        source = inspect.getsourcefile(klass)
+        if source is None or not Path(source).is_file():
+            raise ValueError(f"{klass.__name__}: its source file can't be found")
+        path = Path(source).resolve()
+        if path not in files:
+            files.append(path)
+    return files
+
+
+_STDLIB = frozenset(sys.stdlib_module_names) | {"builtins"}
+
+
 def code_key(strategy) -> dict[str, str]:
-    """The strategy's code coordinate for its reports: a hash of its source
-    file and of the lock file. Not the git commit (red team F19).
+    """The strategy's code coordinate for its reports: a hash over the source
+    files its class takes code from (``_source_files``) and of the lock file.
+    Not the git commit (red team F19).
 
     The source hash is read the first time a class is seen and then kept for
-    that class object, so a strategy loaded before its file was edited keeps
-    the hash of the code it is actually running; re-importing the edited file
+    that class object, so a strategy loaded before a file was edited keeps the
+    hash of the code it is actually running; re-importing the edited files
     makes a new class, and a new hash. The lock file is read every time."""
     cls = type(strategy)
     found = _SOURCE_HASHES.get(cls)
     if found is None:
-        source = inspect.getsourcefile(cls)
-        if source is None or not Path(source).is_file():
-            raise ValueError(f"{cls.__name__}: its source file can't be found")
-        found = _SOURCE_HASHES.setdefault(cls, _sha256(Path(source)))
+        combined = hashlib.sha256()
+        for path in _source_files(cls):
+            combined.update(_sha256(path).encode() + b"\n")
+        found = _SOURCE_HASHES.setdefault(cls, combined.hexdigest())
     return {"source_hash": found, "lock_hash": _sha256(LOCK_FILE)}
 
 
@@ -128,8 +162,58 @@ def _failures(static, sl: SliceReport, wu: WarmupReport, nu: NudgeReport) -> lis
 
 
 def opened_positions(strategy, frame: Frame, full) -> int:
+    """The positions the screening run (B43, ``screen/run.py``) would open in
+    the frame's window from these signals, not the bars where an entry column
+    is ``True`` (Codex P1, review round 1). As ``_orders`` and ``_portfolio``
+    do: signals are shifted one bar and fill at the next bar's open; entries
+    fill only in the strategy's trading hours; nothing opens on the window's
+    last bar; and one position at a time (``accumulate=False``), each bar's
+    signals resolved by VectorBT's own functions under the run's own modes
+    (``_MODES``: conflicts ignored, an opposite entry reverses). A reversal is
+    a new position, so it counts.
+
+    The stop is not simulated (the frame needs only closes). A stop can only
+    close a position earlier, which can only let a later entry open one more,
+    so leaving it out never counts more entries than the run would make."""
     inside = frame.in_window()
-    return int(sum(1 for p in full.entries() if inside[p]))
+    positions = np.flatnonzero(inside)
+    if len(positions) == 0:
+        return 0
+    first, last = int(positions[0]), int(positions[-1])
+
+    def shifted(name: str) -> np.ndarray:
+        raw = full.signals[name]
+        return np.concatenate([[False], raw[:-1]])[first:last + 1].copy()
+
+    le, lx = shifted("long_entries"), shifted("long_exits")
+    se, sx = shifted("short_entries"), shifted("short_exits")
+    hours = getattr(strategy, "trading_hours", None)
+    if hours is not None:
+        bar_hours = frame.bars["open_time"].dt.hour.to_numpy()[first:last + 1]
+        allowed = np.isin(bar_hours, sorted(hours))
+        le, se = le & allowed, se & allowed
+    le[-1] = se[-1] = False
+
+    long_conflict, short_conflict, dir_conflict, opposite = SCREEN_MODES
+    position, opened = 0.0, 0
+    for k in range(len(le)):
+        e_l, x_l, e_s, x_s = bool(le[k]), bool(lx[k]), bool(se[k]), bool(sx[k])
+        acc = AccumulationMode.Disabled
+        if e_l or e_s:
+            e_l, x_l = resolve_signal_conflict_nb(
+                position, e_l, x_l, Direction.LongOnly, long_conflict)
+            e_s, x_s = resolve_signal_conflict_nb(
+                position, e_s, x_s, Direction.ShortOnly, short_conflict)
+            e_l, e_s = resolve_dir_conflict_nb(position, e_l, e_s, dir_conflict)
+            e_l, x_l, e_s, x_s, acc = resolve_opposite_entry_nb(
+                position, e_l, x_l, e_s, x_s, opposite, AccumulationMode.Disabled)
+        size, _, _ = signals_to_size_nb(
+            position, e_l, x_l, e_s, x_s, 1.0, SizeType.Amount, acc, 1.0)
+        after = position + size
+        if after != 0.0 and np.sign(after) != np.sign(position):
+            opened += 1
+        position = after
+    return opened
 
 
 def check_strategy(strategy, params: Mapping, frame: Frame, *, seed: int) -> LookaheadReport:

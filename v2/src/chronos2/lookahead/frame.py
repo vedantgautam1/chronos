@@ -120,12 +120,16 @@ def indicators_of(strategy, bars: pd.DataFrame, params: Mapping) -> dict[str, np
 def rel_diff(value: float, reference: float) -> float:
     """``|value - reference| / |reference|``; two missing values agree, one
     missing value never does, and against a reference of 0 the difference is
-    absolute."""
+    absolute. Equal infinities agree; any other infinity is an infinite
+    difference (``inf / inf`` would be NaN, which every tolerance comparison
+    lets through: Codex P1, review round 1)."""
     a, b = float(value), float(reference)
     if np.isnan(a) or np.isnan(b):
         return 0.0 if np.isnan(a) and np.isnan(b) else float("inf")
     if a == b:
         return 0.0
+    if np.isinf(a) or np.isinf(b):
+        return float("inf")
     return abs(a - b) / abs(b) if b != 0 else abs(a - b)
 
 
