@@ -670,7 +670,7 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | Haiku | you+ (you download the files) | G2 |
+| B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | Haiku | you+ (by hand on your Mac: the files are in ~/kraken-data and never leave it) | G2 |
 | B22A | The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66) | S | Opus | loop (level 3: merges with your approval; added 27 Dec) | G2 |
 | B43 | Screening wrapper: five fixes, every variant a counted trial | M | Opus | loop | G2, B22A |
 | B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | Opus | loop (level 3: merges with your approval; added 27 Dec) | B22A |
