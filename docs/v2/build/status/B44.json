@@ -1,12 +1,11 @@
 {
   "build": "B44",
-  "state": "halted",
+  "state": "needs_review",
   "ticks": 4,
   "head": null,
-  "halt_reason": "This build used all 4 of its ticks without finishing (2 open Codex P0/P1 finding(s)). Should it get more?",
+  "halt_reason": null,
   "halt_options": [
-    "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).",
-    "Spec change: give this build two more ticks (extra_ticks: 2 on its ladder row).",
+    "RECORD of the halt the founder cleared on 31 Dec: This build used all 4 of its ticks without finishing (2 open Codex P0/P1 finding(s)). Should it get more? The founder resolved the last two Codex threads; Codex is clean on 548cccd, and the only commit after it is the halt (1b1f220). Status set to needs_review; no code changes.",
     "RECORD of the halt and the director's answer (not the founder's, V2-D57), 2026-12-31 17:19 UTC: option (a), Review: send the build to review as it stands, unchanged. Codex looks at the current head again, and any finding still open goes to a fix round, which is handed the findings file. The halt's reason was: The extra tick from option (a) was given so this build could fix Codex's 5 open P0/P1 findings on head e789aac. This session was started in build mode, and build mode doesn't receive the findings file that fix-review rounds get. Every way of reading them from here was refused: gh pr view, gh api, and WebFetch of the GitHub API all need permission this run doesn't have. The loop's log on chronos-log counts the findings but doesn't hold their text. Fixing findings it can't read would be guessing, and sending the build on unchanged would spend the extra tick and leave the same findings open. So this session made no code, test or report change except to record this halt. Its status keeps 3 ticks, because no build work was done in it: the granted fourth tick is left for a round that can see the findings.",
     "RECORD of the halt and the founder's answer, 2026-12-31 16:47 UTC: option (a), Spec change: give this build one more tick (extra_ticks: 1 on its ladder row).; spec amended by #290. The halt's reason was: This build used all 3 of its ticks without finishing (5 open Codex P0/P1 finding(s)). Should it get more?",
     "RECORD of the halt and the director's answer (not the founder's, V2-D57), 2026-12-31 00:52 UTC: option (b), Spec change: correct the figure to 26 entries on the first 500 bars, and the builder makes the test assert exactly 26.; spec amended by #288. The halt's reason was: Everything is built and every test passes, but the spec says the 500-bar check frame gives the clean fixture 12 entries; the spec's own bars give 26, still under 30, so still inconclusive. Send it to review as it stands, or correct the spec's figure first?"
