@@ -16,6 +16,8 @@ may_modify_tests: []
 
 # B44 — Look-ahead test kit
 
+*Amended 31 Dec 2026: the loop's script answered B44's halt at eedfe9d (all 3 ticks used, 5 open Codex P0/P1 findings) with **option (a)**: "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row)." The ladder row's `extra_ticks` goes from 0 to 1. Nothing else changes.*
+
 *Amended 30 Dec 2026 on the director's answer to B44's halt, option (b): correct the figure to 26 entries on the first 500 bars, and the builder makes the test assert exactly 26. The spec said `clean` enters 12 times on a 500-bar frame; the spec's own bars give 26 on the first 500, still under 30, so the frame is still `inconclusive`.*
 
 ## Why
