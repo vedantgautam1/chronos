@@ -640,9 +640,9 @@ Three chains start independently here (statistics B06→B08, trial store B09→B
 
 | Build | What | Size | Model | Who | Needs |
 |---|---|---|---|---|---|
-| B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | Sonnet | loop | G2 |
-| B24 | Criterion (a): match v1's engine; five fill tests on two engines | M | Opus | loop | B23 |
-| B25 | Criterion (b): our cost model plugged into the engine | S | Sonnet | loop | B24 |
+| B23 | Spike prep: pinned NautilusTrader in its own uv project, Kraken bars into its catalog, v1's MA crossover as a Nautilus strategy | M | Sonnet | you+ (by hand on your Mac: the Kraken file can't be in the public repo; spec 29 Dec) | G2 |
+| B24 | Criterion (a): v1's MA crossover on Nautilus against v1's own engine, and the five fill tests on Nautilus and ml4t-backtest 0.2.0, every difference explained | M | Opus | you+ (by hand on your Mac: the parity run needs the Kraken file; spec 29 Dec) | B23 |
+| B25 | Criterion (b): chronos2.costs prices every Nautilus fill; B16's hand-worked trade to the cent through the engine; an unpriced fill fails | S | Sonnet | loop | B24 |
 | B26 | IBKR paper hookup on the Mac; find the nano contract | S | Sonnet | you+ (your accounts, your Mac) | B23 |
 | B27 | Criterion (e): paper-trade nano both ways; funding, fees, nano contract bars | M | Sonnet | you+ | B26 |
 | B28 | Criterion (f): broker refuses an oversize order; a second connection can flatten | S | Opus | you+ | B27 |

@@ -88,9 +88,9 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B21 | Costs vs typical price moves by holding time (P-12) | S | 1–2 | 1 | 2 | 2 § | 120 / 49 § | 2 § | 2026-12-27 02:47 |
 | B22 | Sabotage harness: break the code on purpose, count what the tests miss | S | 1–2 | 1 | 2 | 1 § | 116 / 130 § | 1 § | 2026-12-23 19:13 |
 | **G2** | **Foundations audit (step 2 done)** | gate | — | — | | | | | audit 27 Dec 2026; report on `v2-build` once approved, on `main` after the move |
-| B23 | Spike prep: pinned NautilusTrader, data in, the v1 test strategy re-implemented | M | 2–3 | 1 | | | | | |
-| B24 | Criterion (a): match v1's engine; five fill tests on two engines | M | 2–3 | 1 | | | | | |
-| B25 | Criterion (b): our cost model plugged into the engine | S | 1–2 | 1 | | | | | |
+| B23 | Spike prep: pinned NautilusTrader in its own uv project, Kraken bars into its catalog, v1's MA crossover as a Nautilus strategy | M | 2–3 | 1 | | | | | |
+| B24 | Criterion (a): v1's MA crossover on Nautilus against v1's own engine, and the five fill tests on Nautilus and ml4t-backtest 0.2.0, every difference explained | M | 2–3 | 1 | | | | | |
+| B25 | Criterion (b): chronos2.costs prices every Nautilus fill; B16's hand-worked trade to the cent through the engine; an unpriced fill fails | S | 1–2 | 1 | | | | | |
 | B26 | IBKR paper hookup on the Mac; find the nano contract | S | 1–2 | 1 | | | | | |
 | B27 | Criterion (e): paper-trade nano both ways; funding, fees, nano contract bars | M | 2–3 | 1 | | | | | |
 | B28 | Criterion (f): broker refuses an oversize order; a second connection can flatten | S | 1–2 | 1 | | | | | |
