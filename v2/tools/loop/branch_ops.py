@@ -38,11 +38,18 @@ only sets ``needs_review``), or neither (the halt clears and the build carries
 on). ``halt_option_problems`` refuses an option that starts with its own letter,
 or whose words need a prefix it lacks. ``halt_ticks`` checks its own options, and
 ``check-halt <status file>`` checks a halt a session wrote.
+
+B04I adds ``import-order``, run before a review-only round's session. Such a round may
+change only the status and the report, so B50's halted twice over the order of imports in
+two test files. If that is all lint finds, in files the branch may change, the script puts
+them in order in one commit and prints it: the round is then held to what comes after it.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
+import itertools
 import json
 import os
 import re
@@ -58,6 +65,7 @@ from lock import LOOP_IDENTITY, GitPushRefs, Lock, LockError, ref_for
 BASE = "v2-build"
 CHANGELOG = "docs/v2/CHANGELOG.md"
 TRAILER = "Chronos-Role: builder"
+RUFF = ("uv", "run", "-q", "--frozen", "ruff")  # the locked ruff, from v2/
 SPEC_CHANGE = "Spec change: "
 REVIEW = "Review: "  # B05W
 TICK_OPTIONS = (  # B05W: a tick is granted as extra_ticks on the ladder row; ticks stays the size's
@@ -190,6 +198,72 @@ def review_round_problems(repo: Path, build: str, before: str, after: str) -> li
     allowed = {f"docs/v2/build/status/{build}.json", f"docs/v2/build/reports/{build}.md"}
     names = _git(Path(repo), "log", "--first-parent", "--no-merges", "--name-only", "--format=", f"{before}..{after}").stdout
     return sorted({n for n in names.splitlines() if n and n not in allowed})
+
+
+def apart_from_import_order(source: str) -> str:
+    """B04I: the parsed code with each run of imports replaced by the sorted names it imports: equal
+    for two files that differ only in the order, grouping or layout of imports that stand together."""
+    def names(stmt: ast.Import | ast.ImportFrom) -> list[tuple]:
+        return [(getattr(stmt, "level", 0), getattr(stmt, "module", None) or "", isinstance(stmt, ast.Import), a.name, a.asname or "")
+                for a in stmt.names]
+
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        for field, stmts in list(ast.iter_fields(node)):
+            if not isinstance(stmts, list) or not any(isinstance(s, ast.Import | ast.ImportFrom) for s in stmts):
+                continue
+            out: list[ast.stmt] = []
+            for imports, group in itertools.groupby(stmts, key=lambda s: isinstance(s, ast.Import | ast.ImportFrom)):
+                run = list(group)
+                out += [ast.Expr(ast.Constant(repr(sorted(n for s in run for n in names(s)))))] if imports else run
+            setattr(node, field, out)
+    return ast.dump(tree)
+
+
+def _may_change(repo: Path, build: str, names: set[str]) -> bool:
+    """B04I: each file is one this branch added, or changed; an earlier test only if v2-build's spec lists it."""
+    changed = dict(line.split("\t", 1)[::-1] for line in
+                   _git(repo, "diff", "--name-status", "--no-renames", f"origin/{BASE}...HEAD").stdout.splitlines())
+    specs = _git(repo, "ls-tree", "--name-only", f"origin/{BASE}", "docs/v2/build/specs/").stdout.splitlines()
+    spec = next((s for s in specs if s.startswith(f"docs/v2/build/specs/{build}-")), None)
+    text = _git(repo, "show", f"origin/{BASE}:{spec}").stdout if spec else ""
+    found = re.search(r"^may_modify_tests:(.*(?:\n[ \t]+.*|\n-.*)*)", text, re.MULTILINE)
+    listed = set(re.findall(r"[^\s\[\],'\"]+", re.sub(r"(?m)(?:^|\s)#.*$", "", found.group(1)))) if found else set()
+    return all(changed.get(n) == "A" or (changed.get(n) == "M" and (not n.startswith("v2/tests/") or n in listed)) for n in names)
+
+
+def import_order(repo: Path, build: str, ruff: tuple[str, ...] = RUFF) -> str | None:
+    """B04I: the commit that put the branch's imports in order, or None: nothing to do, or something
+    this script may not decide, and then nothing is changed and the round goes on as before."""
+    repo = Path(repo).resolve()
+
+    def lint(*args: str) -> list[dict]:
+        run = subprocess.run([*ruff, "check", "--output-format", "json", *args], cwd=repo / "v2",
+                             capture_output=True, text=True, check=False)
+        return json.loads(run.stdout)
+
+    files: list[str] = []
+    try:
+        found = lint(".")
+        if not found or {f["code"] for f in found} != {"I001"}:
+            return None
+        names = {str(Path(f["filename"]).resolve().relative_to(repo)) for f in found}
+        if _git(repo, "status", "--porcelain", "--", *names).stdout or not _may_change(repo, build, names):
+            return None
+        files = sorted(names)
+        before = {n: apart_from_import_order((repo / n).read_text()) for n in files}
+        lint("--select", "I001", "--fix", *(str(repo / n) for n in files))
+        if lint(".") or any(apart_from_import_order((repo / n).read_text()) != before[n] for n in files):
+            return None
+        _git(repo, "commit", "-qm", f"{build}: import order only, by script\n\n{TRAILER}", "--", *files)
+        files = []
+        return _git(repo, "rev-parse", "HEAD").stdout.strip()
+    except (OSError, ValueError, KeyError, TypeError, SyntaxError) as exc:
+        print(f"import-order: left as it was ({type(exc).__name__})", file=sys.stderr)
+        return None
+    finally:
+        if files:
+            _git(repo, "checkout", "HEAD", "--", *files)
 
 
 def check_halt(path: Path) -> list[str]:
@@ -411,6 +485,13 @@ def main(argv: list[str] | None = None) -> int:
         for name in extra:
             print(f"::error::a review-only round changed {name}; it may change only the status and the report")
         return 1 if extra else 0
+    if argv[:1] == ["import-order"]:  # B04I
+        p = argparse.ArgumentParser(prog="branch_ops.py import-order")
+        p.add_argument("--repo", default=".")
+        p.add_argument("--build", required=True)
+        a = p.parse_args(argv[1:])
+        print(import_order(Path(a.repo), a.build) or "")
+        return 0
     parser = argparse.ArgumentParser(description="Bring a build branch up to date with v2-build.")
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("sync", "clear", "halt"):
