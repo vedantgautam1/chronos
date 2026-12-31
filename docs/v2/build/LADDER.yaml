@@ -134,6 +134,7 @@ ladder:
   - {id: B34, title: "Collector frame: schedule, raw files and hashes, gap rows, alerts", phase: 3, size: M, model: sonnet, who: loop, ticks: 3, needs: [B32], spec: card}
   - {id: B35, title: "Kraken trade recorder (V2-D26)", phase: 3, size: M, model: sonnet, who: loop, ticks: 3, needs: [B34], spec: card}
   - {id: B36, title: "Kraken bulk trade files; side check against the recorder", phase: 3, size: M, model: sonnet, who: founder, ticks: 3, needs: [B35], spec: card}
+  - {id: B37A, title: "Headline recorder on the VPS: a short list of RSS feeds, each headline stored with the time we first saw it, its own user, no GitHub token (V2-D61)", phase: 3, size: M, model: opus, who: founder, ticks: 3, needs: [B04C], spec: specs/B37A-headline-recorder.md}  # V2-D61: runs before phase 3
   - {id: B37, title: "News catalog import (AGPL licence), headline recorder", phase: 3, size: M, model: sonnet, who: loop, ticks: 3, needs: [B34], spec: card}
   - {id: B38, title: "GDELT collector", phase: 3, size: S, model: haiku, who: loop, ticks: 2, needs: [B34], spec: card}
   - {id: B39, title: "Grok/X collector, both scorers logged", phase: 3, size: M, model: sonnet, who: founder, ticks: 3, needs: [B33, B37], spec: card}

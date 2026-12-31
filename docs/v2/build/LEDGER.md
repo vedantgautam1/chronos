@@ -103,6 +103,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B34 | Collector frame: schedule, raw files and hashes, gap rows, alerts | M | 2–3 | 1 | | | | | |
 | B35 | Kraken trade recorder (V2-D26) | M | 2–3 | 1 | | | | | |
 | B36 | Kraken bulk trade files; side check against the recorder | M | 2–3 | 1 | | | | | |
+| B37A | Headline recorder on the VPS: a short list of RSS feeds, each headline stored with the time we first saw it, its own user, no GitHub token (V2-D61) | M | 2–3 | 2 | | | | | |
 | B37 | News catalog import (AGPL licence), headline recorder | M | 2–3 | 1 | | | | | |
 | B38 | GDELT collector | S | 1–2 | 1 | | | | | |
 | B39 | Grok/X collector, both scorers logged | M | 2–3 | 1 | | | | | |
