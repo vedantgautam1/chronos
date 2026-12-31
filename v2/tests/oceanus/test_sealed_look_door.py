@@ -16,9 +16,11 @@ from __future__ import annotations
 
 import inspect
 import os
+import re
 import secrets
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -233,6 +235,31 @@ def test_research_still_stops_at_the_seal_with_or_without_a_look(app, root, look
 
 def test_get_bars_keeps_b14s_signature():
     assert list(inspect.signature(get_bars).parameters) == ["key", "start", "end", "purpose", "root"]
+
+
+SPEC = Path(__file__).resolve().parents[3] / "docs/v2/build/specs/B46-sealed-look-ledger.md"
+
+
+def test_the_sealed_read_is_the_one_the_merged_spec_names():
+    """Review round 2 (Codex P1 on #251, door.py:183): the door's sealed read
+    must be the merged contract's. The spec as amended by #276 names it
+    ``get_sealed_bars(key, start, end, *, look_id, trial_id, conn, root)`` in
+    its door paragraph and Deliver 3, with ``get_bars`` refusing
+    ``purpose="sealed_look"``. Every naming of it in the spec must match the
+    code's parameters, keyword-only marker included."""
+    text = SPEC.read_text(encoding="utf-8")
+    named = re.findall(r"get_sealed_bars\(([^)]*)\)", text)
+    assert named, "the spec names no get_sealed_bars(...) signature"
+    params = list(inspect.signature(get_sealed_bars).parameters.values())
+    code = []
+    for p in params:
+        if p.kind is inspect.Parameter.KEYWORD_ONLY and "*" not in code:
+            code.append("*")
+        code.append(p.name)
+    for sig in named:
+        assert [part.strip() for part in sig.split(",")] == code
+    deliver3 = next(line for line in text.splitlines() if line.startswith("3. `oceanus/door.py`"))
+    assert "get_sealed_bars(" in deliver3 and 'refuses `purpose="sealed_look"`' in deliver3
 
 
 # --------------------------------------------- across the join, end to end
