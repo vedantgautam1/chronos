@@ -168,7 +168,7 @@ def test_a_fix_nobody_pushes_reaches_the_founder_after_a_day_once():
 @pytest.mark.parametrize(("ref", "repo", "read"), [
     ("spec/b60", "o/r", True), ("doc/plan", "o/r", True), ("lane/b", "o/r", True), ("doc/b60-notes", "o/r", True),
     ("spec/b60-answer-a-bbbbbbb", "o/r", True), ("spec/b60", "stranger/r", False), ("gate/g3", "o/r", False),
-    ("claude/b60", "o/r", False), ("doc/b60-merged", "o/r", False), ("spec/b60-draft", "o/r", False), ("spec/b60", None, False)])
+    ("claude/b60", "o/r", False), ("doc/b60-merged", "o/r", False), ("spec/b60-draft", "o/r", True), ("spec/b60", None, False)])
 def test_text_branches_of_this_repository_only(ref, repo, read, monkeypatch):
     marker = d.review_marker({"verdict": "merge", "easier": "no"}, HEAD)
     comments = [{"user": {"login": "github-actions[bot]"}, "body": f"Fine.\n\n{marker}", "created_at": ago(minutes=9)},
@@ -186,6 +186,7 @@ def test_text_branches_of_this_repository_only(ref, repo, read, monkeypatch):
     if read:
         assert (got[0].draft, got[0].labels, got[0].review, got[0].owned) == (True, ("hold",), review(), True)
         assert got[0].mine == ("d: CLAUDE.md",) and got[0].reviewed_at == ago(minutes=9)
+        assert got[0].drafted == (ref == "spec/b60-draft"), "B04L: a drafted spec is read, marked as a draft"
 
 
 def test_two_markers_in_one_comment_are_no_review():

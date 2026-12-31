@@ -870,3 +870,21 @@ def test_the_directors_review_is_what_the_draft_reads():
     p = draft(reviewed=reviewed, verdict=verdict, review=said_)
     assert any("easier" in w for w in dr.founders(p, "auto", {}, ())), "unsure sends it to the founder, as Codex's did"
     assert chain.draft_review(fix, "f" * 40) == (False, "", "") and chain.draft_review([], HEAD) == (False, "", "")
+
+
+def test_a_drafted_spec_never_merges_through_the_text_route_and_under_review_waits_for_the_founder():
+    """B04L's check (#297): whatever the director's review or the founder's letters say, the text route never merges,
+    closes or answers a draft; under SPEC_DRAFTING=review only the founder's (a) merges it."""
+    merge = {"verdict": "merge", "letter": "-", "easier": "no"}
+    route = ("TEXT_MERGE", "SPEC_MERGE", "SPEC_CLOSE", "NOTIFY", "COMMENT")
+    for over in ({"review": merge}, {"review": merge, "alerted_at": "2026-12-30T11:40:00Z", "answers": (said("a"),)},
+                 {"review": merge, "alerted_at": "2026-12-30T11:40:00Z", "answers": (said("b"),)},
+                 {"review": {"verdict": "founder", "letter": "c", "easier": "yes"}}, {"review": merge, "checks": GREEN | {"tests": "fail"}},
+                 {"review": merge, "conflict": "other"}, {"review": None}):
+        t = text(**over)
+        facts = chain.Facts(halt_open=False, agent_build_active=False, pulls=(), owner=OWNER, now=NOW, auto_merge=True, director=True,
+                            texts=(t,), codeowners="")
+        assert not [s.kind for s in chain.plan(facts) if s.kind in route], over
+    for p in (draft(), draft(read=True), draft(read=True, cleared=True), draft(**ASKED, cleared=True), draft(**ASKED)):
+        assert step(p, "review") != "merge", "under review it waits for the founder"
+    assert step(draft(**ASKED, answers=(said("a"),)), "review") == "merge", "the founder's (a) is what merges it"
