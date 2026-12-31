@@ -23,7 +23,7 @@ touches:
   - v2/tests/tools/loop/test_levels.py                  # may_modify: one row
 may_modify_tests:
   - v2/tests/tools/guards/test_codeowners.py            # B06-stats-core.md becomes specs/README.md; stats/dsr.py becomes screen/run.py
-  - v2/tests/tools/loop/test_chain_merge.py             # B10-trial-ontology.md: True becomes False
+  - v2/tests/tools/loop/test_chain_merge.py             # B10-trial-ontology.md becomes specs/README.md, still True
   - v2/tests/tools/loop/test_levels.py                  # BLUEPRINT.md becomes .claude/agents/chronos-builder-opus.md
 adds_dependencies: []
 ```
@@ -113,7 +113,7 @@ Everything else merges by itself once it has been reviewed and its checks are gr
 |---|---|---|
 | `test_codeowners.py::test_the_founder_owns_these_paths` | `specs/B06-stats-core.md` | `specs/README.md` |
 | `test_codeowners.py::test_these_paths_have_no_owner` | `stats/dsr.py` | `screen/run.py` |
-| `test_chain_merge.py::test_founder_owned_is_the_last_matching_codeowners_line` | `specs/B10-trial-ontology.md`, True | the same path, False |
+| `test_chain_merge.py::test_founder_owned_is_the_last_matching_codeowners_line` | `specs/B10-trial-ontology.md`, True | `specs/README.md`, True. *Corrected 31 Dec: `earlier-tests` reads `CODEOWNERS` from v2-build, so "the same path, False" could pass only after this build had merged. That a build's spec has no owner is tested in `test_founder_list.py`* |
 | `test_levels.py::test_each_hard_path_rule_makes_level_3_with_its_reason` | `BLUEPRINT.md`, 3e | `.claude/agents/chronos-builder-opus.md`, 3e |
 
 Each is one row for one row, which B04F allows. Two more failed in that trial only because "founder-owned" was named before "a level 3 path": `test_nothing_waits.py::test_a_level_3_path_never_merges_by_itself` and `test_levels_wider.py::test_an_ordinary_loader_file_can_still_merge_without_the_founder`. Deliver 8 keeps both passing unchanged.
