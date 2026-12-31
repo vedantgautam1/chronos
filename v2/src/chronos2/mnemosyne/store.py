@@ -18,6 +18,14 @@
 * ``audit_seal`` checks every footprint's ``max_timestamp_read`` against the
   seal date of every asset it names (the strict reading: at or after the seal
   is a finding), and reports an asset with no seal date instead of passing it.
+  It excuses one read only (B46): a sealed look's bound reader, whose stored
+  footprint names that look, for that look's asset, inside that look's range.
+
+**The footprint's look id (B46).** A footprint naming a sealed look stores it
+in ``trial_footprint_look``, one row per trial, in the same transaction as the
+result; ``trial_footprint`` itself is unchanged, so its row and hash are what
+B11 wrote. A look id that doesn't exist is refused (``ResultRefused``). The
+store records what was read and doesn't judge the binding: the audits do.
 
 Every function takes a connection logged in as ``chronos_app`` in autocommit.
 """
@@ -51,6 +59,7 @@ TRADE_COLUMNS = tuple(f.name for f in fields(Trade))
 MONEY = ("entry_price", "exit_price", "gross_pnl", *COST_FIELDS, "net_pnl")
 US = timedelta(microseconds=1)
 COMPARED = ("dataset_hash", "window", "cost_config_hash", "seed")
+LOOK_FKEY = "trial_footprint_look_look_fkey"  # 0005: the look a footprint names exists
 
 
 class ResultRefused(ValueError):
@@ -123,6 +132,8 @@ def _check(r: TrialResult) -> None:
     for start, end in fp.gaps:
         _refuse(require_utc(start) < require_utc(end), "a gap is [start, end) with start < end")
     _refuse(fp.series is None or isinstance(fp.series, str), "series is text or None")
+    _refuse(fp.look_id is None or (isinstance(fp.look_id, str) and bool(fp.look_id)),
+            "look_id is a look's id or None")
     check_coordinate(fp.code_coordinate)
     for i, t in enumerate(r.trades):
         _check_trade(i, t)
@@ -194,7 +205,14 @@ def store_result(conn: psycopg.Connection, result: TrialResult) -> None:
             ]
             _insert(conn, "trial_trade", trades)
             _insert(conn, "trial_footprint", [footprint], ("code_coordinate", "gaps"))
-    except psycopg.errors.ForeignKeyViolation:
+            if fp.look_id is not None:
+                _insert(conn, "trial_footprint_look", [{"trial_id": tid, "look_id": fp.look_id}])
+    except psycopg.errors.ForeignKeyViolation as exc:
+        if exc.diag.constraint_name == LOOK_FKEY:
+            raise ResultRefused(
+                f"trial {tid}: its footprint names look {fp.look_id}, which doesn't exist;"
+                " nothing was stored"
+            ) from None
         raise UnknownTrial(f"no trial {tid}: register it before storing its result") from None
     except psycopg.errors.UniqueViolation:
         raise ResultRefused(f"trial {tid} already has a stored result") from None
@@ -212,6 +230,8 @@ def load_result(conn: psycopg.Connection, trial_id: str) -> TrialResult:
         if r is None:
             raise UnknownResult(f"no stored result for trial {trial_id}")
         fp = cur.execute("SELECT * " + one.format("trial_footprint"), (trial_id,)).fetchone()
+        look = cur.execute("SELECT look_id " + one.format("trial_footprint_look"),
+                           (trial_id,)).fetchone()
         trades = cur.execute(
             f"SELECT {', '.join(TRADE_COLUMNS)} " + one.format("trial_trade") + " ORDER BY ordinal",
             (trial_id,),
@@ -229,6 +249,7 @@ def load_result(conn: psycopg.Connection, trial_id: str) -> TrialResult:
             partial=fp["partial"],
             gaps=tuple((datetime.fromisoformat(s), datetime.fromisoformat(e)) for s, e in fp["gaps"]),
             series=fp["series"],
+            look_id=None if look is None else look["look_id"],
         ),
     )
 
@@ -266,15 +287,30 @@ def compare(
 
 def audit_seal(conn: psycopg.Connection, validation: Validation) -> list[SealFinding]:
     """Every footprint that read data at or after its asset's seal date, and
-    every asset with no seal date; empty if none."""
+    every asset with no seal date; empty if none.
+
+    One read is excused (B46): an asset's read is left out only if the
+    footprint names a look, its trial is that look's bound reader, the asset
+    is that look's asset, and ``max_timestamp_read`` lies inside that look's
+    half-open range. Judged asset by asset; an asset with no seal date is
+    always reported."""
     found: list[SealFinding] = []
     rows = conn.execute(
-        "SELECT trial_id, assets, max_timestamp_read FROM mnemosyne.trial_footprint ORDER BY seq"
+        "SELECT f.trial_id, f.assets, f.max_timestamp_read, l.asset, l.look_start, l.look_end"
+        " FROM mnemosyne.trial_footprint f"
+        " LEFT JOIN mnemosyne.trial_footprint_look fl ON fl.trial_id = f.trial_id"
+        " LEFT JOIN mnemosyne.sealed_look_reader r"
+        " ON r.look_id = fl.look_id AND r.trial_id = f.trial_id"
+        " LEFT JOIN mnemosyne.sealed_look l ON l.look_id = r.look_id"
+        " ORDER BY f.seq"
     ).fetchall()
-    for trial_id, assets, read in rows:
+    for trial_id, assets, read, look_asset, look_start, look_end in rows:
         for asset in assets:
             seal = validation.seal.get(asset)
-            if seal is None or read >= seal:
-                problem = "no seal defined" if seal is None else "sealed data read"
-                found.append(SealFinding(trial_id, asset, problem, read, seal, validation.sha256))
+            if seal is not None and read < seal:
+                continue
+            if seal is not None and asset == look_asset and look_start <= read < look_end:
+                continue  # the bound reader, inside its own look
+            problem = "no seal defined" if seal is None else "sealed data read"
+            found.append(SealFinding(trial_id, asset, problem, read, seal, validation.sha256))
     return found

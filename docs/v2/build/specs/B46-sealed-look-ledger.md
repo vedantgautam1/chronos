@@ -22,6 +22,8 @@ may_modify_tests: []
 
 # B46 — Sealed-look ledger
 
+*Amended 30 Dec 2026: the loop's script answered B46's halt of 30 Dec 2026 at 87f9528 (all 4 ticks used, 2 open Codex P0/P1 findings) with **option (a)**: "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row)." The ladder row's `extra_ticks` goes from 1 to 2. Nothing else changes.*
+
 *Amended 30 Dec 2026: the founder's answer to B46's second halt, **option (a)**: "Spec change: accept the sealed read as built."*
 - *The door's `sealed_look` read is a second function, `get_sealed_bars(key, start, end, *, look_id, trial_id, conn, root)`. `get_bars` keeps B14's signature and keeps refusing `purpose="sealed_look"`, so B14's tests (`test_the_door_has_no_look_back_parameter` included) stay exactly as they are. Every refusal rule is the same. The door paragraph and Deliver 3 say so.*
 - *One more tick: `extra_ticks: 1` on the ladder row, so one more review round can be fixed.*
