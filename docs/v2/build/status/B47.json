@@ -1,0 +1,11 @@
+{
+  "build": "B47",
+  "state": "halted",
+  "ticks": 1,
+  "head": null,
+  "halt_reason": "The founder's acceptance of option B for the stricter pass mark is recorded only on an unmerged branch, not yet in the master document on the working branch, which this build must check before writing code. Merge that record first?",
+  "halt_options": [
+    "Merge the pending master document update recording the founder's acceptance of option B, then let the loop start this build again unchanged.",
+    "Spec change: drop the check on the master document's record, since the founder's acceptance is already written into this build's own instructions."
+  ]
+}
