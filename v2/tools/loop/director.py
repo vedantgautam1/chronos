@@ -32,6 +32,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
@@ -350,6 +351,7 @@ def check(item: Mapping, decision: object) -> str | None:
 
 REVIEW_FIELDS = {"verdict", "letter", "easier", "reasons", "problems", "injected"}
 MAX_REVIEWS = 4  # a run; the next run takes the rest
+REVIEWS_END = 80 * 60  # seconds after v2-director's job began: its limit is 90 minutes, and what is reviewed must still be posted
 CHOSE = (re.compile(r"(?i)\b(answered|chosen|decided|picked|made)(\W+)by\W+(?:the\W+)?director\b"),
          re.compile(r"(?i)\bdecided_by\W+director\b"), re.compile(r"(?i)\b(?:the\W+)?director(?='s\W+(?:answer|choice|decision)|\W+(?:answered|chose|decided|picked))"))
 REVIEW_PROMPT = """You review one pull request for Chronos, a system that tests trading ideas and will later trade. It changes \
@@ -411,7 +413,7 @@ def review_problem(item: Mapping, answer: object) -> str | None:
         return "it gives no reasons"
     known = {f["path"] for f in item["files"]}
     if not isinstance(problems, list) or not all(
-            isinstance(p, dict) and p.get("file") in known and isinstance(p.get("problem"), str) and p["problem"].strip() for p in problems):
+            isinstance(p, dict) and isinstance(p.get("file"), str) and p["file"] in known and isinstance(p.get("problem"), str) and p["problem"].strip() for p in problems):
         return "each problem needs a changed file and a sentence"
     return "problems go with fix, and fix needs one" if (verdict == "fix") != bool(problems) else None
 
@@ -470,11 +472,15 @@ def review_run(root: Path, model: str):
     return run
 
 
-def review(items: list[dict], run) -> tuple[list[dict], dict]:
-    """Each item's answer, asked for twice at most. At Claude's usage limit the rest wait: nothing is posted for them."""
+def review(items: list[dict], run, by: float = float("inf"), clock=time.time) -> tuple[list[dict], dict]:
+    """Each item's answer, asked for twice at most. At Claude's usage limit the rest wait: nothing is posted for them.
+    So do those whose next try might not end before ``by``: the next run takes them."""
     done, meta = [], {"model": None, "error": None, "until": None}
     for item in items:
         for _ in range(2):
+            if clock() + MODEL_SECONDS > by:
+                print(f"{item['id']}: no time left in this run; the next one takes it")
+                return done, meta
             got, meta = run(item)
             if meta.get("until"):
                 return done, meta
@@ -498,11 +504,11 @@ def review_items(args) -> list[dict]:
     out = []
     for t in chain.text_pulls(args.github_repo, repo, pulls, None):
         step, _ = chain._for_text(t, facts)
-        if step is None or step.kind != "WAKE" or t.files is None:
+        if step is None or step.kind != "WAKE":
             continue
         body = next(p.get("body") or "" for p in pulls if p["number"] == t.number)
         base = chain.facts_mod._git(repo, "merge-base", "origin/v2-build", t.head)
-        diff = subprocess.run(["git", "-C", str(repo), "diff", f"{base}..{t.head}"], capture_output=True, text=True, check=True).stdout
+        diff = subprocess.run(["git", "-C", str(repo), "diff", f"{base}..{t.head}"], capture_output=True, text=True, errors="replace", check=True).stdout
         out.append({"id": f"text:{t.number}:{t.head}", "number": t.number, "head": t.head, "title": t.title, "body": body, "branch": t.ref,
                     "diff": diff, "files": [{"path": f, "text": chain.file_at(repo, t.head, f)} for f in t.files]})
     return out[:MAX_REVIEWS]
@@ -739,7 +745,7 @@ def summary(log: list[dict], now: datetime) -> str:
     parts = (
         ("Decided by the director", lines(("answer", "correct", "other-vendor", "redraft", "dispatch"), lambda e:
             f"{e.get('build')}: {e['action']}{' (' + e['letter'] + ')' if e.get('letter') else ''}, because {why(e)}")),
-        ("Merged by the script", lines(("merge", "spec-merge"), lambda e: str(e.get("item")))),
+        ("Merged by the script", lines(("merge", "spec-merge", "text-merge"), lambda e: str(e.get("item")))),
         ("Specs drafted", lines(("draft",), lambda e: f"{e.get('build')}: {why(e)}")),
         ("Drafts given up for a day", lines(("draft-failed",), lambda e: f"{e.get('build')}: {why(e)}")),
         ("Small findings logged", lines(("finding-logged",), lambda e: f"{e.get('item')}: {why(e)}")),
@@ -1520,6 +1526,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default="opus")
     parser.add_argument("--exam", nargs="+", default=["v2/tests/tools/loop/fixtures/director_exam.yaml"])
     parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--started", type=int, default=0, help="when the job began, in seconds since 1970")
     for name in ("--build", "--head", "--letter", "--spec-pr"):
         parser.add_argument(name)
     args = parser.parse_args(argv)
@@ -1554,7 +1561,8 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(i["id"] for i in items) or "No text to review.")
         return 0
     if args.command == "review":
-        done, meta = review(json.loads(Path(args.items).read_text())["items"], review_run(Path(args.repo).resolve(), args.model))
+        done, meta = review(json.loads(Path(args.items).read_text())["items"], review_run(Path(args.repo).resolve(), args.model),
+                            by=(args.started or time.time()) + REVIEWS_END)
         Path(args.out).write_text(json.dumps({"reviews": done, "meta": meta}, ensure_ascii=False))
         return 0
     if args.command == "post-reviews":

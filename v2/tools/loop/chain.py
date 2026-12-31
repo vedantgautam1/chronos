@@ -280,6 +280,7 @@ class TextPull:
     checks: Mapping[str, str] = dataclasses.field(default_factory=dict)
     conflict: str = "none"
     files: tuple[str, ...] | None = ()
+    unread: tuple[str, ...] = ()       # those that aren't text, such as a picture: the director can't read them
     mine: tuple[str, ...] = ()         # what in it is the founder's, each "<letter>: <what>" (levels.py)
     owned: bool = False                # CODEOWNERS gives one of its paths an owner
     review: Mapping[str, str] | None = None  # the director's, of this head: verdict, letter, easier
@@ -580,6 +581,8 @@ def _text_founder(t: TextPull) -> tuple[str, str] | None:
         return "", "its changed files couldn't be read"
     if t.mine:
         return t.mine[0][0], "; ".join(m[3:] for m in t.mine[:3])
+    if t.unread:
+        return "", f"{re.sub(r'[^A-Za-z0-9._-]', '', t.unread[0].rsplit('/', 1)[-1])[:60]} isn't text, so the director can't review it"
     if t.review["verdict"] == "unreadable":
         return "", "the director's review gave no usable answer, twice"
     if t.review["verdict"] == "founder":
@@ -630,13 +633,14 @@ def _for_text(t: TextPull, facts: Facts) -> tuple[Step | None, str]:
                     text=f"This pull request {what}, so it isn't reviewed or merged yet. Whoever opened it: bring it up to date and push."), ""
     if t.conflict != "none" or any(t.checks.get(n) != "pass" for n in REQUIRED_CHECKS):
         return None, "its checks haven't finished"
-    if t.review is None and t.files is not None:
+    readable = t.files is not None and not t.unread
+    if t.review is None and readable:
         if _limited(facts):
             return None, f"its review waits: Claude is at its usage limit until {facts.claude_until}"
         return Step("WAKE", **step, mode="v2-director", level=1, reason=f"#{t.number} is ready for the director's review"), ""
     if t.alerted_at:
         return None, "waiting on the founder"
-    fix, fits = t.files is not None and t.review["verdict"] == "fix", _fits(t, facts)
+    fix, fits = readable and t.review["verdict"] == "fix", _fits(t, facts)
     if fix or not fits:
         why = "the director's review asks for changes" if fix else "the halt it answers has moved on"
         if facts.now - datetime.fromisoformat(t.reviewed_at or t.head_date) < TEXT_STALE:
@@ -1932,8 +1936,17 @@ def _runs_active(repo: str, workflow: str, ignore_run: str = "") -> bool:
 def file_at(repo_dir: Path, rev: str, path: str) -> str | None:
     if not rev:  # "git show :path" would read the index
         return None
-    done = subprocess.run(["git", "-C", str(repo_dir), "show", f"{rev}:{path}"], capture_output=True, text=True, check=False)
-    return done.stdout if done.returncode == 0 else None
+    done = subprocess.run(["git", "-C", str(repo_dir), "show", f"{rev}:{path}"], capture_output=True, check=False)
+    try:
+        return done.stdout.decode() if done.returncode == 0 else None
+    except UnicodeDecodeError:  # a picture, say (Codex P1 on #296)
+        return None
+
+
+def not_text(repo_dir: Path, rev: str, path: str) -> bool:
+    """B04H: the file is there at ``rev``, and can't be read as text."""
+    there = subprocess.run(["git", "-C", str(repo_dir), "cat-file", "-e", f"{rev}:{path}"], capture_output=True, check=False).returncode == 0
+    return there and file_at(repo_dir, rev, path) is None
 
 
 def founders_in(repo_dir: Path, files, head: str) -> tuple[str, ...]:
@@ -1976,7 +1989,8 @@ def text_pulls(repo: str, repo_dir: Path, open_pulls: list[dict], owners: str | 
             draft=bool(pr.get("draft")), labels=tuple(x["name"] for x in pr.get("labels") or ()),
             head_date=json.loads(_gh("api", f"repos/{repo}/commits/{head}"))["commit"]["committer"]["date"],
             checks=check_states(json.loads(_gh("api", f"repos/{repo}/commits/{head}/check-runs?per_page=100"))["check_runs"]),
-            conflict=conflict_with_base(repo_dir, ref), files=files, mine=founders_in(repo_dir, files or (), head),
+            conflict=conflict_with_base(repo_dir, ref), files=files,
+            unread=tuple(f for f in files or () if not_text(repo_dir, head, f)), mine=founders_in(repo_dir, files or (), head),
             owned=owners is None or any(codeowners.CodeOwners(owners).owners_of(f) for f in files or ()),
             review=review, reviewed_at=at, alerted_at=min([*told, *filter(None, [director_marks(comments, head)[1]])], default=""),
             answers=replies(comments), notices=notices_in([c.get("body") or "" for c in bot])))
