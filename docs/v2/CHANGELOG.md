@@ -4,6 +4,11 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — P-28: the founder accepts option B after seeing both reruns
+
+- **`CHRONOS_V2.md`:** the founder's acceptance recorded in P-28's row (§12) and V2-D64 (§10). Option B lost the first rerun (11.8% junk at 1,000 ideas, limit 5%) and won the second, with one result exactly on the 5% limit (2 of 40 noise runs). No rule or pass mark changes.
+- **B47's spec** says the same, in its own pull request (a `doc/` branch can't change a spec).
+
 ## 30 Dec 2026 — V2-D69: everything merges without the founder except five things
 
 - **V2-D69 added** to the master doc on the founder's instruction, with a pointer in V2-D57. It takes effect only as B04I, B04K, B04H and B04L are built; their specs are in #261.
