@@ -37,7 +37,7 @@ may_modify_tests:
 - *Several choices were open: where the run gets its connection and strategy, what the config holds, how a stored trade is stressed. They are fixed in "Fixed against the code".*
 - *The old size halt is replaced by the file cap (V2-D54).*
 
-*The P-28 halt below is unchanged, and it applies today: the rerun was made on 30 Dec and option B failed its criteria (`docs/v2/research/pass-marks/timing-rerun-results.md`). This build halts until the founder decides.*
+*Amended 30 Dec 2026, later the same day: **the P-28 halt is answered. The founder accepts option B, having seen both reruns** (`docs/v2/research/pass-marks/`). It lost the first (`timing-rerun-results.md`: 11.8% junk among its passes at 1,000 ideas, limit 5%) and won the second (`private-edge-rerun-results.md`), with one result exactly on the 5% limit: 2 of 40 pure-noise runs passed something at 1,000 ideas. No rule, pass mark or known answer changes. The halt below now only checks that the acceptance is recorded in the master doc.*
 
 ## Why
 The edge check is the centre of Chronos: the one place that says "this strategy has shown an edge" or "it hasn't". Three things make such a verdict worth something, and this build is those three. **The rules are frozen before the result is seen** (choosing the test after the result raised false passes of a useless idea from 0.24% to 12.6%, BUILD_NOTES §2). **The decision is a plain table that code applies**, never a judgement (hard rule 1). **Every number the table needs is gathered by code that can be checked on its own.** This build writes the whole decision table, for all six criteria, and gathers the evidence for the first three. B48 gathers the other three.
@@ -264,7 +264,7 @@ Rows 4, 6, 7, 9, 9b, 12, 20, 20b and 21 are the "one fixture that only this crit
 Evidence for C4–C6, the warnings, end-to-end worlds (B48) · the basis check (proposal P-15, not yet accepted by the founder) · choosing the neighbourhood rule (B52, B53).
 
 ## Halt if
-- **The founder hasn't yet seen the P-28 rerun** (V2-D64, 27 Dec): the comparison rerun on fake data with planted timing edges and a real random-entry null built as B45 specifies, its win/lose criteria pushed before the run (`docs/v2/research/pass-marks/O28-options.md` §7). Before writing any code, look for that result under `docs/v2/research/pass-marks/` and the founder's recorded acknowledgement of it in `CHRONOS_V2.md` §12 (P-28's row). If either is missing, halt. If B failed its criteria there, halt too: the choice is the founder's, and any change can only be stricter.
+- **The founder's acceptance of option B isn't in `CHRONOS_V2.md` §12 (P-28's row) on `v2-build`** (V2-D64, amended 30 Dec). Check before writing any code. The row must name both reruns, the one B lost and the one it won. If it's missing, or says anything other than option B, halt: the choice is the founder's, and any change can only be stricter.
 - The protected file would need a key not in the table above.
 - B46's `sealed_look` table can't take the foreign key and trigger without changing B46's migration (then the design needs the founder).
 - The build needs a 15th file (M's file cap). Going over a line cap is recorded in the report, not a halt (V2-D54).

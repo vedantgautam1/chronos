@@ -22,7 +22,7 @@ adds_dependencies: []
 
 # B04K — The undo
 
-*The founder's instruction of 30 Dec (V2-D69): "If v2-build goes red after an automatic merge, the loop reverts it and tells me. Every merge is logged with its undo." Split from B04H and built before it, so that nothing more merges by itself until the undo works. Files touched: 9.*
+*The founder's instruction of 30 Dec (V2-D69): "If v2-build goes red after an automatic merge, the loop reverts it and tells me. Every merge is logged with its undo." Split from B04H. Built after it: the founder decided on 30 Dec that a short time without automatic undo is fine. Files touched: 9.*
 
 ## Why
 
