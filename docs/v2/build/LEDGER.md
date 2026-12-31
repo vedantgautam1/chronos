@@ -58,15 +58,16 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B04C | Spec drafting (V2-D57): the latest Opus keeps three finished specs ahead of the builders where gates allow, Codex reviews each once, and the script merges one only when it is not level 3 | M | 2–3 | 2 | | | | | |
 | B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | 1–2 | 1 | 1 | 1 § | 33 / 0 § | none § | 2026-12-27 08:45 |
 | B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | 1–2 | 1 | | | | | 2026-12-29 21:39 |
-| B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | 1–2 | 1 | | | | | |
-| B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | 1–2 | 1 | | | | | |
-| B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | 2–3 | 2 | | | | | |
+| B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | 1–2 | 1 | | | | | 2026-12-30 19:47 |
+| B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | 1–2 | 1 | | | | | 2026-12-31 16:58 |
+| B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | 2–3 | 2 | | | | | 2026-12-31 16:44 |
 | B04J | A merge record that went stale is rebuilt on v2-build's tip and merged by its own run | S | 1–2 | 1 | | | | | |
 | B04H | Everything merges without the founder except five things: the list and CODEOWNERS made the same, specs, plans and docs reviewed by the director and merged by the script | M | 2–3 | 2 | | | | | |
 | B04K | Every merge into v2-build is logged with its undo, and an automatic merge that turns v2-build red is reverted by the loop | M | 2–3 | 2 | | | | | |
 | B04L | A fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex | M | 2–3 | 2 | | | | | |
 | B04M | Two Claude builds at once when their files don't overlap (behind CLAUDE_LANES), and a build is by hand only when someone must be present or it changes workflows or rule files | M | 2–3 | 1 | | | | | |
 | B04N | Each build writes its own changelog file, so builds running side by side stop clashing on the shared CHANGELOG | M | 2–3 | 1 | | | | | |
+| B04O | Only level 3 reaches the founder: a LEVEL 3 title and a red label while it waits for them, a mention for nothing else, and an alert when the loop has started nothing for 2 hours | M | 2–3 | 1 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | 1 | 1 § | 37 / 79 § | none § | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | 1 | 1 § | 59 / 238 § | none § | 2026-12-16 20:15 |

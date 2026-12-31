@@ -101,8 +101,12 @@ def test_one_model_flag_in_github_fed_by_the_gate():
     # B04B: two flags. The gate's, and the director's lane, which is always the latest Opus. The
     # earlier-tests job runs this file beside the base's .github, where that lane may not exist
     # yet (the founder's decision, 27 Dec); test_director.py fails if it is ever missing.
-    director = (REPO_ROOT / ".github/workflows/v2-director.yml").exists()
-    assert flags == ["${{ steps.gate.outputs.model }}", *(["opus"] if director else [])]
+    # B04C: a third, the drafter's step in the same lane, read the same way; test_drafter.py
+    # fails if that step is ever missing.
+    lane = REPO_ROOT / ".github/workflows/v2-director.yml"
+    text = lane.read_text() if lane.exists() else ""
+    assert flags == ["${{ steps.gate.outputs.model }}", *(["opus"] if text else []),
+                     *(["opus"] if "drafter.py draft" in text else [])]
 
 
 def test_the_prompt_names_the_gates_agent_file():
