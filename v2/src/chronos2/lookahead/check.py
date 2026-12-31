@@ -60,7 +60,9 @@ from chronos2.lookahead.static import Violation, check_strategy_class
 from chronos2.lookahead.warmup import WarmupReport, warmup_test
 from chronos2.mnemosyne.db import insert_journal
 from chronos2.mnemosyne.ids import V2_DIR
-from chronos2.screen.run import _MODES as SCREEN_MODES  # the run's own modes, never a copy
+from chronos2.screen.run import (
+    _MODES as SCREEN_MODES,  # the run's own modes, never a copy
+)
 
 MIN_ENTRIES = 30
 RESULTS = ("passed", "failed", "inconclusive")
