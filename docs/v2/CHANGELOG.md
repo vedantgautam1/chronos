@@ -4,6 +4,17 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B04C: spec drafting, behind the `SPEC_DRAFTING` switch; off
+
+Built by hand (`who: founder`), branch `claude/b04c`, pull request #246. Report: `docs/v2/build/reports/B04C.md`.
+
+- **The loop can write a spec from a card**, so each builder has three finished specs ahead of it: Opus drafts, a script checks, Codex reviews once, and the founder approves by one letter (`review`) or the script merges what isn't level 3 (`auto`). Never past the next gate, never over the founder's own spec, never in `LADDER.yaml`.
+- **Off:** neither `SPEC_DRAFTING` nor `DIRECTOR` is set. While drafting is off, the director sends one alert naming the cards that need a spec.
+- **A card counts as specced once its one spec file exists**, with the ladder unchanged. Two files are an error.
+- **One real draft, of B23,** on `claude-opus-5-6`: every check passed at the first attempt. It is in the report as a sample; #244's specs stand.
+- **Still needed from the founder before it can be used:** the GitHub App, one check that Codex answers it, and, for `auto`, the CODEOWNERS change B04B proposed.
+- **Round 2, on Codex's review:** three P1s fixed. A Codex review that never finishes now reaches the founder after an hour. A redraft must rewrite the spec file the ladder names. The founder's waiting answer to a halt wins over a merged redraft.
+
 ## 30 Dec 2026 — B04G: the level 3 list adds the fee files and the statistics, cost and trial-store code (V2-D68)
 
 Built by hand on Opus (`who: founder`), branch `claude/b04g`, pull request #260 (built stacked on `claude/b04f`; retargeted to `v2-build` after B04F merged as #258). Report: `docs/v2/build/reports/B04G.md`.
@@ -11,6 +22,7 @@ Built by hand on Opus (`who: founder`), branch `claude/b04g`, pull request #260 
 - **`level3.yaml`:** `v2/config/venues/**`, `stats/**`, `costs/**` and `mnemosyne/**` are level 3 (3c) until the acceptance test passes; then the founder revisits the list.
 - **The rows that pinned the old list:** two known answers in `test_levels.py` now 3; `costs/model.py` and `mnemosyne/lineage.py` replaced by `research/x.py` and `moirai/x.py` (renamed, not removed); the halt case on a loader; `test_chain_merge.py`'s `stats/core.py` row now blocked. New `test_levels_wider.py` (16 cases): the four paths at 3, their neighbours at 2, and a loader still merges without the founder.
 - `v2/tests/tools/`: 1,257 passed as CI runs it and with git strict. The real `earlier-tests` run, against B04F's guard code, printed exactly the spec's five renames (2,076 of 2,076 names; 2,061 passed, 15 Mac-only skips).
+
 ## 30 Dec 2026 — B04I: runs that stopped for nothing no longer do
 
 Built by hand (`who: founder`), branch `claude/b04i`, pull request #275. Report: `docs/v2/build/reports/B04I.md`.

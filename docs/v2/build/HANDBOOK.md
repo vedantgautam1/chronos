@@ -433,9 +433,9 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 **What it can and can't do**
 - **It decides level 2:** it picks the strictest option that works, once, alone, and says why on the pull request.
 - **It never decides level 3.** Those come to you: no workable option; real money or access; anything that makes a check easier to pass, or opens sealed data; replacing the broker, the engine or a market; its own rules and code; gates and `main`.
-- **It never merges.** It holds no GitHub token. Only the loop's own script merges, by the rules in §2.
+- **It never merges.** It holds no GitHub token. Only the loop's own scripts merge, by the rules in §2 and, for a drafted spec, §2C.
 - **Your answer always wins.** Reply on the same pull request and yours is used instead of its answer, if the loop hasn't acted yet.
-- **When a build halts again** it tries something different: new instructions, then the other vendor, then a redraft of the spec. **Switching the builder is yours:** it asks you, and if you agree you change the builder on the ladder. The build waits for that, then carries on without a second reply. The redraft needs `SPEC_DRAFTING` (B04C). While that is off, it sets the build aside and tells you.
+- **When a build halts again** it tries something different: new instructions, then the other vendor, then a redraft of the spec. **Switching the builder is yours:** it asks you, and if you agree you change the builder on the ladder. The build waits for that, then carries on without a second reply. The redraft needs `SPEC_DRAFTING` (§2C). While that is off, it sets the build aside and tells you.
 - **An answer means the same whoever builds:** "Review:" sends the work to review as it stands, with no new code and no tick; any other answer is given to the builder in the option's own words, with who chose it.
 - **If it doesn't answer a halt within six hours,** the halt comes to you as before.
 
@@ -468,7 +468,7 @@ If it fails, turn the director off.
 
 ### Setting up the GitHub App (the founder, later, when they choose; nothing in this build needs it to pass)
 
-**Nothing uses the App yet.** The builder switch now comes to you instead, so it is only for B04C's spec drafts.
+**Only the spec drafts use the App (§2C).** Without it a draft can't become a pull request: it is saved on the `chronos-log` branch and you get one notice with its link. Set it up before you set `SPEC_DRAFTING` to `review`.
 
 Fewest permissions: it can push branches and open pull requests in this one repository, and nothing else. It gets **no** Workflows permission, so GitHub refuses any push from it that touches `.github/workflows/`, and no Administration, Secrets, Actions or Issues access.
 
@@ -484,6 +484,36 @@ Fewest permissions: it can push branches and open pull requests in this one repo
 10. Delete the `.pem` file from your computer and empty the bin. To revoke later: the App's page → delete the key, or **Settings → Applications → Installed GitHub Apps** → the App → **Uninstall**.
 
 Pull requests it opens are in this repository, not a fork, so the "approval for first-time contributors" setting doesn't hold them, and, unlike the workflow's own token, its pushes start the checks.
+
+## 2C. Spec drafting (B04C, V2-D57)
+
+A build that has only a card can't start. The drafter, the newest Opus, turns cards into specs, so that each builder has at least three finished specs ahead of it. **It is off until you turn it on, and it needs the director on too** (§2B).
+
+**The switch:** in the repository's Settings → Secrets and variables → Actions → **Variables**, `SPEC_DRAFTING`. You can change it at any time; the next run follows it. Capitals and spaces count: `Review` means off.
+
+| Value | What happens |
+|---|---|
+| not set, `off`, or anything else | Nothing is drafted. When a builder has fewer than three finished specs ahead, you get one alert with the cards that need one, in order. No second alert until the list changes |
+| `review` (start here) | It drafts, a script checks, Codex reviews once, and **you approve each one** |
+| `auto` | The same, but the script merges a draft that isn't on your short list. The rest come to you |
+
+**What it never does, in any mode**
+- It never drafts past the next gate that isn't passed.
+- It never edits the ladder. If a draft needs its row changed, or a build split in two, the pull request shows the rows and you add them.
+- It never overwrites your spec. If you put a spec for the same build on `v2-build`, its draft is closed. A rewrite of a spec you wrote or edited always comes to you, even on `auto`.
+
+**When a draft comes to you:** one alert on its pull request, labelled `ready-to-merge`, with the director's recommendation. Reply on that pull request:
+- `a` merges it. If GitHub wants your approval first, it tells you once; approve and merge it there.
+- `b` sends it back, once. Say what to change after the letter: `b: test the weekend case too`.
+- `c` closes it. That card isn't drafted again; write its spec yourself, or ask a session to.
+
+**On `auto` these still come to you:** anything on your short list; a review that doesn't say "Easier to pass: no"; a draft Codex found a serious problem in, even after its one rewrite, because Codex reviews each draft only once; failed checks; a draft whose Codex review hasn't started, or hasn't finished, after an hour (post `@codex review` on it).
+
+**Until you change CODEOWNERS, `auto` merges nothing.** GitHub needs your approval on every spec file, so each draft comes to you as on `review`. The change is proposed at the end of B04B's spec.
+
+**A draft that fails its checks twice** is given up for a day, and the daily summary says why. One draft at a time.
+
+**To turn it off:** delete the variable. An open draft then waits; your letter on it still works.
 
 ## 3. When it halts
 

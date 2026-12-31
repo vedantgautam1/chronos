@@ -557,9 +557,11 @@ def summary(log: list[dict], now: datetime) -> str:
     def why(e):
         return _plain((e.get("reasons") or [""])[0], 40)
     parts = (
-        ("Decided by the director", lines(("answer", "correct", "other-vendor", "dispatch"), lambda e:
+        ("Decided by the director", lines(("answer", "correct", "other-vendor", "redraft", "dispatch"), lambda e:
             f"{e.get('build')}: {e['action']}{' (' + e['letter'] + ')' if e.get('letter') else ''}, because {why(e)}")),
         ("Merged by the script", lines(("merge", "spec-merge"), lambda e: str(e.get("item")))),
+        ("Specs drafted", lines(("draft",), lambda e: f"{e.get('build')}: {why(e)}")),
+        ("Drafts given up for a day", lines(("draft-failed",), lambda e: f"{e.get('build')}: {why(e)}")),
         ("Small findings logged", lines(("finding-logged",), lambda e: f"{e.get('item')}: {why(e)}")),
         ("Set aside", lines(("set-aside",), lambda e: f"{e.get('build')}: {why(e)}")),
         ("Waited for a usage limit", lines(("vendor-wait",), lambda e: f"{e.get('item')} until {e.get('until')}")),
@@ -584,7 +586,8 @@ def gate_list(log: list[dict], gates: Mapping[str, str]) -> str:
     """GATE_LIST.md: the director's decisions by gate, newest first."""
     kept = []
     for i, e in enumerate(log):
-        if e.get("actor") == "director" and e.get("topic") and e.get("gate") and e.get("action") in DECISIONS:
+        if e.get("actor") == "director" and e.get("topic") and e.get("gate") and (
+                e.get("action") in (*DECISIONS, "draft-cleared")):  # B04C: a drafted spec it left to the script
             did = carried_out(log, i) if e["action"] in ("answer", "correct") else "director"
             if did != "founder":  # the founder's own answer replaced it: not the director's decision any more
                 kept.append({**e, "waits": did is None})
@@ -679,6 +682,10 @@ class Hands:
             return min(i["number"] for i in found)
         return json.loads(chain._gh("api", "-X", "POST", f"repos/{self.repo}/issues", "-f", "title=Chronos loop notices",
                                     "-f", "body=Notices that belong to no pull request.", "-f", "labels[]=chronos-loop"))["number"]
+
+    def label(self, pr: int) -> None:
+        chain._gh("label", "create", "ready-to-merge", "--repo", self.repo, "--color", "0e8a16", "--force")
+        chain._gh("pr", "edit", str(pr), "--repo", self.repo, "--add-label", "ready-to-merge")
 
     def log(self, entry: dict) -> None:
         levels.log(scrub(entry, os.environ)[0], repo=self.repo_dir, remote=self.remote)
@@ -787,10 +794,14 @@ def _carry_out(item: Mapping, d: Mapping, hands: Hands, *, owner: str, model: st
                 f"builder on the ladder. Answer ({letter}), and it carries on once that is done.")
         alert(item, hands, level3="3b", letter=letter, why=reason, what=what, owner=owner, model=model, now=now,
               approach=2, builder=builder, marker=f"\n<!-- chronos-director:handoff:{letter}:{builder}:{item['head']} -->")
-    elif action in ("set-aside", "redraft"):
+    elif action == "redraft":  # check allows it only with drafting on; drafter.py writes it in this run or a later one
+        text = (f"The director asked for {item.get('build')}'s spec to be redrafted: {_plain(reason, 60)}\n\n"
+                "A level 2 decision (V2-D57), not the founder's. The build waits for the new spec; your own answer replaces this.")
+        hands.log(_entry(item, action, reason, model, made=_post(hands, item, text), undo="answer the halt, or close the draft", **more))
+    elif action == "set-aside":
         off = drafting(item.get("spec_drafting")) == "off"
         cause = ("it needs a redraft of its spec, which spec drafting being off doesn't allow" if off
-                 else "it needs a redraft of its spec, and the drafter isn't built yet")
+                 else "nothing the director tried has worked")
         text = (f"@{owner} {item.get('build')} is set aside: {cause}. {_sentence(_plain(reason, 40))} It and the builds that need "
                 "it wait; everything else carries on. You can still answer the halt with one letter.")
         link = _tell(item, hands, text, now)
@@ -835,6 +846,11 @@ def act(items: list[dict], decisions: list, hands: Hands, *, owner: str, model: 
         except Exception as exc:  # noqa: BLE001 -- the check itself failing is a refusal too
             why = f"the decision couldn't be checked ({type(exc).__name__})"
         try:
+            if item.get("draft"):  # B04C: a drafted spec: the script merges it or the founder is asked
+                import drafter
+
+                drafter.settle(item, decision, why, hands, owner=owner, model=model, now=now)
+                continue
             if why:
                 _refuse(item, why, hands, owner, model, now, decision)
                 continue
@@ -886,9 +902,12 @@ def carried_out(log: list[dict], i: int) -> str | None:
 
 def approaches_used(log: list[dict], build: str, builder: str | None = None) -> list[int]:
     """The approaches carried out for ``build`` since it was last set aside (then something changed):
-    1 once the loop cleared the halt on the director's answer, 2 once the ladder names the new builder."""
+    1 once the loop cleared the halt on the director's answer, 2 once the ladder names the new builder,
+    3 once the redraft was written (B04C)."""
     used: set[int] = set()
     for i, e in enumerate(log):
+        if e.get("actor") == "drafter" and e.get("build") == build and e.get("kind") == "redraft" and e.get("action") == "draft":
+            used.add(3)
         if e.get("actor") != "director" or e.get("build") != build:
             continue
         if e.get("action") == "set-aside":
@@ -906,7 +925,8 @@ def unhandled(items: list[dict], log: list[dict], now: datetime) -> list[dict]:
     for item in items:
         mine = [e for e in log if e.get("actor") == "director" and e.get("item") == item["id"]]
         last = mine[-1] if mine else None
-        if last is None or (
+        # A draft that was cleared is listed again only when it must be read again (chain.draft_step, B04C).
+        if last is None or last.get("action") == "draft-cleared" or (
                 last.get("action") == "set-aside" and last.get("at") and item.get("change_key") != last.get("change_key")
                 and now - datetime.fromisoformat(last["at"]) >= timedelta(days=1)):
             out.append(item)
@@ -1060,6 +1080,10 @@ def gather(args) -> list[dict]:
         print("The emergency stop is in force: nothing is decided.")
         return []
     items = halt_items(facts.pulls, ladder, repo, log, facts, drafting(os.environ.get("SPEC_DRAFTING")))
+    if drafting(os.environ.get("SPEC_DRAFTING")) != "off":
+        import drafter
+
+        items += drafter.items(args.github_repo, repo, drafting(os.environ.get("SPEC_DRAFTING")), log, args.owner, now)
     items += spec_items(args.github_repo) + result_items(facts.pulls, args.github_repo, repo, log, now)
     if args.idle:
         items += idle_items(ladder, repo, args.github_repo, facts, log, now)
