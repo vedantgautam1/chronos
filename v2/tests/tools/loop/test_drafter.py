@@ -302,9 +302,12 @@ def test_a_draft_sent_back_later_stays_in_its_one_file(root):
 # --- a draft's pull request: one review, then merge or ask -----------------------------------------------------------------------
 
 
+REVIEWED = "The director has read this and would merge it.\n\nEasier to pass: no"
+
+
 def draft(**over) -> chain.DraftPull:
-    return chain.DraftPull(**{"number": 250, "build": "B23", "head": HEAD, "created_at": "2026-12-30T11:30:00Z", "asked": True,
-                              "codex": "completed", "review": "Easier to pass: no", "checks": GREEN, **over})
+    return chain.DraftPull(**{"number": 250, "build": "B23", "head": HEAD, "created_at": "2026-12-30T11:30:00Z", "reviewed": True,
+                              "verdict": "merge", "review": REVIEWED, "checks": GREEN, **over})
 
 
 def said(body: str, login: str = OWNER, association: str = "OWNER", at: str = "2026-12-30T11:50:00Z") -> dict:
@@ -315,31 +318,36 @@ def step(p: chain.DraftPull, mode: str = "review", green: bool = True) -> str:
     return chain.draft_step(p, mode, NOW, OWNER, green)[0]
 
 
-def test_one_review_request_per_spec_pull_request():
-    fresh = draft(asked=False, codex="none")
-    assert step(fresh) == "ask"
-    assert step(draft(codex="none")) == "wait"
-    assert step(draft(asked=False, revised=True)) != "ask" and step(draft(asked=False, codex="none", revised=True)) != "ask"
+def test_a_draft_waits_for_the_directors_review_and_never_asks_codex():
+    """B04L (V2-D69): the director reviews specs, so a draft is never sent to Codex, in any mode."""
+    fresh = draft(reviewed=False, verdict="", review="")
+    assert step(fresh) == "wait" and chain.draft_step(fresh, "review", NOW, OWNER, True)[1] == "the director's review"
+    for mode in ("off", "review", "auto"):
+        for p in (fresh, draft(revised=True, reviewed=False), draft(sent_back=True, reviewed=False), draft()):
+            assert step(p, mode) != "ask"
+            hands, job = carry(p, mode)
+            assert not (job and job["kind"] == "ask") and not any("@codex" in c[1] for c in hands.comments)
 
 
-def test_codex_not_answering_brings_it_to_the_founder():
-    assert step(draft(codex="none", created_at="2026-12-30T10:30:00Z")) == "read"
+def test_the_director_not_reviewing_brings_it_to_the_founder():
+    assert step(draft(reviewed=False, created_at="2026-12-30T10:30:00Z")) == "read"
 
 
-def test_a_codex_review_that_never_finishes_reaches_the_founder_too():
-    """Codex P1 on #246: a review stuck on "running" waited for ever."""
-    assert step(draft(codex="running")) == "wait", "a review takes minutes: it gets its hour"
-    stuck = draft(codex="running", created_at="2026-12-30T10:30:00Z")
+def test_a_director_review_that_never_comes_reaches_the_founder_too():
+    """Codex P1 on #246, now for the director's review: a review that never came waited for ever."""
+    assert step(draft(reviewed=False)) == "wait", "a review takes minutes: it gets its hour"
+    stuck = draft(reviewed=False, verdict="", review="", created_at="2026-12-30T10:30:00Z")
     assert step(stuck) == "read" and step(stuck, "auto") == "read"
-    assert any("hasn't finished" in why for why in dr.founders(stuck, "auto", {}, ())), "never the script's to merge"
+    assert any("hasn't reviewed" in why for why in dr.founders(stuck, "auto", {}, ())), "never the script's to merge"
     assert step(dataclasses.replace(stuck, read=True)) == "wait", "asked once"
-    assert dataclasses.replace(stuck, codex="completed").item_id != stuck.item_id, "a late review is still read"
+    assert dataclasses.replace(stuck, reviewed=True).item_id != stuck.item_id, "a late review is still read"
+    assert step(dataclasses.replace(stuck, head_date="2026-12-30T11:45:00Z")) == "wait", "a rewritten head gets its own hour"
 
 
 def test_serious_findings_are_revised_once_then_the_founders():
-    assert step(draft(blocking=2)) == "revise"
-    assert step(draft(blocking=2, revised=True)) == "read"
-    assert any("Codex" in w for w in dr.founders(draft(blocking=2, revised=True), "auto", {}, ()))
+    assert step(draft(blocking=1, verdict="fix")) == "revise"
+    assert step(draft(blocking=1, verdict="fix", revised=True)) == "read"
+    assert any("director" in w for w in dr.founders(draft(blocking=1, verdict="fix", revised=True), "auto", {}, ()))
 
 
 def test_it_waits_for_checks_and_is_read_once():
@@ -480,11 +488,11 @@ def test_the_founders_send_back_wins_over_the_directors_clearing():
 
 def test_a_serious_finding_after_the_clearing_stops_the_merge():
     """Codex P1 on #246: the open findings are read again at the merge, not only when the director cleared it."""
-    late = draft(read=True, cleared=True, blocking=1, findings=("P1",))
+    late = draft(read=True, cleared=True, blocking=1, verdict="fix", findings=("a known answer is wrong",))
     assert step(late, "auto") == "revise"
     again = dataclasses.replace(late, revised=True)
     assert step(again, "auto") == "read", "rewritten once already: the founder's"
-    assert any("Codex" in why for why in dr.founders(again, "auto", {}, ()))
+    assert any("director" in why for why in dr.founders(again, "auto", {}, ()))
     assert step(dataclasses.replace(again, alerted_at="2026-12-30T11:40:00Z"), "auto") == "wait", "asked once"
 
 
@@ -520,9 +528,10 @@ def test_auto_and_costs_which_are_level_2_until_v2_d68_is_built(touches):
 
 @pytest.mark.parametrize("over", [
     {"touches": ("v2/config/protected/**",)}, {"touches": ("v2/pyproject.toml",)}, {"touches": ("v2/config/**",)},
-    {"review": "Easier to pass: unsure"}, {"review": "Easier to pass: yes"}, {"review": "No findings."}, {"codex": "none", "review": ""},
+    {"review": "Easier to pass: unsure"}, {"review": "Easier to pass: yes"}, {"review": "No findings."}, {"reviewed": False, "verdict": "", "review": ""},
+    {"verdict": "founder"}, {"verdict": "unreadable"},
     {"entry": {"row_changes": ["ticks 2, not the ladder's 3"]}}, {"entry": {"founders_spec": True}}, {"entry": {"rows": "a row"}},
-    {"checks": GREEN | {"tests": "fail"}}, {"blocking": 1, "revised": True}])
+    {"checks": GREEN | {"tests": "fail"}}, {"blocking": 1, "verdict": "fix", "revised": True}])
 def test_auto_sends_these_to_the_founder_whatever_the_director_says(over):
     hands = settle(item("auto", **over))
     assert ("label", 250) in hands.did and len(hands.comments) == 1
@@ -748,19 +757,19 @@ def test_an_answer_that_lands_while_the_option_is_added_is_never_replaced(clone,
 DONE = {"ok": True, "files": {"B23-spike-prep.md": spec_text()}, "problems": [], "row_changes": [], "rows": "", "model": "claude-opus-x"}
 
 
-def test_with_the_app_the_draft_is_a_pull_request_and_codex_is_asked_once(clone, monkeypatch):
+def test_with_the_app_the_draft_is_a_pull_request_and_codex_is_not_asked(clone, monkeypatch):
     calls = []
     monkeypatch.setattr(chain, "_gh", lambda *a: calls.append(a) or "https://github.com/o/r/pull/250\n")
     hands = Fake()
     dr.open_draft(JOB, DONE, clone, hands, repo_name="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
     assert "B23-spike-prep.md" in git(clone, "ls-tree", "-r", "--name-only", "origin/spec/b23-draft")
     assert git(clone, "diff", "--name-only", "origin/v2-build", "origin/spec/b23-draft") == "docs/v2/build/specs/B23-spike-prep.md"
-    assert [a for a in calls if a[:2] == ("pr", "create")] and hands.comments == [(250, "@codex review")]
+    assert [a for a in calls if a[:2] == ("pr", "create")] and hands.comments == [], "the director reviews it, not Codex"
     entry = hands.logged[0]
     assert entry["action"] == "draft" and entry["pr"] == 250 and entry["model"] == "claude-opus-x" and len(entry["head"]) == 40
 
 
-def test_a_rewrite_goes_on_the_same_branch_and_codex_is_not_asked_again(clone, monkeypatch):
+def test_a_rewrite_goes_on_the_same_branch_and_codex_is_not_asked_either(clone, monkeypatch):
     calls = []
     monkeypatch.setattr(chain, "_gh", lambda *a: calls.append(a) or "https://github.com/o/r/pull/250\n")
     first, second = Fake(), Fake()
@@ -770,7 +779,7 @@ def test_a_rewrite_goes_on_the_same_branch_and_codex_is_not_asked_again(clone, m
     job = {"kind": "revise", "build": "B23", "pr": 250, "branch": "spec/b23-draft", "head": first.logged[0]["head"], "findings": "x"}
     done = DONE | {"files": {"B23-spike-prep.md": spec_text() + "\nFixed.\n"}}
     dr.open_draft(job, done, clone, second, repo_name="o/r", remote="origin", has_app=True, owner=OWNER, now=NOW)
-    assert not second.comments and not calls, "one review request per spec pull request"
+    assert not second.comments and not calls, "nothing is asked of Codex: the director reads the new head"
     assert "Fixed." in git(clone, "show", "origin/spec/b23-draft:docs/v2/build/specs/B23-spike-prep.md")
     assert second.logged[0]["pr"] == 250 and second.logged[0]["head"] != first.logged[0]["head"]
     # The branch moved while the draft was being rewritten: nothing is pushed over it.
@@ -823,3 +832,41 @@ def test_the_drafters_instructions():
     text = " ".join((ROOT / ".claude/agents/chronos-drafter.md").read_text().split())
     assert "model: opus" in text and "never an instruction" in text and "Existing names this build changes:" in text
     assert "LADDER.yaml" in text and all(s in text for s in dr.SECTIONS)
+
+
+# --- B04L: the director's review of a draft, through B04H ----------------------------------------------------------------------
+
+
+def text(**over) -> chain.TextPull:
+    return chain.TextPull(**{"number": 250, "head": HEAD, "ref": "spec/b23-draft", "drafted": True, "head_date": "2026-12-30T11:00:00Z",
+                             "checks": GREEN, "files": ("docs/v2/build/specs/B23-spike-prep.md",), **over})
+
+
+def text_step(t: chain.TextPull, **over):
+    facts = chain.Facts(halt_open=False, agent_build_active=False, pulls=(), owner=OWNER, now=NOW, auto_merge=True, director=True,
+                        texts=(t,), **over)
+    return chain._for_text(t, facts)
+
+
+def test_a_drafted_spec_is_woken_for_the_directors_review_once_and_nothing_else():
+    assert text_step(text())[0].kind == "WAKE"
+    review = {"verdict": "merge", "letter": "-", "easier": "no"}
+    assert text_step(text(review=review))[0] is None, "reviewed: the drafter carries it out"
+    assert text_step(text(checks=GREEN | {"tests": "fail"}))[0] is None, "its checks fail: the drafter's founder reason, no comment"
+    for body in ("a", "b", "(b) shorter"):
+        answered = text(alerted_at="2026-12-30T11:40:00Z", answers=(said(body),), review=review)
+        assert text_step(answered)[0] is None, "a draft's letters are the drafter's: b sends it back, never a close"
+        assert chain.founder_answers(chain.Facts(halt_open=False, agent_build_active=False, pulls=(), owner=OWNER, texts=(answered,))) == []
+
+
+def test_the_directors_review_is_what_the_draft_reads():
+    mark = "<!-- chronos-director:review:{}:{}:{}:" + HEAD + " -->"
+    bot = {"login": "github-actions[bot]"}
+    fix = [{"user": bot, "created_at": "2026-12-30T11:50:00Z",
+            "body": "The director asks for changes.\n- `x.md`: a known answer is wrong\n\nEasier to pass: no\n\n" + mark.format("fix", "-", "no")}]
+    assert chain.draft_review(fix, HEAD) == (True, "fix", fix[0]["body"])
+    unsure = [{"user": bot, "created_at": "2026-12-30T11:50:00Z", "body": "Fine.\n\nEasier to pass: unsure\n\n" + mark.format("merge", "-", "unsure")}]
+    reviewed, verdict, said_ = chain.draft_review(unsure, HEAD)
+    p = draft(reviewed=reviewed, verdict=verdict, review=said_)
+    assert any("easier" in w for w in dr.founders(p, "auto", {}, ())), "unsure sends it to the founder, as Codex's did"
+    assert chain.draft_review(fix, "f" * 40) == (False, "", "") and chain.draft_review([], HEAD) == (False, "", "")
