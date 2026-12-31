@@ -4,6 +4,21 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 31 Dec 2026 — B04L: a fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex
+
+Built by hand on Opus (`who: founder`), branch `claude/b04l`, stacked on `claude/b04h`. Report: `docs/v2/build/reports/B04L.md`.
+
+- **`Fixes-finding: <thread id>`** in a fixing commit settles an unresolved P0/P1 when all of these hold:
+  - it was raised on an earlier commit of the branch;
+  - a later commit names it and changes its file;
+  - the reviewer completed a review of the head;
+  - nothing new is open on the head.
+
+  The loop resolves the thread and logs the commit. Replayed, #243 now settles all four findings instead of halting. A finding nobody names stays open.
+- **Both fix rounds write the line.** Claude's gets the thread ids from `v2-agent-build`, and Codex's runner writes them from the step list.
+- **Drafted specs go through B04H's review and are never sent to Codex** (V2-D69). The text route never merges one, and under `SPEC_DRAFTING=review` only the founder's (a) does.
+- **HANDBOOK:** who reviews what. `v2/tests/tools/` 1683 passed.
+
 ## 30 Dec 2026 — B04H: everything merges without the founder except five things
 
 Built by hand (`who: founder`), branch `claude/b04h`, on top of B04C, B04F, B04G and B04I. Report: `docs/v2/build/reports/B04H.md`.
