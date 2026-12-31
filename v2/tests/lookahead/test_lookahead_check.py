@@ -419,8 +419,11 @@ EDITS = {
     "a method": ("sma = _sma(close) + self.floor", "sma = _sma(close) * 1.001 + self.floor"),
     "a module helper": ("return close.rolling(WINDOW).mean()",
                         "return close.rolling(WINDOW).median()"),
-    "a module constant": ("WINDOW = 20", "WINDOW = 21"),
-    "a class attribute": ("floor = 0", "floor = 1"),
+    # Each edit changes the file's size: an edit of the same size within the
+    # same second lets Python's loader reuse the old bytecode cache, so the
+    # "reloaded" module would still be the old code (which the check refuses).
+    "a module constant": ("WINDOW = 20", "WINDOW = 210"),
+    "a class attribute": ("floor = 0", "floor = 10"),
 }
 
 

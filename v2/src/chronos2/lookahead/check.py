@@ -17,7 +17,9 @@ source file, the lock-file hash, and the frame's snapshot hash and window.
 The code key is read when the check runs and stored with the report;
 ``has_passing_report`` reads it again from the strategy it is given, so a
 strategy whose source file has changed since has no passing report until a
-new one passes.
+new one passes. A strategy whose loaded code no longer matches its file
+(edited after import, before its first key) can't be keyed at all
+(``code_key`` refuses it), so it can't borrow the edited file's reports.
 
 ``has_passing_report`` says yes only if a report under the key passed **and
 no report under the same key failed**: re-running a failed check with another
@@ -31,9 +33,11 @@ journal line are one transaction, following B09's audit rule.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import inspect
 import json
+import math
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -127,21 +131,176 @@ def _source_files(cls: type) -> list[Path]:
 _STDLIB = frozenset(sys.stdlib_module_names) | {"builtins"}
 
 
+def _functions(value) -> list:
+    """The plain functions behind a namespace entry: a function, a static or
+    class method, a property's accessors, following ``__wrapped__``."""
+    if isinstance(value, (staticmethod, classmethod)):
+        value = value.__func__
+    if isinstance(value, property):
+        return [f for acc in (value.fget, value.fset, value.fdel) for f in _functions(acc)]
+    out = []
+    while inspect.isfunction(value) and value not in out:
+        out.append(value)
+        value = getattr(value, "__wrapped__", None)
+    return out
+
+
+def _compiled_codes(code, into: dict) -> dict:
+    """Every code object inside ``code``, by qualified name."""
+    for const in code.co_consts:
+        if inspect.iscode(const):
+            into.setdefault(const.co_qualname, []).append(const)
+            _compiled_codes(const, into)
+    return into
+
+
+def _literal(node: ast.AST):
+    try:
+        return True, ast.literal_eval(node)
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+        return False, None
+
+
+def _same(a, b) -> bool:
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, float) and math.isnan(a) and math.isnan(b):
+        return True  # NaN equals NaN here
+    return a == b
+
+
+def _literal_assignments(body: list) -> dict[str, tuple[bool, object]]:
+    """Each name assigned at the top of ``body``, the last assignment winning:
+    whether it is a literal, and its value if so."""
+    out: dict[str, tuple[bool, object]] = {}
+    for node in body:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        for target in targets:
+            if isinstance(target, ast.Name):
+                out[target.id] = _literal(value)
+    return out
+
+
+def _class_bodies(body: list, prefix: str = "") -> dict[str, list]:
+    """The body of every class the file defines at module level or nested in
+    another class, by qualified name."""
+    out: dict[str, list] = {}
+    for node in body:
+        if isinstance(node, ast.ClassDef):
+            out[prefix + node.name] = node.body
+            out.update(_class_bodies(node.body, f"{prefix}{node.name}."))
+    return out
+
+
+def _names(code) -> set[str]:
+    """The global and attribute names a code object and its nested code use."""
+    out = set(code.co_names)
+    for const in code.co_consts:
+        if inspect.iscode(const):
+            out |= _names(const)
+    return out
+
+
+def _in_file(code, path: Path) -> bool:
+    try:
+        return Path(code.co_filename).resolve() == path
+    except (OSError, ValueError):
+        return False
+
+
+def _loaded_matches(path: Path, source: bytes, classes: list[type]) -> list[str]:
+    """What the loaded code from ``path`` runs that the file no longer says;
+    empty if the loaded code is the file's (Codex P1, review round 2: a file
+    edited after import must not lend its hash to the old code).
+
+    Starting from ``classes`` (the strategy's classes defined in ``path``), it
+    follows what that code reaches in the same file: the methods of each class,
+    the module's functions and classes their code names, and so on. Each
+    function's compiled code must equal the file's, compiled now; each name the
+    file assigns a literal (at module level, or in a reached class's body) must
+    hold that value. Code the strategy doesn't reach is not compared (a test
+    module's own test functions, which pytest rewrites, are not code it runs).
+    Not compared: module-level values that aren't literals (a ``frozenset(...)``
+    call, say), and the class-body values of a class defined inside a function."""
+    text = source.decode("utf-8")
+    tree = ast.parse(text)
+    compiled = _compiled_codes(compile(text, str(path), "exec", dont_inherit=True,
+                                       optimize=sys.flags.optimize), {})
+    module_literals = _literal_assignments(tree.body)
+    bodies = _class_bodies(tree.body)
+    stale: set[str] = set()
+    seen: set[int] = set()
+    todo: list = list(classes)
+    while todo:
+        item = todo.pop()
+        if id(item) in seen:
+            continue
+        seen.add(id(item))
+        if isinstance(item, type):
+            body = bodies.get(item.__qualname__)
+            if body is None and "<locals>" not in item.__qualname__:
+                stale.add(item.__qualname__)  # the file no longer defines it
+            held = vars(item)
+            for name, (ok, literal) in _literal_assignments(body or []).items():
+                if ok and (name not in held or not _same(held[name], literal)):
+                    stale.add(f"{item.__qualname__}.{name}")
+            for value in held.values():
+                if isinstance(value, type) and value.__module__ == item.__module__:
+                    todo.append(value)
+                todo += _functions(value)
+            continue
+        code = item.__code__
+        if not _in_file(code, path):
+            continue
+        if code not in compiled.get(code.co_qualname, []):
+            stale.add(code.co_qualname)
+        namespace = item.__globals__
+        for name in _names(code):
+            if name in module_literals:
+                ok, literal = module_literals[name]
+                if ok and (name not in namespace or not _same(namespace[name], literal)):
+                    stale.add(name)
+            value = namespace.get(name)
+            if isinstance(value, type) and value.__module__ == namespace.get("__name__"):
+                todo.append(value)
+            else:
+                todo += _functions(value)
+    return sorted(stale)
+
+
 def code_key(strategy) -> dict[str, str]:
     """The strategy's code coordinate for its reports: a hash over the source
     files its class takes code from (``_source_files``) and of the lock file.
     Not the git commit (red team F19).
 
-    The source hash is read the first time a class is seen and then kept for
-    that class object, so a strategy loaded before a file was edited keeps the
-    hash of the code it is actually running; re-importing the edited files
-    makes a new class, and a new hash. The lock file is read every time."""
+    The source hash is bound the first time a class is seen and then kept for
+    that class object, so a strategy keeps the hash of the code it is actually
+    running even if a file is edited later; re-importing the edited files
+    makes a new class, and a new hash. **It is bound only if the loaded code
+    is still the files' code** (``_loaded_matches``): a file edited after the
+    class was imported but before its first key is read would otherwise lend
+    the edited file's hash to the old code, so ``ValueError`` asks for the
+    strategy to be reloaded (Codex P1, review round 2). The lock file is read
+    every time."""
     cls = type(strategy)
     found = _SOURCE_HASHES.get(cls)
     if found is None:
         combined = hashlib.sha256()
         for path in _source_files(cls):
-            combined.update(_sha256(path).encode() + b"\n")
+            source = path.read_bytes()
+            from_here = [k for k in cls.__mro__ if k.__module__.partition(".")[0] not in _STDLIB
+                         and Path(inspect.getsourcefile(k)).resolve() == path]
+            stale = _loaded_matches(path, source, from_here)
+            if stale:
+                raise ValueError(
+                    f"{cls.__name__}: the loaded code doesn't match its source file {path.name}"
+                    f" (changed since it was imported: {', '.join(stale)}); reload it first")
+            combined.update(hashlib.sha256(source).hexdigest().encode() + b"\n")
         found = _SOURCE_HASHES.setdefault(cls, combined.hexdigest())
     return {"source_hash": found, "lock_hash": _sha256(LOCK_FILE)}
 
