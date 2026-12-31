@@ -182,6 +182,8 @@ FAKE_GH = textwrap.dedent('''\
                      "commit-tree", tree, "-p", tip, "-m", f"another merge {{len(s['seen'])}}"],
                     capture_output=True, text=True, check=True).stdout.strip()
                 git("update-ref", "refs/heads/v2-build", new)
+        if s["no_checks_on_conflict"] and git("merge-tree", "--write-tree", tip, head, check=False).returncode != 0:
+            return []  # as on GitHub: a conflicting head gets no pull_request runs
         fresh = git("merge-base", "--is-ancestor", tip, head, check=False).returncode == 0
         return [{{"name": "earlier-tests", "bucket": "pass" if fresh else "fail", "link": ""}},
                 {{"name": "guards", "bucket": "fail" if s["guards_fail"] else "pass", "link": ""}}]
@@ -255,7 +257,8 @@ def actions(tmp_path, origin):
            # the git user by its own variables: GIT_CONFIG_* carries safe.bareRepository (tests/tools/conftest.py)
            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 
-    def run(moves=0, stale=True, reopen_fails=False, guards_fail=False, setup=None, value=None):
+    def run(moves=0, stale=True, reopen_fails=False, guards_fail=False, setup=None, value=None,
+            no_checks_on_conflict=False):
         out_file = tmp_path / "out.txt"
         out_file.write_text("")
         written = subprocess.run(["bash", "-c", step("Write the record")], cwd=work, capture_output=True, check=False,
@@ -269,7 +272,7 @@ def actions(tmp_path, origin):
             git(other, "push", "-q", "origin", "v2-build")
         state.write_text(json.dumps({"origin": str(bare), "branch": "doc/b05o-merged", "state": "OPEN",
                                      "moves": moves, "seen": [], "reopen_fails": reopen_fails,
-                                     "guards_fail": guards_fail,
+                                     "guards_fail": guards_fail, "no_checks_on_conflict": no_checks_on_conflict,
                                      "log": [], "comments": []}))
         if setup:
             setup(bare, outputs)
@@ -399,3 +402,32 @@ def test_the_trigger_token_is_in_two_steps_only():
     holders = [s["name"] for s in steps if "CODEX_TRIGGER_TOKEN" in json.dumps(s.get("env", {}))]
     assert holders == ["Open the record pull request", "Merge the record, or leave it for the founder"]
 
+
+
+def test_a_conflict_with_no_checks_is_rebuilt_at_once(actions, origin):
+    """Codex P1 on #281: a conflicting head gets no checks at all; the conflict alone
+    sends it to the rebuild, without waiting out the 30 minutes for checks."""
+    def b43_recorded(bare_dir, outputs):
+        tmp = Path(bare_dir).parent / "b43"
+        git(Path(bare_dir).parent, "clone", "-q", "-b", "v2-build", str(bare_dir), str(tmp))
+        write_record(tmp, "B43", "2026-12-30 04:49")
+        git(tmp, "push", "-q", "origin", "v2-build")
+    bare, _ = origin
+    done, gh, _ = actions(setup=b43_recorded, no_checks_on_conflict=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert gh["state"] == "MERGED" and sum("pr reopen" in x for x in gh["log"]) == 1
+    assert sum(x.startswith("pr checks") for x in gh["log"]) < 10  # no 60-second wait (WAIT_SECONDS)
+    ledger = show(bare, tip_of(bare), LEDGER)
+    assert "| B05O | line caps | 2026-12-30 04:48 |" in ledger and "| B43 | screening | 2026-12-30 04:49 |" in ledger
+
+
+def test_a_checkout_older_than_the_helper_still_rebuilds(actions, origin):
+    """Codex P1 on #281: a retry for a build merged before B04J checks out a merge commit
+    without record_refresh.py; the helper comes from v2-build's tip instead."""
+    _, work = origin
+
+    def old_checkout(bare_dir, outputs):
+        (work / "v2/tools/loop/record_refresh.py").unlink()
+    done, gh, _ = actions(setup=old_checkout)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert gh["state"] == "MERGED" and sum("pr reopen" in x for x in gh["log"]) == 1

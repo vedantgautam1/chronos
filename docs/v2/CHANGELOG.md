@@ -14,7 +14,10 @@ Built by hand on Opus (`who: founder`), branch `claude/b04j`, pull request #281.
   - The same checks then run again, against the tip.
 - **Limits:** at most three rebuilds. The job's time limit goes from 45 to 120 minutes. If `v2-build` hasn't moved, a failed check is left for the founder at once, as before. If the tip already holds the record, the pull request is closed and the run ends green.
 - **HANDBOOK, "What reaches you":** a record reaches the founder only after three rebuilds, a real failure, or a failed reopen.
-- **Tests:** 18 in `test_record_refresh.py`. They run the workflow's real steps with a stand-in `gh` and a throwaway repository. One of them pins that the exact-record check still runs after a rebuild. actionlint and shellcheck are clean.
+- **Codex round 1:** two P1s fixed, test first.
+  - A conflicting record now goes to the rebuild without waiting for checks that never run.
+  - The helper comes from v2-build's tip, so a retry for an older build works.
+- **Tests:** 20 in `test_record_refresh.py`. They run the workflow's real steps with a stand-in `gh` and a throwaway repository. One of them pins that the exact-record check still runs after a rebuild. actionlint and shellcheck are clean.
 
 ## 30 Dec 2026 — B04F: earlier-tests accepts a renamed test case in a file the spec lists
 

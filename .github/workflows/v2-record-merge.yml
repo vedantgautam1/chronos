@@ -391,7 +391,14 @@ jobs:
             while [ "$(left)" -gt 0 ]; do
               checks=$(gh pr checks "$DOC_PR" --repo "$R" --json name,bucket,link 2>/dev/null) || true
               [ -n "$checks" ] || checks='[]'
-              if [ "$(jq length <<<"$checks")" = 0 ]; then sleep "$poll"; continue; fi
+              if [ "$(jq length <<<"$checks")" = 0 ]; then
+                # B04J: a conflicting head gets no checks at all; don't wait them out.
+                now=$(gh pr view "$DOC_PR" --repo "$R" --json headRefOid,mergeable 2>/dev/null) || now='{}'
+                if [ "$(jq -r '(.headRefOid // "") + " " + (.mergeable // "")' <<<"$now")" = "$record CONFLICTING" ]; then
+                  outcome="conflict"; break
+                fi
+                sleep "$poll"; continue
+              fi
               rc=0
               timeout "$(left)" gh pr checks "$DOC_PR" --repo "$R" --watch --fail-fast \
                 --interval "$poll" > /dev/null || rc=$?
@@ -409,6 +416,7 @@ jobs:
 
             reasons=()
             soft=0   # B04J: reasons a rebuild on v2-build's newer tip can cure
+            conflicted=0
             # 2. The branch is this run's.
             view=$(gh pr view "$DOC_PR" --repo "$R" --json headRefOid,headRefName,baseRefName,state,files,mergeable)
             head=$(jq -r .headRefOid <<<"$view")
@@ -421,7 +429,7 @@ jobs:
             [ "$(jq -r .state <<<"$view")" = OPEN ] \
               || reasons+=("it is $(jq -r .state <<<"$view"), not open")
             if [ "$(jq -r '.mergeable // ""' <<<"$view")" = CONFLICTING ]; then
-              reasons+=("it conflicts with v2-build"); soft=$((soft + 1))
+              reasons+=("it conflicts with v2-build"); soft=$((soft + 1)); conflicted=1
             fi
 
             # 3. The diff is exactly the record: the files as GitHub lists them,
@@ -489,14 +497,18 @@ jobs:
             if [ "$(jq length <<<"$required")" = 0 ]; then
               reasons+=("the required checks could not be read from the v2-build ruleset")
             fi
-            [ "$outcome" != timeout ] || reasons+=("the checks did not finish within $(( wait_total / 60 )) minutes")
+            # B04J: a conflicting head gets no checks (or stale ones), so under a conflict
+            # every check reason below is one the rebuild cures, like the conflict itself.
+            if [ "$outcome" = timeout ]; then
+              reasons+=("the checks did not finish within $(( wait_total / 60 )) minutes"); soft=$((soft + conflicted))
+            fi
             while IFS= read -r name; do
               got=$(jq -r --arg n "$name" '[.[] | select(.name == $n) | .bucket] | unique | join(",")' <<<"$checks")
               if [ -z "$got" ]; then
-                reasons+=("the required check '$name' is missing")
+                reasons+=("the required check '$name' is missing"); soft=$((soft + conflicted))
               elif [ "$got" != pass ]; then
                 reasons+=("the required check '$name' did not pass ($got)")
-                case "$got" in *fail*|*cancel*) soft=$((soft + 1)) ;; esac
+                case "$conflicted,$got" in 1,*|*fail*|*cancel*) soft=$((soft + 1)) ;; esac
               fi
             done < <(jq -r '.[]' <<<"$required")
 
@@ -519,7 +531,13 @@ jobs:
             fi
             git fetch -q --depth=1 "$url" "refs/heads/v2-build"
             tip=$(git rev-parse FETCH_HEAD)
-            if ! out=$(python3 -I v2/tools/loop/record_refresh.py "$BUILD" "$base" "$record" "$tip" "$MODE" "$VALUE"); then
+            # The helper from the tip: a retry for a build merged before B04J checks out
+            # a merge commit that doesn't have it.
+            helper=$(mktemp)
+            git show "$tip:v2/tools/loop/record_refresh.py" > "$helper" 2>/dev/null \
+              || cp v2/tools/loop/record_refresh.py "$helper" 2>/dev/null \
+              || leave "${reasons[@]}" "record_refresh.py is neither on v2-build's tip ${tip:0:7} nor in the checkout"
+            if ! out=$(python3 -I "$helper" "$BUILD" "$base" "$record" "$tip" "$MODE" "$VALUE"); then
               leave "${reasons[@]}" "the record could not be written again on v2-build's tip ${tip:0:7}"
             fi
             case "$out" in
