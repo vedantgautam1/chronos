@@ -71,9 +71,11 @@ def test_every_test_runs_and_every_failure_is_listed(strategy, tests):
 
 def test_a_500_bar_frame_with_fewer_than_30_entries_is_inconclusive():
     # The spec's frame of 500 bars: the first 500 of the fixture bars. Clean
-    # passes every test on it, but enters fewer than 30 times, so the report
-    # can't count: inconclusive, never passed (red team F4).
+    # passes every test on it, but enters exactly 26 times (spec, amended on
+    # the director's answer (b), #288), fewer than 30, so the report can't
+    # count: inconclusive, never passed (red team F4).
     report = check_strategy(Clean(), {}, frame(500), seed=NUDGE_SEED)
+    assert report.entries == 26
     assert report.entries < MIN_ENTRIES
     assert report.failures == ()
     assert report.result == "inconclusive" and report.passed is False
