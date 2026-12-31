@@ -611,6 +611,8 @@ B01–B05B are run by hand, with you present, because the loop and its walls don
 | B04K | Every merge into v2-build is logged with its undo, and an automatic merge that turns v2-build red is reverted by the loop | M | Opus | you+ (by hand: the loop, the guards and the workflows; added 30 Dec) | B04I |
 | B04L | A fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex | M | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04H |
 | B04M | Two Claude builds at once when their files don't overlap (behind CLAUDE_LANES), and a build is by hand only when someone must be present or it changes workflows or rule files | M | Opus | you+ (by hand: the loop's code and workflows; added 30 Dec) | B04H |
+| B04N | Each build writes its own changelog file, so builds running side by side stop clashing on the shared CHANGELOG | M | Opus | you+ (by hand: the guards, the code owners and the rule files; added 30 Dec) | B04H |
+| B04O | Only level 3 reaches the founder: a LEVEL 3 title and a red label while it waits for them, a mention for nothing else, and an alert when the loop has started nothing for 2 hours | M | Opus | you+ (by hand: the loop's code and workflows; added 31 Dec) | B04L |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | Opus | loop | G1 |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | Opus | you+ (by hand: the founder's instruction, 15 Dec; added 15 Dec) | B06 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | Opus | loop | B06 |

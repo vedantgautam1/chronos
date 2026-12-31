@@ -55,17 +55,19 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B05Z | The Codex service fetches every branch before each run; COMPONENTS.md and BUILD_NOTES.md no longer stop the two builders running side by side; a finished Codex build with a CHANGELOG-only conflict is brought up to date by itself | S | 1–2 | 1 | 1 | 2 § | 82 / 216 § | none § | 2026-12-23 22:43 |
 | B04A | Nothing waits without a reason: every ready item handled on each wake-up, the loop woken by events, a merge by the loop wakes what the founder's merge would, the level script and level 1 (V2-D57) | M | 2–3 | 2 | 1 | 6 § | 1192 / 786 § | none § | 2026-12-27 02:17 |
 | B04B | The director (V2-D57): the latest Opus decides level 2 in its own lane, picks the strictest workable option, retries each halt a different way, sets a stuck build aside, keeps the gate list, alerts the founder at once for level 3 with a recommendation and once a day for the rest; off by default, and it must pass its exam first | M | 2–3 | 2 | | | | | 2026-12-30 01:24 |
-| B04C | Spec drafting (V2-D57): the latest Opus keeps three finished specs ahead of the builders where gates allow, Codex reviews each once, and the script merges one only when it is not level 3 | M | 2–3 | 2 | | | | | |
+| B04C | Spec drafting (V2-D57): the latest Opus keeps three finished specs ahead of the builders where gates allow, Codex reviews each once, and the script merges one only when it is not level 3 | M | 2–3 | 2 | | | | | 2026-12-31 20:55 |
 | B04D | CI uses the runner's own PostgreSQL 16 instead of pulling an image from a public registry on every run (the 26–27 Dec outage) | S | 1–2 | 1 | 1 | 1 § | 33 / 0 § | none § | 2026-12-27 08:45 |
 | B04E | G2's move of main passes main's own guard: four loop test files back as they are on main, their git setting in one new file; frozen_files accepts on a move what a merged spec allowed; the level 3 list widened (V2-D65, V2-D68) | S | 1–2 | 1 | | | | | 2026-12-29 21:39 |
-| B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | 1–2 | 1 | | | | | |
-| B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | 1–2 | 1 | | | | | |
-| B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | 2–3 | 2 | | | | | |
+| B04F | earlier-tests accepts a renamed test case, only in a file the spec lists, with every rename shown to the founder | S | 1–2 | 1 | | | | | 2026-12-30 19:47 |
+| B04G | The level 3 list adds the fee files and the statistics, cost and trial-store code until the acceptance test passes (V2-D68; moved here from B04E) | S | 1–2 | 1 | | | | | 2026-12-31 16:58 |
+| B04I | Codex's review limit no longer blocks other builds; a Claude usage limit is a wait; import order is fixed on a review-only round | M | 2–3 | 2 | | | | | 2026-12-31 16:44 |
 | B04J | A merge record that went stale is rebuilt on v2-build's tip and merged by its own run | S | 1–2 | 1 | | | | | |
 | B04H | Everything merges without the founder except five things: the list and CODEOWNERS made the same, specs, plans and docs reviewed by the director and merged by the script | M | 2–3 | 2 | | | | | |
 | B04K | Every merge into v2-build is logged with its undo, and an automatic merge that turns v2-build red is reverted by the loop | M | 2–3 | 2 | | | | | |
 | B04L | A fix names the finding it fixes, so a fixed P0/P1 no longer halts a finished build; drafted specs are reviewed by the director, not Codex | M | 2–3 | 2 | | | | | |
 | B04M | Two Claude builds at once when their files don't overlap (behind CLAUDE_LANES), and a build is by hand only when someone must be present or it changes workflows or rule files | M | 2–3 | 1 | | | | | |
+| B04N | Each build writes its own changelog file, so builds running side by side stop clashing on the shared CHANGELOG | M | 2–3 | 1 | | | | | |
+| B04O | Only level 3 reaches the founder: a LEVEL 3 title and a red label while it waits for them, a mention for nothing else, and an alert when the loop has started nothing for 2 hours | M | 2–3 | 1 | | | | | |
 | B06 | Statistics I: the ported core, its known-answer tests, the v1 oracle | M | 2–3 | 1 | 2 | 1 — r1 **PASS** (no blocking finding; 4 non-blocking) | 366 / 410 (strict; raw 661 / 782) ♦ | 1 — step 4: parity at 1e-10 depended on the processor's BLAS kernel; the founder amended the spec (#98, #99) and cleared the file overrun (16 of 14) ♦ | 2026-12-15 17:24 ♦ |
 | B06A | The oracle check reads B06's text-encoded floats as numbers, under B19's tolerance | S | 1–2 | 1 | 1 | 1 § | 37 / 79 § | none § | 2026-12-15 21:35 |
 | B07 | Statistics II: the 28-check probe as tests, mid-rank counters, the floating-point tie case | M | 2–3 | 1 | 1 | 1 § | 59 / 238 § | none § | 2026-12-16 20:15 |
@@ -109,16 +111,16 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | **G4** | **Collection audit** | gate | — | — | | | | | |
 | B42 | Load the full Kraken 1-minute history; real-file check of the loader | S | 1–2 | 1 | | | | | |
 | B22A | The G2 defects fixed: the data door marks a short read partial, two sessions registering one idea both succeed, a constant series has Sharpe 0, the protected values refuse clearly outside the repository, the Bitstamp licence note (V2-D66) | S | 1–2 | 1 | | | | | 2026-12-29 23:37 |
-| B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | 2–3 | 1 | | | | | |
+| B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | 2–3 | 1 | | | | | 2026-12-30 18:34 |
 | B43 | Screening wrapper: VectorBT with five fixes, every variant a counted trial | M | 2–3 | 1 | | | | | 2026-12-30 04:48 |
 | B43A | The screener's test gaps closed: entry-bar costs, fractional-contract fees, the funding path, the missing-value refusal; a repeated grid value no longer crashes run_grid | S | 1–2 | 1 | | | | | 2026-12-30 18:21 |
-| B44 | Look-ahead test kit: slice, warm-up, nudge | M | 2–3 | 1 | | | | | |
+| B44 | Look-ahead test kit: slice, warm-up, nudge | M | 2–3 | 1 | | | | | 2026-12-31 21:34 |
 | B45 | Null benchmark (V2-D21) with its four known-answer tests | M | 2–3 | 1 | | | | | 2026-12-30 06:00 |
 | B46 | Sealed-look ledger, series windows; refusal enforced in the database | M | 2–3 | 1 | | | | | |
 | B47 | Edge check I: frozen config, decision table, data sufficiency, DSR at honest N, cost runs | M | 2–3 | 1 | | | | | |
 | B48 | Edge check II: null, neighbourhood, sealed-look confirm, warnings | M | 2–3 | 1 | | | | | |
 | B49 | Change check with its fixtures (V2-D32) | M | 2–3 | 1 | | | | | |
-| B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check, 1/4 Kelly | M | 2–3 | 1 | | | | | |
+| B50 | Sizing v0: drawdown budget, ruin formula, bootstrap check, 1/4 Kelly | M | 2–3 | 1 | | | | | 2026-12-30 19:20 |
 | B51 | Run the touchstones against their pre-registered verdicts | M | 2–3 | 1 | | | | | |
 | B52 | Planted-edge calibration: write the criteria (before running) | S | 1–2 | 1 | | | | | |
 | B53 | Planted-edge calibration: run it, pick the rule by the written criteria | M | 2–3 | 1 | | | | | |

@@ -176,6 +176,8 @@ def _entry(row: object, seen: set[str], spec_root: str | Path | None) -> Entry:
             "read a spec for cannot start."
         )
     spec = str(spec)
+    if spec == CARD and spec_root is not None:  # B04C: a drafted spec counts without a ladder change
+        spec = _drafted(entry_id, Path(spec_root)) or CARD
     if spec != CARD and spec_root is not None and not (Path(spec_root) / spec).is_file():
         raise LadderError(f"{entry_id}'s spec {spec} does not exist under {spec_root}")
 
@@ -186,6 +188,14 @@ def _entry(row: object, seen: set[str], spec_root: str | Path | None) -> Entry:
 
     return Entry(entry_id, str(row.get("title", "")), False, needs, size, model, who, spec, ticks,
                  builder, touches, extra)
+
+
+def _drafted(entry_id: str, spec_root: Path) -> str | None:
+    """B04C: a card's spec, once exactly one ``specs/<id>-*.md`` exists; two are an error."""
+    found = sorted(p.name for p in (spec_root / "specs").glob(f"{entry_id}-*.md"))
+    if len(found) > 1:
+        raise LadderError(f"{entry_id} has only a card on the ladder, and more than one spec file: {', '.join(found)}")
+    return f"specs/{found[0]}" if found else None
 
 
 def _touches(entry_id: str, spec: Path) -> tuple[str, ...]:

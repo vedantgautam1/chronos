@@ -16,6 +16,10 @@ may_modify_tests: []
 
 # B44 — Look-ahead test kit
 
+*Amended 31 Dec 2026: the loop's script answered B44's halt at eedfe9d (all 3 ticks used, 5 open Codex P0/P1 findings) with **option (a)**: "Spec change: give this build one more tick (extra_ticks: 1 on its ladder row)." The ladder row's `extra_ticks` goes from 0 to 1. Nothing else changes.*
+
+*Amended 30 Dec 2026 on the director's answer to B44's halt, option (b): correct the figure to 26 entries on the first 500 bars, and the builder makes the test assert exactly 26. The spec said `clean` enters 12 times on a 500-bar frame; the spec's own bars give 26 on the first 500, still under 30, so the frame is still `inconclusive`.*
+
 ## Why
 A strategy that peeks at tomorrow looks brilliant in a backtest and loses money live. **No statistical check catches it:** in S16's ladder a one-bar peek passed the main statistical gate 98% of the time, and even the sealed look caught it only 30% of the time [Certain — S16 rerun]. Only tests built for it do. This build is three such tests. Every strategy must pass all three before the edge check will look at it, and a "lone spike" (B48) sends a strategy back here.
 
@@ -60,7 +64,7 @@ Bars: 3,000 closes, `100 × exp(cumulative sum of 0.01 × standard normals)` fro
 - `peek` and `whole_mean` each fail the slice test **and** the nudge probe: two independent tests catch them, which is intended.
 - `ema200` passes once it declares enough warm-up: the report's history needed is exactly **1,070** bars [Certain — run, 17 Nov], and with `warmup_bars = 1070` the test passes; with 1,069 it fails.
 - `peek`, `whole_mean` and `exit_peek` are the counts in the table with every signal column compared; `peek` and `whole_mean` have no exit rule, so their counts are the entries-only counts.
-- A frame of 500 bars on which `clean` enters 12 times → `inconclusive`.
+- The frame of the first 500 bars, on which `clean` enters exactly 26 times (the test asserts 26) → `inconclusive`.
 - A nudge on the bar **before** an entry is not what the probe does: a test asserts every nudged bar is an entry bar plus one.
 - The probe with a different seed picks different entries; with the same seed, the same ones.
 
