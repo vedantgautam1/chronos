@@ -114,7 +114,7 @@ the record (CHRONOS_V2 §14 rule 5: asymmetric findings stated asymmetrically).
 | B22B | The tests G2's sabotage run found missing: the 183 product survivors marked 'test owed' and the 18 in the guards and the loop (V2-D66) | M | 2–3 | 1 | | | | | 2026-12-30 18:34 |
 | B43 | Screening wrapper: VectorBT with five fixes, every variant a counted trial | M | 2–3 | 1 | | | | | 2026-12-30 04:48 |
 | B43A | The screener's test gaps closed: entry-bar costs, fractional-contract fees, the funding path, the missing-value refusal; a repeated grid value no longer crashes run_grid | S | 1–2 | 1 | | | | | 2026-12-30 18:21 |
-| B44 | Look-ahead test kit: slice, warm-up, nudge | M | 2–3 | 1 | | | | | |
+| B44 | Look-ahead test kit: slice, warm-up, nudge | M | 2–3 | 1 | | | | | 2026-12-31 21:34 |
 | B45 | Null benchmark (V2-D21) with its four known-answer tests | M | 2–3 | 1 | | | | | 2026-12-30 06:00 |
 | B46 | Sealed-look ledger, series windows; refusal enforced in the database | M | 2–3 | 1 | | | | | |
 | B47 | Edge check I: frozen config, decision table, data sufficiency, DSR at honest N, cost runs | M | 2–3 | 1 | | | | | |
