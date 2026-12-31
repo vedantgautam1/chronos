@@ -193,7 +193,7 @@ The GitHub mobile app shows pull requests, reports and the diagrams. You never n
 - it changes exactly those two things;
 - every required check passed.
 
-Otherwise it comments why on that pull request and leaves it for you. With a `chronos-halt` issue open it does nothing, and the merge is recorded by hand (builder rule 6).
+If a check failed or it conflicts only because another merge landed first, it writes the same record again on `v2-build`'s tip and tries again, up to three times (B04J). Otherwise it comments why on that pull request and leaves it for you. With a `chronos-halt` issue open it does nothing, and the merge is recorded by hand (builder rule 6).
 
 **Every spec pull request that adds a ladder entry also adds that build's empty row to `LEDGER.md`,** so v2-record-merge can record its merge: it only fills the "Merged (UTC)" cell of a row that already exists, and with no row it records nothing (B05F's own merge, 15 Dec).
 
@@ -451,6 +451,7 @@ The director is the newest Opus, in its own workflow (`v2-director`). It answers
 | **A workflow that failed twice** (it is retried once by itself) | at once, on the `chronos-loop` issue | the step that failed, its last error and the link |
 | **A Codex review that failed twice**, and not for its limit | an hour after the second failure, once | post `@codex review` on that pull request |
 | **Two Claude builds in flight at once** | once for each pair, on the `chronos-loop` issue | nothing to do: it says which one goes on, which waits and why |
+| **A merge record left for you**, on its `doc/<id>-merged` pull request (B04J) | only after three rebuilds on a moving `v2-build`, a real failure (a check failed and `v2-build` hadn't moved, or anything besides failed checks and a conflict), or a reopen that failed | the comment says why. A record that went stale because another merge landed first is written again on `v2-build`'s tip and merged by its own run |
 | *Not you:* Codex or Claude at its usage limit | — | the loop waits and carries on by itself; a held build's pull request says so without naming you |
 | **The daily summary**, on the `chronos-loop` issue | 13:17 UTC, only if there is something to say | what it decided and why, what merged, what was set aside |
 

@@ -4,6 +4,21 @@ Dated work log. **Decisions** and their reasons live in `CHRONOS_V2.md` §10 (an
 
 ---
 
+## 30 Dec 2026 — B04J: a merge record that went stale is rebuilt on v2-build's tip and merged by its own run
+
+Built by hand on Opus (`who: founder`), branch `claude/b04j`, pull request #281. Report: `docs/v2/build/reports/B04J.md`.
+
+- **`v2-record-merge` rebuilds a stale record itself.** This applies when a record's checks fail or it conflicts, and `v2-build` has moved since it was written (as on #255).
+  - `record_refresh.py` (new) writes the same record again on the tip. The new commit's parents are the old record and the tip, so the push needs no force.
+  - The trigger token closes and reopens the pull request so its checks run (that token's only new use).
+  - The same checks then run again, against the tip.
+- **Limits:** at most three rebuilds. The job's time limit goes from 45 to 120 minutes. If `v2-build` hasn't moved, a failed check is left for the founder at once, as before. If the tip already holds the record, the pull request is closed and the run ends green.
+- **HANDBOOK, "What reaches you":** a record reaches the founder only after three rebuilds, a real failure, or a failed reopen.
+- **Codex round 1:** two P1s fixed, test first.
+  - A conflicting record now goes to the rebuild without waiting for checks that never run.
+  - The helper comes from v2-build's tip, so a retry for an older build works.
+- **Tests:** 20 in `test_record_refresh.py`. They run the workflow's real steps with a stand-in `gh` and a throwaway repository. One of them pins that the exact-record check still runs after a rebuild. actionlint and shellcheck are clean.
+
 ## 30 Dec 2026 — V2-D69: everything merges without the founder except five things
 
 - **V2-D69 added** to the master doc on the founder's instruction, with a pointer in V2-D57. It takes effect only as B04I, B04K, B04H and B04L are built; their specs are in #261.
