@@ -233,6 +233,16 @@ Otherwise it comments why on that pull request and leaves it for you. With a `ch
 - **After merging,** it starts the record workflow (a merge made by a workflow starts no other workflow by itself) and tells you "merged automatically", with the commit.
 - **Stopping the loop** (`chronos-halt`) stops this too.
 
+**Who reviews what (V2-D69, B04L):** Codex reviews Claude's code, Claude reviews Codex's code, and the director reviews specs, plans and docs, the loop's own drafted specs included. Codex is never asked about a spec.
+
+**A fixed finding names itself (B04L).** A fix round writes one line per finding it fixed in the fixing commit's trailer: `Fixes-finding: <thread id>`. That settles the finding, and the loop resolves its thread, only if all of these hold:
+- it was raised on an earlier commit;
+- a later commit on the branch names it and changes its file;
+- the reviewer has finished reviewing the newest commit;
+- nothing new is open on that commit.
+
+A finding no commit names stays open, even if the reviewer doesn't repeat it. Fix one by hand and you can add the line yourself, with the thread's id.
+
 **Specs, plans and docs merge by themselves too (B04H, V2-D69), with `AUTO_MERGE` and `DIRECTOR` both `on`.** This covers every pull request on a `spec/`, `doc/` or `lane/` branch, the ones from your own tabs included.
 - **The director reads it, once per commit,** when the checks are green and the last commit is 15 minutes old. Codex is never asked. Its answer is one comment: merge, fix, or yours.
 - **Merge:** the script merges it, if nothing in it is on your list. **Fix:** the comment lists what is wrong, and the next push is read afresh.
@@ -503,7 +513,7 @@ A build that has only a card can't start. The drafter, the newest Opus, turns ca
 | Value | What happens |
 |---|---|
 | not set, `off`, or anything else | Nothing is drafted. When a builder has fewer than three finished specs ahead, you get one alert with the cards that need one, in order. No second alert until the list changes |
-| `review` (start here) | It drafts, a script checks, Codex reviews once, and **you approve each one** |
+| `review` (start here) | It drafts, a script checks, the director reviews it (B04L: never Codex), and **you approve each one** |
 | `auto` | The same, but the script merges a draft that isn't on your short list. The rest come to you |
 
 **What it never does, in any mode**
@@ -516,7 +526,12 @@ A build that has only a card can't start. The drafter, the newest Opus, turns ca
 - `b` sends it back, once. Say what to change after the letter: `b: test the weekend case too`.
 - `c` closes it. That card isn't drafted again; write its spec yourself, or ask a session to.
 
-**On `auto` these still come to you:** anything on your short list; a review that doesn't say "Easier to pass: no"; a draft Codex found a serious problem in, even after its one rewrite, because Codex reviews each draft only once; failed checks; a draft whose Codex review hasn't started, or hasn't finished, after an hour (post `@codex review` on it).
+**On `auto` these still come to you:**
+- anything on your short list;
+- a review that doesn't say "Easier to pass: no";
+- a draft the director's review asks to change again after its one rewrite, or says is yours, or can't answer;
+- failed checks;
+- a draft the director hasn't reviewed within an hour of its last commit. Its review needs `AUTO_MERGE` on as well, since that review is B04H's.
 
 **Since B04H, `CODEOWNERS` no longer covers a build's spec,** so on `auto` GitHub lets the script merge a draft.
 

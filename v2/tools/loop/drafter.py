@@ -7,8 +7,9 @@ It runs in the director's lane (``v2-director.yml``), so only while DIRECTOR is 
   founder once which cards each short builder needs.
 * ``draft`` (the model, holding no GitHub token): writes one spec in a throwaway copy of v2-build. ``problems`` checks
   it with no AI; a draft that fails is sent back once, then given up for a day.
-* ``open`` (no AI): the pull request, by the GitHub App, and its one "@codex review". No App: the draft goes to
-  ``drafts/`` on ``chronos-log``, with a notice.
+* ``open`` (no AI): the pull request, by the GitHub App. No App: the draft goes to ``drafts/`` on ``chronos-log``,
+  with a notice. B04L (V2-D69): Codex is never asked about a draft. The director reviews each head as B04H reviews
+  any text (v2-loop wakes it once the checks are green), and a draft is rewritten once when that review says fix.
 
 Who merges. ``items`` puts a reviewed draft in front of the director, which reads it against the level 3 list;
 ``settle`` leaves it to the script only under ``auto``, with nothing in ``founders`` and the director choosing to merge.
@@ -317,10 +318,13 @@ def founders(p: chain.DraftPull, mode: str, entry: Mapping, owned) -> list[str]:
         (entry.get("row_changes"), "it needs its ladder row changed, which only you can do: " + "; ".join(entry.get("row_changes") or ())),
         (entry.get("rows"), "it splits the build, and only you can add the rows to the ladder"),
         (entry.get("founders_spec"), "it rewrites a spec that you wrote or edited"),
-        (p.codex == "running", "Codex hasn't finished its review, and only you can ask it again"),
-        (p.codex == "none", "Codex hasn't reviewed it, and only you can ask it to"),
-        (p.blocking, "Codex found serious problems and has not checked the rewrite"),
-        (p.codex == "completed" and levels.easier_to_pass(p.review) is None, "Codex didn't say whether it makes a check easier to pass"),
+        (not p.reviewed, "the director hasn't reviewed it within the hour"),
+        (p.blocking, "the director's review asked for changes again after the one rewrite"),
+        (p.verdict == "founder", "the director's review says it is yours"),
+        (p.verdict == "unreadable", "the director's review gave no usable answer"),
+        (p.reviewed and levels.easier_to_pass(p.review) is None, "the director's review didn't say whether it makes a check easier to pass"),
+        (levels.easier_to_pass(p.review) in ("yes", "unsure"),
+         f"asked whether it makes a check easier to pass, the director's review says {levels.easier_to_pass(p.review)}"),
         (failed, "its automatic checks failed"),
         (p.files is None or owned, "GitHub asks for your approval on spec files"),
         (mode != "auto", "you approve every drafted spec"),
@@ -428,9 +432,9 @@ def carry_out(p: chain.DraftPull, mode: str, hands, *, now: datetime, owner: str
             f"Closed: a spec for {p.build} landed on v2-build in {detail[:7]}. Nothing of this draft is kept.")
         hands.close(p.number, why)
         hands.log({**log, "action": "spec-close", "reasons": [why], "undo": f"restore its branch and reopen #{p.number}"})
-    elif kind in ("ask", "revise", "note"):
+    elif kind in ("revise", "note"):
         return {"kind": kind, "build": p.build, "pr": p.number, "branch": p.ref, "head": p.head,
-                **({"note": detail or "Look at it again."} if kind == "note" else {"findings": detail} if kind == "revise" else {})}
+                **({"note": detail or "Look at it again."} if kind == "note" else {"findings": detail})}
     return None
 
 
@@ -529,11 +533,9 @@ def open_draft(job: Mapping, done: Mapping, repo: Path, hands, *, repo_name: str
         rows = f"\n\nThe ladder rows this needs, for the founder to add:\n\n```\n{done['rows']}\n```" if done["rows"] else ""
         rows += f"\n\nIt needs its ladder row changed: {'; '.join(done['row_changes'])}." if done["row_changes"] else ""
         made = chain._gh("pr", "create", "--repo", repo_name, "--base", "v2-build", "--head", branch, "--title", title, "--body",
-                         f"Drafted by {done['model']} from {build}'s card, checked by a script. Codex reviews it once.{rows}")
+                         f"Drafted by {done['model']} from {build}'s card, checked by a script. The director reviews it.{rows}")
         number = int(made.strip().rsplit("/", 1)[-1])
     hands.log({**entry, "item": f"{build} #{number}", "pr": number, "reasons": [f"{kind}: pull request #{number}"]})
-    if kind in ("draft", "redraft"):
-        hands.comment(number, "@codex review")
 
 
 # ------------------------------------------------------------------- the commands
@@ -599,10 +601,10 @@ def plan(args, hands) -> dict | None:
         off_alerts(ladder, statuses, set_aside(log, statuses), hands, told=set(director.latest_alerts(repo)), owner=args.owner, now=now)
         return None
     tired = resting(log, now)
-    ready = [j for j in jobs if j and (j["kind"] == "ask" or j["build"] not in tired)]
+    ready = [j for j in jobs if j and j["build"] not in tired]
     until = chain.vendor_until(log, "claude")
     if until and datetime.fromisoformat(until) > now:
-        return next((j for j in ready if j["kind"] == "ask"), None)
+        return None
     cards = [{"kind": "draft", "build": c} for c in next_cards(ladder, statuses) if c not in statuses and c not in tired]
     return next(iter([*ready, *filter(None, [redraft_job(log, now)]), *cards]), None)
 
@@ -655,11 +657,6 @@ def main(argv: list[str] | None = None) -> int:
         Path(args.out).write_text(json.dumps(done, indent=1, ensure_ascii=False))
         director._output("ok", str(done["ok"]).lower())
         print(f"model {done['model']}; ok {done['ok']}; {done['problems']}; {done.get('row_changes')}")
-        return 0
-    if job["kind"] == "ask":
-        if args.has_app != "true":
-            raise director.DirectorError(f"Codex can't be asked about #{job['pr']}: the GitHub App's token wasn't given")
-        hands.comment(job["pr"], "@codex review")
         return 0
     done = json.loads(Path(args.out).read_text())
     if done["ok"]:

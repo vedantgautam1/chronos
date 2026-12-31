@@ -286,6 +286,7 @@ class TextPull:
     owned: bool = False                # CODEOWNERS gives one of its paths an owner
     review: Mapping[str, str] | None = None  # the director's, of this head: verdict, letter, easier
     reviewed_at: str = ""
+    drafted: bool = False              # B04L: the loop's own drafted spec: only reviewed here; the drafter does the rest
     alerted_at: str = ""               # when the founder was told about this head
     answers: tuple[dict, ...] = ()
     notices: frozenset[str] = frozenset()
@@ -315,11 +316,12 @@ class DraftPull:
     ref: str = ""
     url: str = ""
     created_at: str = ""
-    asked: bool = False                # "@codex review" was posted on it, ever: it is asked for once
-    codex: str = "none"                # that review, of the first head: none | running | completed
+    head_date: str = ""                # when its head was committed: a rewritten head gets its own hour
+    reviewed: bool = False             # B04L: the director's review (B04H) of this head is in
+    verdict: str = ""                  # that review's: merge | fix | founder | unreadable
     review: str = ""                   # its text, with the "Easier to pass" line
-    blocking: int = 0                  # its unresolved P0/P1 threads
-    findings: tuple[str, ...] = ()     # their text
+    blocking: int = 0                  # 1 when that review asks for changes
+    findings: tuple[str, ...] = ()     # what it asks for
     checks: Mapping[str, str] = dataclasses.field(default_factory=dict)
     files: tuple[str, ...] | None = ()
     revised: bool = False              # rewritten once after the review
@@ -333,7 +335,7 @@ class DraftPull:
 
     @property
     def item_id(self) -> str:
-        return f"draft:{self.number}:{self.head}:{'reviewed' if self.codex == 'completed' else 'unreviewed'}"
+        return f"draft:{self.number}:{self.head}:{'reviewed' if self.reviewed else 'unreviewed'}"
 
 
 @dataclass(frozen=True)
@@ -510,8 +512,9 @@ def draft_letter(p: DraftPull, owner: str) -> tuple[str | None, str, dict | None
 
 
 def draft_step(p: DraftPull, mode: str, now: datetime, owner: str, base_green: bool) -> tuple[str, str]:
-    """B04C: (what a drafted spec's pull request needs now, its detail): replaced, merge, close, note, ask,
-    revise, read (by the director, once per head) or wait. Pure."""
+    """B04C: (what a drafted spec's pull request needs now, its detail): replaced, merge, close, note,
+    revise, read (by the director, once per head) or wait. Pure. B04L: never Codex: the director's review
+    of each head (B04H) comes first, and a draft is rewritten once when it says fix."""
     if p.replaced:
         return "replaced", p.replaced
     letter, note, _ = draft_letter(p, owner)
@@ -528,11 +531,10 @@ def draft_step(p: DraftPull, mode: str, now: datetime, owner: str, base_green: b
         return "wait", "SPEC_DRAFTING is off"
     if letter == "b":
         return "note", note
-    if p.codex == "none" and not p.asked and not (p.revised or p.sent_back):
-        return "ask", ""
-    late = bool(p.created_at) and now - datetime.fromisoformat(p.created_at) >= timedelta(hours=SPEC_REVIEW_HOURS)
-    if p.codex != "completed" and not late:  # one stuck on "running" times out too (Codex P1 on #246)
-        return "wait", "Codex's review"
+    since = p.head_date or p.created_at
+    late = bool(since) and now - datetime.fromisoformat(since) >= timedelta(hours=SPEC_REVIEW_HOURS)
+    if not p.reviewed and not late:  # one that never comes times out too (Codex P1 on #246)
+        return "wait", "the director's review"
     if p.blocking and not p.revised:
         return "revise", "\n\n".join(p.findings)
     if "pending" in states:
@@ -611,8 +613,11 @@ def _fits(t: TextPull, facts: Facts) -> bool:
 
 
 def _for_text(t: TextPull, facts: Facts) -> tuple[Step | None, str]:
-    """B04H: (the step for a text pull request, or why it waits). The founder's own letter comes first."""
+    """B04H: (the step for a text pull request, or why it waits). The founder's own letter comes first.
+    B04L: a drafted spec is only woken for its review here; the drafter carries out the rest, letters included."""
     step = {"build": t.build, "pr": t.number, "head": t.head}
+    if t.drafted:
+        return _for_draft_text(t, facts)
     letter, _ = spec_letter(t, facts.owner)
     if letter == "a" and f"spec-merge-refused:{t.head}" not in t.notices:
         return Step("SPEC_MERGE", **step, letter="a", by="founder", level=3, reason=f"the founder answered (a): merge #{t.number}"), ""
@@ -653,6 +658,22 @@ def _for_text(t: TextPull, facts: Facts) -> tuple[Step | None, str]:
     return Step("TEXT_MERGE", **step, level=1, reason="reviewed by the director, checks green, nothing on the founder's list"), ""
 
 
+def _for_draft_text(t: TextPull, facts: Facts) -> tuple[Step | None, str]:
+    """B04L: a drafted spec's one review of each head, by the director, as B04H reviews any text; then nothing here."""
+    if t.review is not None:
+        return None, "a drafted spec, reviewed: the drafter carries it out"
+    if t.draft or "hold" in t.labels:
+        return None, "a draft, or labelled hold"
+    if not t.head_date or facts.now is None or facts.now - datetime.fromisoformat(t.head_date) < TEXT_QUIET:
+        return None, "its last commit is under 15 minutes old"
+    if t.conflict != "none" or any(t.checks.get(n) != "pass" for n in REQUIRED_CHECKS) or t.files is None:
+        return None, "a drafted spec: its review waits for green checks, and the drafter tells the founder of red ones"
+    if _limited(facts):
+        return None, f"its review waits: Claude is at its usage limit until {facts.claude_until}"
+    return Step("WAKE", build=t.build, pr=t.number, head=t.head, mode="v2-director", level=1,
+                reason=f"#{t.number} (a drafted spec) is ready for the director's review"), ""
+
+
 HAND_STEPS = ("REQUEST_REVIEW", "HOLD", "LABEL", "MERGE", "RERUN")
 
 
@@ -678,6 +699,8 @@ def founder_answers(facts: Facts) -> list[dict]:
             out.append({"kind": "spec", "build": s.build, "head": s.head, "letter": letter,
                         "at": comment.get("created_at"), "link": comment.get("url")})
     for t in facts.texts:
+        if t.drafted:  # B04L: a draft's letters are the drafter's (b sends it back)
+            continue
         letter, comment = spec_letter(t, facts.owner)
         if comment:
             kind = next((k for k in ("text-founder", "text-stale") if f"{k}:{t.head}" in t.notices), "spec")
@@ -1602,8 +1625,19 @@ def spec_pulls(repo: str, open_pulls: list[dict]) -> tuple[SpecPull, ...]:
     return tuple(out)
 
 
+def draft_review(comments: list[dict], head: str) -> tuple[bool, str, str]:
+    """B04L: (reviewed, verdict, the review's text) from the director's review of ``head`` (B04H's marker)."""
+    review, at = review_of(comments, head)
+    if review is None:
+        return False, "", ""
+    body = next((c.get("body") or "" for c in reversed(comments) if (c.get("created_at") or "") == at
+                 and (c.get("user") or {}).get("login") == NOTICE_AUTHOR and head in (c.get("body") or "")), "")
+    return True, review["verdict"], body
+
+
 def draft_pulls(repo: str, repo_dir: Path, open_pulls: list[dict], log: list[dict]) -> tuple[DraftPull, ...]:
-    """B04C: this repository's open drafted specs. What was done to one before is read from the decision log."""
+    """B04C: this repository's open drafted specs. What was done to one before is read from the decision log.
+    B04L: what the director's review of the head said, not Codex."""
     out = []
     for pr in open_pulls:
         ref = DRAFT_REF.fullmatch(pr["head"].get("ref") or "")
@@ -1612,9 +1646,7 @@ def draft_pulls(repo: str, repo_dir: Path, open_pulls: list[dict], log: list[dic
         number, head, build = pr["number"], pr["head"]["sha"], ref.group(1).upper()
         mine = [e for e in log if e.get("actor") == "drafter" and e.get("action") == "draft" and e.get("pr") == number]
         comments = _items(repo, f"issues/{number}/comments?per_page=100")
-        state, review = spec_review(repo, number, mine[0]["head"] if mine else head, comments)
-        threads = [t["comments"]["nodes"][0] for t in review_threads(repo, number)
-                   if not t.get("isResolved") and _severe(((t.get("comments") or {}).get("nodes") or [{}])[0]) == "Codex"]
+        reviewed, verdict, review = draft_review(comments, head)
         runs = json.loads(_gh("api", f"repos/{repo}/commits/{head}/check-runs?per_page=100"))["check_runs"]
         spec = f"docs/v2/build/specs/{build}-*.md"
         start = facts_mod._git(repo_dir, "merge-base", "origin/v2-build", f"origin/{pr['head']['ref']}")
@@ -1622,8 +1654,9 @@ def draft_pulls(repo: str, repo_dir: Path, open_pulls: list[dict], log: list[dic
             raise ChainError(f"#{number}'s branch can't be compared with v2-build")
         p = DraftPull(
             number=number, build=build, head=head, ref=pr["head"]["ref"], url=pr.get("html_url", ""), created_at=pr.get("created_at") or "",
-            asked=any(c["body"].strip() == "@codex review" for c in comments), codex=state, review=review,
-            blocking=len(threads), findings=tuple(t["body"] for t in threads), checks=check_states(runs),
+            head_date=json.loads(_gh("api", f"repos/{repo}/commits/{head}"))["commit"]["committer"]["date"],
+            reviewed=reviewed, verdict=verdict, review=review,
+            blocking=int(verdict == "fix"), findings=(review,) if verdict == "fix" else (), checks=check_states(runs),
             files=changed_files(repo, number), revised=any(e.get("kind") == "revise" for e in mine),
             sent_back=any(e.get("kind") == "note" for e in mine), alerted_at=director_marks(comments, head)[1],
             replaced=facts_mod._git(repo_dir, "log", "-1", "--format=%H", f"{start}..origin/v2-build", "--", spec),
@@ -2017,11 +2050,12 @@ def review_of(comments: list[dict], head: str) -> tuple[dict | None, str]:
 
 
 def text_pulls(repo: str, repo_dir: Path, open_pulls: list[dict], owners: str | None) -> tuple[TextPull, ...]:
-    """B04H: the open text pull requests of this repository, but for records and the loop's own drafted specs."""
+    """B04H: the open text pull requests of this repository, but for records. B04L: the loop's own drafted specs too,
+    marked ``drafted``: the director reviews them as it reviews any text."""
     out = []
     for pr in sorted(open_pulls, key=lambda p: p["number"]):
         ref, head, number = pr["head"].get("ref") or "", pr["head"]["sha"], pr["number"]
-        if (not TEXT_REF.fullmatch(ref) or RECORD_REF.fullmatch(ref) or DRAFT_REF.fullmatch(ref)
+        if (not TEXT_REF.fullmatch(ref) or RECORD_REF.fullmatch(ref)
                 or (pr["head"].get("repo") or {}).get("full_name") != repo):
             continue
         comments = _items(repo, f"issues/{number}/comments?per_page=100")
@@ -2039,7 +2073,8 @@ def text_pulls(repo: str, repo_dir: Path, open_pulls: list[dict], owners: str | 
             conflict=conflict_with_base(repo_dir, ref), files=files, mine=founders_in(repo_dir, files or (), head),
             owned=owners is None or any(codeowners.CodeOwners(owners).owners_of(f) for f in files or ()),
             review=review, reviewed_at=at, alerted_at=min([*told, *filter(None, [director_marks(comments, head)[1]])], default=""),
-            answers=replies(comments), notices=notices_in([c.get("body") or "" for c in bot])))
+            answers=replies(comments), notices=notices_in([c.get("body") or "" for c in bot]),
+            drafted=bool(DRAFT_REF.fullmatch(ref))))
     return tuple(out)
 
 

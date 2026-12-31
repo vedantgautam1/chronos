@@ -1,8 +1,12 @@
 {
   "build": "B04L",
-  "state": "building",
+  "state": "halted",
   "ticks": 1,
   "head": null,
-  "halt_reason": null,
-  "halt_options": []
+  "halt_reason": "Routing drafted specs through the director's review needs the text list to include them, and one test outside the drafter's tests pins that it never does. Change that test, or route drafts another way?",
+  "halt_options": [
+    "Spec change: allow the text pull request test's one case for a drafted spec to expect it, marked as a draft, so the director reviews it. (Recommended)",
+    "Spec change: add the director's script to this build, so it reads drafts beside the text list and that list stays as it is.",
+    "Spec change: move the drafted-spec part to a later build, and finish this one with named findings and the handbook only."
+  ]
 }
